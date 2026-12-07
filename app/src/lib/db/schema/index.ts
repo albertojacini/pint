@@ -17,6 +17,8 @@ export {
   provisions,
   provisionTypeAssocs,
   provisionArtifacts,
+  initiatives,
+  initiativeProvisions,
   changes,
 } from './government'
 

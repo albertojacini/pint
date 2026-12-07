@@ -8,6 +8,13 @@
       "when": 1772274770568,
       "tag": "20260228103250_stormy_zeigeist",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796639054550,
+      "tag": "20261207102414_initiatives",
+      "breakpoints": true
     }
   ]
 }
