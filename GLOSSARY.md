@@ -11,7 +11,7 @@ A territory with its own government: a neighborhood, district, borough, city, re
 _Avoid_: Administration (for the territory), territory, jurisdiction, political entity
 
 **Administration**:
-The government of an Entity for one term of office, from its start to its end. Judged largely by the Initiatives it launches.
+The government of an Entity for one term of office, from its start to its end. Judged largely by the Initiatives it launches, carries on, delivers or drops during that term.
 _Avoid_: Government (for one term), council, giunta
 
 **Member**:
@@ -23,19 +23,21 @@ A real individual who holds or has held roles in Administrations, independent of
 
 ### Provisions
 
+This part of the language follows accounting. A Provision is a balance sheet line: what the Entity has on a date. An Initiative is an income statement line: what an Administration does over a period. A Change is the journal entry, the Event behind it is the source document, and the Administration is the period. Unlike accounting there is no common unit, so nothing adds up or balances and nothing is an asset or a liability. Before adding a term here, place it as one of these; if it fits nowhere, an existing term probably covers it.
+
 **Provision**:
-Something an Entity has in place that citizens live with, permanently or for a set time: an instrument (Pedaggi urbani), a service or asset (Metro system), an ownership stake (Partecipazione ATM), or a hosted happening (Olympics 2026). It answers "what does the Entity have?".
+Something an Entity has in place that citizens live with, permanently or for a set time: an instrument (Pedaggi urbani), a service or asset (Metropolitana), an ownership stake (Partecipazione ATM), or a hosted happening (Olympics 2026). It answers "what does the Entity have on a given date?", so its dates are the period citizens live with it, never the time spent preparing or building it. It is planned, active, suspended or ended. Zones, parameters and other parts (Area C, a €5 ticket) are detail inside a Provision; a part is its own Provision only when it has its own lifecycle and public debate (a new metro line). A Provision can be made of other Provisions (Partecipazioni holds Partecipazione ATM).
 _Avoid_: Policy, Measure, Intervention, asset
 
 **Initiative**:
-An effort with an intended end state to build, reform, introduce or host something, judged on whether it is delivered (on time, on budget, or dropped). It belongs to the Entity and records the Administration that launched it, and it targets the Provisions it creates or changes. It answers "what is the Administration doing?".
+An Administration's effort toward an intended end state: the decisions, permits, funding and works it undertakes to build, reform, introduce, host or end something. It is the effort, never the thing itself: "Nuovo Stadio" names the Comune's approvals and sale, not the building. It answers "what is the Administration doing?" and is judged on delivery: on time, on budget, or dropped. It belongs to one Entity, records the Administration that launched it and may outlive that Administration. It can target the Provisions it creates, changes or ends. When several Entities work toward the same thing, each has its own Initiative, with its own dates and its own share of the cost.
 _Avoid_: Project, program, promise, plan
 
 **Provision Type**:
-A label for the kind of Provision (e.g. regulation, program, ownership stake). A Provision can have several.
+A label for the kind of Provision (e.g. regulation, ownership stake, hosting). A Provision can have several.
 
 **Change**:
-A dated modification to a Provision, Initiative, Entity or Administration, either actual (in effect) or planned (announced for the future).
+A single dated modification to a Provision, Initiative, Entity or Administration, either actual (in effect) or planned (announced for the future). Any difference in a Provision between two dates is explained by its Changes. A Change can name the Initiative that produced it.
 _Avoid_: Update, revision
 
 **Event**:
@@ -112,5 +114,7 @@ _Avoid_: Participatory budget
 
 ## Flagged ambiguities
 
-- **Provision vs Initiative**: the same name can be both. "Olympics 2026" is a Provision (the Games citizens live through) and an Initiative (the effort to deliver them). Ask: is it something people live with, or an effort judged on delivery?
+- **Provision vs Initiative**: the same name can be both. "Olympics 2026" is a Provision (the Games citizens live through) and an Initiative (the effort to deliver them). Ask: once the work is finished, what is left that citizens use or live through? That is the Provision; getting there is the Initiative. A phase of works ("MIND Fase 1", "Prolungamento M1") is always an Initiative.
+- **Initiative vs planned Change**: "Euro 4 banned from 2028" is a planned Change, one dated modification. An Initiative is an effort of several steps that can be late, over budget or dropped. A fare rise needs no Initiative; a metro extension does.
+- **Provision** is not the accounting term (money set aside for an uncertain cost).
 - **Idea** also names the voter-budget "ideas" items and the provision console's ideas widget. To be resolved later.
