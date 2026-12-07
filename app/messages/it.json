@@ -130,6 +130,21 @@
     "more": "+ altri",
     "breadcrumb": "Disposizioni"
   },
+  "initiatives": {
+    "title": "Iniziative",
+    "planned": "Pianificata",
+    "in_progress": "In corso",
+    "delivered": "Completata",
+    "dropped": "Abbandonata",
+    "creates": "Crea questa disposizione",
+    "changes": "Modifica questa disposizione",
+    "ends": "Chiude questa disposizione",
+    "late": "in ritardo",
+    "overBudget": "oltre il budget",
+    "promisedFor": "Prevista per il {date}",
+    "endedOn": "Conclusa il {date}",
+    "via": "tramite {initiative}"
+  },
   "discussions": {
     "title": "Discussioni",
     "viewAll": "Vedi tutte →",
@@ -270,8 +285,10 @@
     "allocation": "Allocazione",
     "designation": "Designazione",
     "infrastructure": "Infrastruttura",
+    "hosting": "Eventi ospitati",
+    "planned": "Pianificato",
     "active": "Attivo",
-    "repealed": "Abrogato",
+    "ended": "Concluso",
     "suspended": "Sospeso",
     "curated": "Curato",
     "draft": "Bozza",

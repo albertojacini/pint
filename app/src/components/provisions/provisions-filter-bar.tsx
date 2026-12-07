@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useCallback, useEffect, useState } from 'react'
 import { SlidersHorizontal, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PROVISION_STATUSES as PROVISION_STATUS_VALUES } from '@/lib/domain/government'
 
 export function ProvisionsFilterBar() {
   const router = useRouter()
@@ -22,13 +23,12 @@ export function ProvisionsFilterBar() {
     { value: 'allocation', label: t('allocation') },
     { value: 'designation', label: t('designation') },
     { value: 'infrastructure', label: t('infrastructure') },
+    { value: 'hosting', label: t('hosting') },
   ]
 
-  const PROVISION_STATUSES = [
-    { value: 'active', label: t('active') },
-    { value: 'repealed', label: t('repealed') },
-    { value: 'suspended', label: t('suspended') },
-  ]
+  // The same list the database accepts, so the filter cannot offer a status
+  // that does not exist.
+  const PROVISION_STATUSES = PROVISION_STATUS_VALUES.map((value) => ({ value, label: t(value) }))
 
   const SORT_OPTIONS = [
     { value: 'title-asc', label: t('az') },

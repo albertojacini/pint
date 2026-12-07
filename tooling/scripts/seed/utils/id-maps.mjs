@@ -21,6 +21,7 @@ export function createIdMaps() {
     effects: new Map(),
     contributions: new Map(),
     provisions: new Map(),
+    initiatives: new Map(),
     events: new Map(),
     changes: new Map(),
     publishers: new Map(),

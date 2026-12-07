@@ -118,6 +118,7 @@ export type ProvisionAggregates = {
     allocation: { count: number }
     designation: { count: number }
     infrastructure: { count: number }
+    hosting: { count: number }
   }
   tags: Array<{ id: string; name: string; slug: string; category: string | null; count: number }>
 }
@@ -144,6 +145,7 @@ export async function getProvisionAggregatesByEntity(entityId: string): Promise<
     allocation: { count: 0 },
     designation: { count: 0 },
     infrastructure: { count: 0 },
+    hosting: { count: 0 },
   }
 
   // Process each provision
@@ -179,6 +181,10 @@ export async function getProvisionAggregatesByEntity(entityId: string): Promise<
 
         case 'infrastructure':
           byType.infrastructure.count++
+          break
+
+        case 'hosting':
+          byType.hosting.count++
           break
       }
     }

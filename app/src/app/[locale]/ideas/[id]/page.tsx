@@ -179,7 +179,7 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
                     <SectionL2Title>{provision.provisionTitle}</SectionL2Title>
                     <Badge variant={
                       provision.status === 'active' ? 'default' :
-                      provision.status === 'repealed' ? 'destructive' :
+                      provision.status === 'ended' ? 'destructive' :
                       'outline'
                     }>
                       {provision.status}

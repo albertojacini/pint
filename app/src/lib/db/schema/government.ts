@@ -5,6 +5,7 @@ import {
   timestamp,
   date,
   integer,
+  bigint,
   uniqueIndex,
   index,
   jsonb,
@@ -12,6 +13,11 @@ import {
 import { ideas } from './policies'
 import { events } from './events'
 import { artifacts } from './knowledge'
+import {
+  PROVISION_STATUSES,
+  INITIATIVE_STATUSES,
+  INITIATIVE_EFFECTS,
+} from '../../domain/government'
 
 // ============================================================================
 // GOVERNMENT SUBSYSTEM (gov_)
@@ -334,7 +340,12 @@ export const provisions = pgTable('gov_provisions', {
   // NOTE: This is descriptive (WHAT), not evaluative (HOW WELL) - use analysis for evaluation.
   description: text('description'),
   avatarUrl: text('avatar_url'),
-  status: text('status').notNull().default('active'), // 'active', 'repealed', 'suspended'
+  // planned: announced, not yet in place; active: in place; suspended: in place
+  // but not applied for now; ended: no longer in place (a repealed regulation,
+  // a sold stake, a finished happening).
+  // Must agree with starts_on / ends_on: planned means starts_on is null or in
+  // the future, ended means ends_on is in the past. Seeding checks this.
+  status: text('status', { enum: PROVISION_STATUSES }).notNull().default('active'),
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
   // The period citizens live with the provision (e.g. the two weeks of the Winter
@@ -421,8 +432,10 @@ export const provisionArtifacts = pgTable(
 // administration_id is the administration that launched it (null when unknown
 // or when it predates the tracked administrations).
 //
-// Delivery is tracked only through status for now; timeline and budget
-// (needed to judge "on time" and "on budget") are not modeled yet.
+// "Late" and "over budget" are not stored: they are computed from the dates
+// and costs below by getDeliveryVerdict (lib/domain/initiative-delivery.ts).
+// The administration that delivered or dropped an initiative is not stored
+// either: it is the one in office on ended_on.
 // ============================================================================
 export const initiatives = pgTable(
   'gov_initiatives',
@@ -443,10 +456,21 @@ export const initiatives = pgTable(
     avatarUrl: text('avatar_url'),
     // planned: announced, work not started; in_progress: under way;
     // delivered: end state reached; dropped: abandoned before delivery.
-    status: text('status', { enum: ['planned', 'in_progress', 'delivered', 'dropped'] })
-      .notNull()
-      .default('planned'),
+    status: text('status', { enum: INITIATIVE_STATUSES }).notNull().default('planned'),
     relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
+    // started_on: when work began (null while only announced).
+    // target_on: the end date promised at launch. Never overwritten: a later
+    // delay is recorded as a change targeting the initiative.
+    // ended_on: the day it was delivered or dropped.
+    startedOn: date('started_on'),
+    targetOn: date('target_on'),
+    endedOn: date('ended_on'),
+    // Costs are the owning entity's share only, in whole units of currency
+    // (ISO 4217, e.g. 'EUR'). planned_cost is the figure promised at launch;
+    // actual_cost is the final figure, or spending to date while still open.
+    plannedCost: bigint('planned_cost', { mode: 'number' }),
+    actualCost: bigint('actual_cost', { mode: 'number' }),
+    currency: text('currency'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -458,7 +482,10 @@ export const initiatives = pgTable(
 
 // Initiative-Provision junction: the provisions an initiative targets.
 // effect 'creates': the initiative brings the provision into existence (e.g. a new
-// metro line); 'changes': it reforms an existing one (e.g. extending a congestion charge).
+// metro line); 'changes': it reforms an existing one (e.g. extending a congestion
+// charge); 'ends': it removes it (e.g. repealing a regulation, selling a stake).
+// An initiative can have no row here, and can target a provision of another
+// entity: that is how the initiatives of two entities on the same thing are related.
 export const initiativeProvisions = pgTable(
   'gov_initiative_provisions',
   {
@@ -469,7 +496,7 @@ export const initiativeProvisions = pgTable(
     provisionId: uuid('provision_id')
       .notNull()
       .references(() => provisions.id, { onDelete: 'cascade' }),
-    effect: text('effect', { enum: ['creates', 'changes'] }).notNull(),
+    effect: text('effect', { enum: INITIATIVE_EFFECTS }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -493,6 +520,10 @@ export const changes = pgTable('gov_changes', {
     enum: ['provision', 'initiative', 'entity', 'administration'],
   }).notNull(),
   targetId: uuid('target_id').notNull(),
+  // The initiative that produced this change, when there is one (e.g. the metro
+  // extension behind "three new stations open"). Distinct from the target: a
+  // change that targets an initiative is a step in the effort itself.
+  initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'set null' }),
   type: text('type', {
     enum: ['actual', 'planned'],
   })

@@ -88,6 +88,8 @@ class GenerateDraftResponse(BaseModel):
     relevance: int
     confidence: float
     source_urls: List[str]
+    # Set when the topic was really an initiative, not a provision
+    initiative_note: Optional[str] = None
 
 
 @router.post("/generate-prompt", response_model=GeneratePromptResponse)

@@ -23,6 +23,7 @@ const PROVISION_TYPE_COLORS: Record<string, string> = {
   allocation: 'hsl(var(--tag-pink))',
   designation: 'hsl(var(--tag-slate))',
   infrastructure: 'hsl(var(--tag-cyan))',
+  hosting: 'hsl(var(--tag-teal))',
 }
 
 export function getProvisionTypeColor(type: string): string {
@@ -30,7 +31,7 @@ export function getProvisionTypeColor(type: string): string {
 }
 
 interface ProvisionClassificationBadgeProps {
-  type: 'ownership' | 'contract' | 'regulation' | 'taxation' | 'allocation' | 'designation' | 'infrastructure'
+  type: 'ownership' | 'contract' | 'regulation' | 'taxation' | 'allocation' | 'designation' | 'infrastructure' | 'hosting'
   className?: string
 }
 

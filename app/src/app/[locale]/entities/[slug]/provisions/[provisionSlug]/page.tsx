@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { Link } from '@/i18n/navigation'
-import { getTranslations } from 'next-intl/server'
+import { getTranslations, getFormatter } from 'next-intl/server'
 import { db } from '@/lib/db/client'
 import {
   entities,
@@ -27,6 +27,8 @@ import { ProvisionChangesHeatmap } from '@/components/provisions/provision-chang
 import { EvaluationConsole } from '@/components/provisions/evaluation-console'
 import { ChangeProposals } from '@/components/provisions/change-proposals'
 import { getChangesByProvision } from '@/lib/actions/changes'
+import { getInitiativesByProvision } from '@/lib/actions/initiatives'
+import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
 import { parseCsv } from '@/lib/csv'
@@ -296,6 +298,8 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const t = await getTranslations('provisions')
   const te = await getTranslations('entities')
   const td = await getTranslations('discussions')
+  const ti = await getTranslations('initiatives')
+  const format = await getFormatter()
   const { slug: entityUrlSlug, provisionSlug: provisionUrlSlug } = await params
   const { idPrefix: entityIdPrefix } = parseUrlSlug(entityUrlSlug)
   const { idPrefix: provisionIdPrefix } = parseUrlSlug(provisionUrlSlug)
@@ -343,6 +347,8 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
     )
 
   const provisionChanges = await getChangesByProvision(provisionResult.id)
+  // Initiatives of any entity that create, change or end this provision
+  const provisionInitiatives = await getInitiativesByProvision(provisionResult.id)
 
   const artifactsData = await db
     .select({
@@ -457,6 +463,39 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
 
       {/* Evaluation Console */}
       <EvaluationConsole data={provision.console} />
+
+      {/* Initiatives that target this provision */}
+      {provisionInitiatives.length > 0 && (
+        <SectionL1 title={ti('title')}>
+          <div className="divide-y divide-border/50">
+            {provisionInitiatives.map((initiative) => {
+              const effect = initiative.provisions.find((p) => p.id === provisionResult.id)!.effect
+              const date = initiative.endedOn ?? initiative.targetOn
+              return (
+                <InitiativeRow
+                  key={initiative.id}
+                  labels={{ late: ti('late'), overBudget: ti('overBudget') }}
+                  initiative={{
+                    title: initiative.title,
+                    tagline: initiative.tagline,
+                    status: initiative.status,
+                    statusLabel: ti(initiative.status),
+                    effectLabel: ti(effect),
+                    entityName: initiative.entity.name,
+                    targetLabel:
+                      date &&
+                      ti(initiative.endedOn ? 'endedOn' : 'promisedFor', {
+                        date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
+                      }),
+                    late: initiative.verdict.timing === 'late',
+                    overBudget: initiative.verdict.budget === 'over',
+                  }}
+                />
+              )
+            })}
+          </div>
+        </SectionL1>
+      )}
 
       {/* Key Data */}
       {provision.highlights?.items && provision.highlights.items.length > 0 && (
