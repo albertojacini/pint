@@ -260,17 +260,6 @@
       "avg": "avg"
     }
   },
-  "admin": {
-    "title": "Admin",
-    "provisionIngestion": "Provision Ingestion",
-    "provisionIngestionDescription": "Create and manage provision drafts",
-    "eventIngestion": "Event Ingestion",
-    "eventIngestionDescription": "Import events from external sources and update provisions",
-    "newDraft": "+ New Draft",
-    "noDrafts": "No drafts yet",
-    "createFirstDraft": "Create your first draft",
-    "created": "Created "
-  },
   "common": {
     "all": "All",
     "search": "Search",

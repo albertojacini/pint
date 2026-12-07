@@ -260,17 +260,6 @@
       "avg": "media"
     }
   },
-  "admin": {
-    "title": "Amministrazione",
-    "provisionIngestion": "Acquisizione Disposizioni",
-    "provisionIngestionDescription": "Crea e gestisci bozze di disposizioni",
-    "eventIngestion": "Acquisizione Eventi",
-    "eventIngestionDescription": "Importa eventi da fonti esterne e aggiorna le disposizioni",
-    "newDraft": "+ Nuova Bozza",
-    "noDrafts": "Nessuna bozza ancora",
-    "createFirstDraft": "Crea la tua prima bozza",
-    "created": "Creata "
-  },
   "common": {
     "all": "Tutti",
     "search": "Cerca",
