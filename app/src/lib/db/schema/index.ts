@@ -29,16 +29,10 @@ export { categories, tags, taggables } from './taxonomy'
 export { goals, measurables, ideas, effects, contributions, stakeholders } from './policies'
 
 // sources
-export { publishers, documents, documentChunks } from './sources'
+export { publishers, documents } from './sources'
 
 // events
 export { events } from './events'
-
-// provision-pipeline
-export { provisionDrafts, draftDocuments } from './provision-pipeline'
-
-// research
-export { researches, sources as researchSources } from './research'
 
 // knowledge
 export { artifacts, artifactSources } from './knowledge'

@@ -5,9 +5,8 @@
 ## 🏗️ Tech Stack
 
 - **Frontend**: Next.js 15, Tailwind, shadcn/ui
-- **Backend**: FastAPI + AI Agents (LangGraph, Claude SDK, DeepAgents)
 - **Database**: PostgreSQL/Supabase + Drizzle ORM
-- **Deployment**: Vercel + Render.com
+- **Deployment**: Vercel
 - **Monorepo**: pnpm + Turborepo
 
 ## 📁 Project Structure
@@ -15,7 +14,6 @@
 ```
 pint/
 ├── app/                    # Next.js frontend
-├── backend/                # FastAPI + AI agents
 ├── packages/               # Shared code
 ├── supabase/migrations/    # Database migrations
 └── tooling/scripts/        # Utility scripts
@@ -126,17 +124,6 @@ Update `.env` with the credentials from `supabase status`.
 3. Enter email, password, and full name
 4. Sign in with your credentials
 
-### (Optional) Backend Setup
-
-Backend runs at https://pint-agents.onrender.com in production. For local development:
-
-```bash
-cd backend && source .venv/bin/activate && uv sync
-uv run uvicorn api.main:app --reload
-```
-
-Requires Python 3.12+, uv, and API keys in backend/.env
-
 ## 📝 Features Implemented
 
 ### ✅ Authentication
@@ -167,26 +154,6 @@ Requires Python 3.12+, uv, and API keys in backend/.env
 - Loading states
 - Form validation with Zod + react-hook-form
 
-### ✅ Backend & AI
-- FastAPI backend with AI research agents (LangGraph, Claude SDK, DeepAgents)
-- Provision ingestion with AI-assisted research
-- Deployed to Render.com
-
-### ✅ Event Ingestion Pipeline
-Tracks real-world political events and their effects on provisions/entities:
-
-```
-Source → Candidate → Event → Changes → Provisions/Entities
-```
-
-1. **Sources**: News articles, official documents, press releases
-2. **Candidates**: AI-generated draft events for human review
-3. **Events**: Approved political events (legislation, rulings, reforms)
-4. **Changes**: Links events to affected provisions/entities (source of truth)
-5. **Provisions**: Updated based on approved changes
-
-Admin UI at `/admin/event-ingestion`
-
 ## 🛠️ Development Commands
 
 ```bash
@@ -211,19 +178,15 @@ pnpm format             # Format code with Prettier
 
 # Clean
 pnpm clean              # Remove node_modules and build artifacts
-
-# Backend
-cd backend && source .venv/bin/activate && uv run uvicorn api.main:app --reload  # Start backend
 ```
 
 ## 🚢 Deployment
 
 **Production**:
 - Frontend: Vercel
-- Backend: Render.com (https://pint-agents.onrender.com)
 - Database: Supabase Cloud
 
-Setup: Connect repo to Vercel and Render, configure environment variables (see `.env.example` and `render.yaml`), auto-deploys on push to main.
+Setup: Connect repo to Vercel, configure environment variables (see `.env.example`), auto-deploys on push to main.
 
 ## 🔮 Future Enhancements
 
@@ -248,10 +211,6 @@ pnpm docker:down && pnpm docker:up  # Restart services
 
 # Build issues
 pnpm clean && pnpm install && pnpm build
-
-# Backend issues
-cd backend && source .venv/bin/activate  # Always activate environment first
-curl http://localhost:8000/health        # Check backend health
 ```
 
 ## 📚 Documentation Links

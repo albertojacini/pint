@@ -1,1 +1,0 @@
-"""Event ingestion agent module."""

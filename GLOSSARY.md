@@ -83,12 +83,6 @@ _Avoid_: Source (overloaded), file
 The organization a Document comes from, with a reliability tier (official, verified, unverified).
 _Avoid_: Source, outlet
 
-**Research**:
-A run of the research agent on one question, which gathers web sources and may promote the good ones to Documents.
-
-**Provision Draft**:
-A Provision being generated from a description and a Research, awaiting review before it becomes a Provision.
-
 ### Classification
 
 **Category**:

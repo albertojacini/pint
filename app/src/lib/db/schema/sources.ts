@@ -1,12 +1,4 @@
-import { pgTable, text, uuid, timestamp, integer, jsonb, uniqueIndex, numeric, boolean, index } from 'drizzle-orm/pg-core'
-import { customType } from 'drizzle-orm/pg-core'
-
-// Custom type for pgvector
-const vector = customType<{ data: number[]; dpiverName: 'vector' }>({
-  dataType() {
-    return 'vector(1536)'
-  },
-})
+import { pgTable, text, uuid, timestamp, integer, jsonb, numeric, boolean, index } from 'drizzle-orm/pg-core'
 
 // ============================================================================
 // SOURCES SUBSYSTEM (sou_)
@@ -87,17 +79,4 @@ export const documents = pgTable('sou_documents', {
   publishedAtIdx: index('idx_sou_documents_published_at').on(table.publishedAt),
   urlIdx: index('idx_sou_documents_url').on(table.url),
   contentHashIdx: index('idx_sou_documents_content_hash').on(table.contentHash),
-}))
-
-export const documentChunks = pgTable('sou_document_chunks', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  documentId: uuid('document_id').notNull().references(() => documents.id, { onDelete: 'cascade' }),
-  chunkIndex: integer('chunk_index').notNull(),
-  content: text('content').notNull(),
-  contentTokens: integer('content_tokens'),
-  embedding: vector('embedding'),
-  metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-}, (table) => ({
-  uniqueDocumentChunk: uniqueIndex('sou_document_chunks_unique').on(table.documentId, table.chunkIndex),
 }))
