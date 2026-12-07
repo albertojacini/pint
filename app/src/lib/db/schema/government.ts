@@ -1,4 +1,14 @@
-import { pgTable, text, uuid, timestamp, date, integer, uniqueIndex, jsonb } from 'drizzle-orm/pg-core'
+import {
+  pgTable,
+  text,
+  uuid,
+  timestamp,
+  date,
+  integer,
+  uniqueIndex,
+  index,
+  jsonb,
+} from 'drizzle-orm/pg-core'
 import { ideas } from './policies'
 import { events } from './events'
 import { artifacts } from './knowledge'
@@ -431,10 +441,83 @@ export const provisionArtifacts = pgTable(
 )
 
 // ============================================================================
+// INITIATIVES
+// ============================================================================
+// An initiative is an effort with an intended end state: building, reforming,
+// introducing or hosting something (see GLOSSARY.md). Where a provision answers
+// "what does the entity have?", an initiative answers "what is the
+// administration doing?" and is judged on delivery: on time, on budget, or dropped.
+//
+// Ownership: belongs to the entity (it outlives a change of administration) and
+// records the administration that launched it (null when unknown or when it
+// predates the tracked administrations).
+//
+// Delivery is tracked only through status for now; timeline and budget
+// (needed to judge "on time" and "on budget") are not modeled yet.
+//
+// The same name can be both a provision and an initiative (e.g. "Olympics 2026":
+// the Games citizens live through vs the effort to deliver them). Link the two
+// through gov_initiative_provisions.
+// ============================================================================
+export const initiatives = pgTable(
+  'gov_initiatives',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    entityId: uuid('entity_id')
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    administrationId: uuid('administration_id').references(() => administrations.id, {
+      onDelete: 'set null',
+    }),
+    title: text('title').notNull(),
+    slug: text('slug').notNull(),
+    tagline: text('tagline'),
+    // description: Factual snapshot in the entity's native language, same format
+    // as gov_provisions.description (single paragraph, **bold** / *italics*).
+    description: text('description'),
+    avatarUrl: text('avatar_url'),
+    // planned: announced, work not started; in_progress: under way;
+    // delivered: end state reached; dropped: abandoned before delivery.
+    status: text('status', { enum: ['planned', 'in_progress', 'delivered', 'dropped'] })
+      .notNull()
+      .default('planned'),
+    relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('gov_initiatives_entity_slug_unique').on(table.entityId, table.slug),
+    index('idx_gov_initiatives_administration_id').on(table.administrationId),
+  ]
+)
+
+// Initiative-Provision junction: the provisions an initiative targets.
+// effect 'creates': the initiative brings the provision into existence (e.g. a new
+// metro line); 'changes': it reforms an existing one (e.g. extending a congestion charge).
+export const initiativeProvisions = pgTable(
+  'gov_initiative_provisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    initiativeId: uuid('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    provisionId: uuid('provision_id')
+      .notNull()
+      .references(() => provisions.id, { onDelete: 'cascade' }),
+    effect: text('effect', { enum: ['creates', 'changes'] }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('gov_initiative_provisions_unique').on(table.initiativeId, table.provisionId),
+    index('idx_gov_initiative_provisions_provision_id').on(table.provisionId),
+  ]
+)
+
+// ============================================================================
 // HISTORY SUBSYSTEM (gov_changes)
 // ============================================================================
 // A "change" is a manually tracked record of a modification to a government
-// target (provision, entity, or administration). Changes capture both:
+// target (provision, initiative, entity, or administration). Changes capture both:
 // - Actual changes: modifications that have taken effect (e.g., "Area C price raised to €7.50")
 // - Planned changes: announced future modifications (e.g., "Metro Line 4 extension scheduled for 2028")
 //
@@ -446,7 +529,7 @@ export const changes = pgTable('gov_changes', {
   id: uuid('id').primaryKey().defaultRandom(),
   eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),
   targetType: text('target_type', {
-    enum: ['provision', 'entity', 'administration'],
+    enum: ['provision', 'initiative', 'entity', 'administration'],
   }).notNull(),
   targetId: uuid('target_id').notNull(),
   type: text('type', {
