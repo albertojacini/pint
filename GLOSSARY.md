@@ -1,0 +1,116 @@
+# Pint
+
+Pint (Public Interface) describes what governments have in place and what they are doing, so citizens can follow, compare and discuss public policy across territories.
+
+## Language
+
+### Government
+
+**Entity**:
+A territory with its own government: a neighborhood, district, borough, city, region, country or supranational body.
+_Avoid_: Administration (for the territory), territory, jurisdiction, political entity
+
+**Administration**:
+The government of an Entity for one term of office, from its start to its end. Judged largely by the Initiatives it launches.
+_Avoid_: Government (for one term), council, giunta
+
+**Member**:
+A Person holding a role (mayor, councilor, minister…) in an Administration.
+_Avoid_: Official, politician
+
+**Person**:
+A real individual who holds or has held roles in Administrations, independent of any one role.
+
+### Provisions
+
+**Provision**:
+Something an Entity has in place that citizens live with, permanently or for a set time: an instrument (Pedaggi urbani), a service or asset (Metro system), an ownership stake (Partecipazione ATM), or a hosted happening (Olympics 2026). It answers "what does the Entity have?".
+_Avoid_: Policy, Measure, Intervention, asset
+
+**Initiative**:
+An effort with an intended end state to build, reform, introduce or host something, judged on whether it is delivered (on time, on budget, or dropped). It belongs to the Entity and records the Administration that launched it, and it targets the Provisions it creates or changes. It answers "what is the Administration doing?".
+_Avoid_: Project, program, promise, plan
+
+**Provision Type**:
+A label for the kind of Provision (e.g. regulation, program, ownership stake). A Provision can have several.
+
+**Change**:
+A dated modification to a Provision, Initiative, Entity or Administration, either actual (in effect) or planned (announced for the future).
+_Avoid_: Update, revision
+
+**Event**:
+Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). Changes cite the Event that records them.
+_Avoid_: News, happening
+
+### Policy framework
+
+**Idea**:
+An abstract, portable policy lever that any Entity could adopt with its own parameters (e.g. "Urban speed limits", not "30 km/h zones"). A Provision may implement one Idea.
+_Avoid_: Policy lever, template
+
+**Effect**:
+A direct, observable consequence of an Idea on one Measurable, stated without judging it good or bad.
+_Avoid_: Impact, outcome
+
+**Measurable**:
+A universal, quantifiable metric with a unit, independent of any Idea or Entity (e.g. "Traffic deaths per 100,000 inhabitants").
+_Avoid_: KPI, indicator, metric
+
+**Goal**:
+A high-level societal objective, placed on Maslow's hierarchy (e.g. Public Safety).
+_Avoid_: Objective, target
+
+**Contribution**:
+The weighted link saying how much a Measurable counts toward a Goal (direct, indirect or supporting).
+
+**Stakeholder**:
+A group of people affected by Provisions (e.g. residents, commuters), who can be winners or losers of one.
+_Avoid_: Interest group, affected party
+
+### Knowledge
+
+**Artifact**:
+A curated dataset about one dimension of a Provision, clean enough to be one table or one chart. Factual, never analysis.
+_Avoid_: Dataset, report, analysis
+
+**Document**:
+A source text collected by Pint (a regulation, article, minutes, report), with its Publisher.
+_Avoid_: Source (overloaded), file
+
+**Publisher**:
+The organization a Document comes from, with a reliability tier (official, verified, unverified).
+_Avoid_: Source, outlet
+
+**Research**:
+A run of the research agent on one question, which gathers web sources and may promote the good ones to Documents.
+
+**Provision Draft**:
+A Provision being generated from a description and a Research, awaiting review before it becomes a Provision.
+
+### Classification
+
+**Category**:
+A node in the tree of policy areas (e.g. Transport and Infrastructure > Roads > Urban Areas). Some apply only to certain Entity types.
+_Avoid_: Sector, area
+
+**Tag**:
+A free label attached to Entities, Provisions, Ideas, Events or Administrations, for cross-cutting grouping.
+
+### Participation
+
+**Post**:
+A contribution by a user about a Provision, Entity or Idea: a discussion, question, proposal or analysis.
+_Avoid_: Thread, topic
+
+**Proposal**:
+A Post suggesting a concrete change to a Provision, which users answer with agree, disagree or abstain.
+_Avoid_: Motion, petition
+
+**Voter Budget**:
+A game where a user allocates €100 across things they want, like and dislike about their Entity.
+_Avoid_: Participatory budget
+
+## Flagged ambiguities
+
+- **Provision vs Initiative**: the same name can be both. "Olympics 2026" is a Provision (the Games citizens live through) and an Initiative (the effort to deliver them). Ask: is it something people live with, or an effort judged on delivery?
+- **Idea** also names the voter-budget "ideas" items and the provision console's ideas widget. To be resolved later.

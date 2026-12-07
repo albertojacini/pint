@@ -7,7 +7,7 @@
 ## Project Structure
 
 - **Database**: Migrations at `/supabase/migrations`
-- **ORM**: Schema at `app/src/lib/db/schema.ts`
+- **ORM**: Schema at `app/src/lib/db/schema/*.ts` (one file per area, re-exported by `schema.ts`)
 - **Database Seeding**: Scripts at `/tooling/scripts/seed/`, data at `tooling/scripts/seed/data/base/`
 
 ## Development Philosophy
@@ -63,7 +63,7 @@ IMPORTANT: This is an early stage project:
 ## Database
 
 - Create new migrations for schema changes (don't edit existing migrations)
-- Schema documentation: Add inline comments in `app/src/lib/db/schema.ts` (not separate docs)
+- Schema documentation: Add inline comments in `app/src/lib/db/schema/*.ts` (not separate docs). Domain language goes in `GLOSSARY.md`; implementation details stay in the schema comments.
 - Seed commands:
   - `pnpm db:seed` - Seed the database
   - `pnpm db:reset` - Reset and seed the database
@@ -71,10 +71,16 @@ IMPORTANT: This is an early stage project:
 ## Documentation Policy
 
 **CRITICAL**:
-- NEVER create documentation files (*.md, *.txt, or similar) unless explicitly requested by the user
+- Documentation files are allowed only in these places:
+  - `README.md`, `CLAUDE.md`
+  - `GLOSSARY.md`: domain language only, no implementation details
+  - `docs/adr/NNNN-slug.md`: decisions that are hard to reverse, surprising, and a real trade-off
+  - `docs/agents/*.md`: configuration for the agent skills
+  - `docs/research/*.md`: research notes, one file per topic, citing sources
+- Specs and plans are GitHub issues (see `docs/agents/issue-tracker.md`), not files in the repo
+- NEVER create other documentation files (*.md, *.txt, or similar) unless explicitly requested by the user
 - NEVER create README files for packages, modules, or features
-- Use inline code comments and docstrings for documentation instead
-- The only documentation files in this project are README.md and CLAUDE.md
+- Otherwise, document with inline code comments and docstrings
 
 ## UI Development
 
