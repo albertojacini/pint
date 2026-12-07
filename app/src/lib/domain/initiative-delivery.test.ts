@@ -1,0 +1,137 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  getDeliveryVerdict,
+  getAdministrationInOffice,
+  type InitiativeDeliveryInput,
+} from './initiative-delivery.ts'
+
+const TODAY = '2026-12-07'
+
+function initiative(overrides: Partial<InitiativeDeliveryInput>): InitiativeDeliveryInput {
+  return {
+    status: 'in_progress',
+    targetOn: null,
+    endedOn: null,
+    plannedCost: null,
+    actualCost: null,
+    ...overrides,
+  }
+}
+
+test('open and before its target date is on time', () => {
+  const verdict = getDeliveryVerdict(initiative({ targetOn: '2029-12-31' }), TODAY)
+  assert.equal(verdict.timing, 'on_time')
+})
+
+test('open on its target date is still on time', () => {
+  const verdict = getDeliveryVerdict(initiative({ targetOn: TODAY }), TODAY)
+  assert.equal(verdict.timing, 'on_time')
+})
+
+test('open and past its target date is late', () => {
+  const verdict = getDeliveryVerdict(initiative({ targetOn: '2025-12-31' }), TODAY)
+  assert.equal(verdict.timing, 'late')
+})
+
+test('planned and past its target date is late', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: 'planned', targetOn: '2025-12-31' }),
+    TODAY
+  )
+  assert.equal(verdict.timing, 'late')
+})
+
+test('delivered before its target date is on time', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: 'delivered', targetOn: '2025-12-31', endedOn: '2025-06-30' }),
+    TODAY
+  )
+  assert.equal(verdict.timing, 'on_time')
+})
+
+test('delivered after its target date is late, even long ago', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: 'delivered', targetOn: '2015-04-30', endedOn: '2015-05-01' }),
+    TODAY
+  )
+  assert.equal(verdict.timing, 'late')
+})
+
+test('delivered with no recorded end date has unknown timing', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: 'delivered', targetOn: '2025-12-31' }),
+    TODAY
+  )
+  assert.equal(verdict.timing, 'unknown')
+})
+
+test('dropped has unknown timing, whatever its dates', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: 'dropped', targetOn: '2025-12-31', endedOn: '2024-01-01' }),
+    TODAY
+  )
+  assert.equal(verdict.timing, 'unknown')
+})
+
+test('no target date gives unknown timing', () => {
+  const verdict = getDeliveryVerdict(initiative({ targetOn: null }), TODAY)
+  assert.equal(verdict.timing, 'unknown')
+})
+
+test('actual cost at or under the planned cost is within budget', () => {
+  assert.equal(
+    getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 100 }), TODAY).budget,
+    'within'
+  )
+  assert.equal(
+    getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 80 }), TODAY).budget,
+    'within'
+  )
+})
+
+test('actual cost above the planned cost is over budget', () => {
+  const verdict = getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 101 }), TODAY)
+  assert.equal(verdict.budget, 'over')
+})
+
+test('a missing planned or actual cost gives unknown budget', () => {
+  assert.equal(getDeliveryVerdict(initiative({ plannedCost: 100 }), TODAY).budget, 'unknown')
+  assert.equal(getDeliveryVerdict(initiative({ actualCost: 100 }), TODAY).budget, 'unknown')
+})
+
+test('a zero cost is a real figure, not a missing one', () => {
+  const verdict = getDeliveryVerdict(initiative({ plannedCost: 0, actualCost: 5 }), TODAY)
+  assert.equal(verdict.budget, 'over')
+})
+
+const ADMINISTRATIONS = [
+  { id: 'current', termStart: '2021-10-18', termEnd: null },
+  { id: 'previous', termStart: '2016-06-20', termEnd: '2021-10-18' },
+  { id: 'older', termStart: '2011-06-01', termEnd: '2016-06-20' },
+]
+
+test('an end date inside a term is attributed to that administration', () => {
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, '2019-03-01')?.id, 'previous')
+})
+
+test('an initiative launched by one administration can end under its successor', () => {
+  // Launched under "older", delivered in 2017: the successor delivered it.
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, '2017-01-15')?.id, 'previous')
+})
+
+test('an end date in an open-ended term is attributed to the current administration', () => {
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, '2026-01-01')?.id, 'current')
+})
+
+test('on a handover day the incoming administration is in office', () => {
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, '2021-10-18')?.id, 'current')
+})
+
+test('an end date before any tracked administration has none', () => {
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, '2005-01-01'), null)
+})
+
+test('no end date has no administration', () => {
+  assert.equal(getAdministrationInOffice(ADMINISTRATIONS, null), null)
+})

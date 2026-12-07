@@ -4,7 +4,7 @@ These models define the data structures for provision drafts and their outputs.
 """
 
 from pydantic import BaseModel, Field, field_validator
-from typing import List
+from typing import List, Optional
 
 
 class DisplayDataItem(BaseModel):
@@ -49,9 +49,19 @@ class ProvisionDraftOutput(BaseModel):
 
     provision_type_codes: list[str] = Field(
         description=(
-            "Array of provision type codes that apply to this provision. "
-            "Valid codes: ownership, contract, regulation, taxation, allocation, designation. "
+            "Array of provision type codes that apply to this provision, taken from "
+            "the list of types given in the instructions. "
             "Can contain multiple types simultaneously."
+        )
+    )
+
+    initiative_note: Optional[str] = Field(
+        default=None,
+        description=(
+            "Only when what was described is an initiative (an administration's effort, "
+            "such as a construction project or a phase of works) rather than a provision: "
+            "one or two sentences saying so and naming the provision drafted instead. "
+            "Null otherwise."
         )
     )
 
@@ -98,11 +108,8 @@ class ProvisionDraftOutput(BaseModel):
     @field_validator('provision_type_codes')
     @classmethod
     def validate_provision_type_codes(cls, v: list[str]) -> list[str]:
-        """Ensure provision type codes are valid."""
-        valid_codes = {'ownership', 'contract', 'regulation', 'taxation', 'allocation', 'designation'}
-        invalid_codes = set(v) - valid_codes
-        if invalid_codes:
-            raise ValueError(f"Invalid provision type codes: {invalid_codes}")
+        """Require at least one type. Whether each code exists is checked against
+        gov_provision_types in ProvisionService.generate_provision_draft."""
         if not v:
             raise ValueError("At least one provision type code is required")
         return v

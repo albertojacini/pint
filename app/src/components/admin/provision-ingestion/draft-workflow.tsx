@@ -26,6 +26,7 @@ const PROVISION_TYPES: ProvisionType[] = [
   'allocation',
   'designation',
   'infrastructure',
+  'hosting',
 ]
 
 const typeDescriptions: Record<ProvisionType, string> = {
@@ -36,6 +37,7 @@ const typeDescriptions: Record<ProvisionType, string> = {
   allocation: 'Programs, subsidies, budgets, funds',
   designation: 'Zones, landmarks, protected areas, institutions',
   infrastructure: 'Public works, utilities, transportation networks, digital systems',
+  hosting: 'Hosted happenings: games, exhibitions, summits, conferences',
 }
 
 interface DraftWorkflowProps {
@@ -277,10 +279,19 @@ export function DraftWorkflow({ draft: initialDraft }: DraftWorkflowProps) {
       setEditedRelevance(result.relevance || null)
       setEditedProvisionTypeCodes(result.provision_type_codes || [])
 
-      toast({
-        title: 'Draft generated',
-        description: 'Review and edit the provision details',
-      })
+      if (result.initiative_note) {
+        // The topic was an effort, not something the entity has in place
+        toast({
+          variant: 'destructive',
+          title: 'This looks like an initiative, not a provision',
+          description: result.initiative_note,
+        })
+      } else {
+        toast({
+          title: 'Draft generated',
+          description: 'Review and edit the provision details',
+        })
+      }
     } catch (error) {
       toast({
         variant: 'destructive',

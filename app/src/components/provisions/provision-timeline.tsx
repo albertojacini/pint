@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import type { ChangeWithContext } from '@/lib/actions/changes'
 
 interface ProvisionTimelineProps {
@@ -15,6 +16,7 @@ function formatDateCompact(date: Date | null): string {
 }
 
 export function ProvisionTimeline({ changes }: ProvisionTimelineProps) {
+  const t = useTranslations('initiatives')
   if (changes.length === 0) return null
 
   return (
@@ -30,6 +32,11 @@ export function ProvisionTimeline({ changes }: ProvisionTimelineProps) {
           <span className="text-xs truncate">
             {change.eventTitle || change.description || 'Modifica'}
           </span>
+          {change.initiativeTitle && (
+            <span className="text-xs text-muted-foreground truncate flex-shrink-0 max-w-[40%]">
+              {t('via', { initiative: change.initiativeTitle })}
+            </span>
+          )}
         </div>
       ))}
     </div>

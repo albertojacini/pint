@@ -4,11 +4,45 @@
  *
  * See "Change" in GLOSSARY.md and gov_changes in the schema for the fields.
  *
+ * - event: optional, the event that records the change.
+ * - targetType / targetName: what changed (a provision, initiative, entity or
+ *   administration, by title or name).
+ * - initiative: optional, the title of the initiative that produced the change.
+ *
  * Every event has at least one change targeting the entity "Comune di Milano".
  * Some events also have changes targeting specific provisions.
  */
 
 export const changes = [
+  // Changes with no event behind them yet
+  {
+    targetType: "provision",
+    targetName: "Pedaggi urbani",
+    type: "actual",
+    date: "2026-01-01",
+    relevance: 7,
+    description: "Area C estesa al fine settimana: attiva 7 giorni su 7 (7:30-19:30)"
+  },
+  // A step in the effort itself: the change targets the initiative
+  {
+    targetType: "initiative",
+    targetName: "Prolungamento M1 Monza-Bettola",
+    type: "actual",
+    date: "2026-06-01",
+    relevance: 6,
+    description: "Avvio dei cantieri del prolungamento M1"
+  },
+  // What the effort will change in what the entity has: the change targets the
+  // provision and names the initiative that produces it
+  {
+    targetType: "provision",
+    targetName: "Metropolitana",
+    initiative: "Prolungamento M1 Monza-Bettola",
+    type: "planned",
+    date: "2029-12-31",
+    relevance: 6,
+    description: "Apertura di 3 nuove stazioni M1 fino a Monza-Bettola"
+  },
   // Approvazione bilancio previsionale 2025
   {
     event: "Approvazione bilancio previsionale 2025",

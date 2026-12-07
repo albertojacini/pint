@@ -1,7 +1,7 @@
 'use server'
 
 import { db } from '@/lib/db/client'
-import { changes, events, provisions, administrations, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
+import { changes, events, provisions, administrations, initiatives, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
 import { eq, desc, and, or, inArray } from 'drizzle-orm'
 
 export interface ChangeWithContext {
@@ -18,6 +18,8 @@ export interface ChangeWithContext {
   eventId: string | null
   eventTitle: string | null
   eventType: string | null
+  // The initiative that produced the change, when there is one
+  initiativeTitle: string | null
 }
 
 /**
@@ -81,9 +83,11 @@ export async function getChangesByEntity(entityId: string): Promise<ChangeWithCo
       eventId: events.id,
       eventTitle: events.title,
       eventType: events.type,
+      initiativeTitle: initiatives.title,
     })
     .from(changes)
     .leftJoin(events, eq(changes.eventId, events.id))
+    .leftJoin(initiatives, eq(changes.initiativeId, initiatives.id))
     .where(or(...conditions))
     .orderBy(desc(changes.date))
 
@@ -139,9 +143,11 @@ export async function getChangesByProvision(provisionId: string): Promise<Change
       eventId: events.id,
       eventTitle: events.title,
       eventType: events.type,
+      initiativeTitle: initiatives.title,
     })
     .from(changes)
     .leftJoin(events, eq(changes.eventId, events.id))
+    .leftJoin(initiatives, eq(changes.initiativeId, initiatives.id))
     .where(
       and(
         eq(changes.targetType, 'provision'),

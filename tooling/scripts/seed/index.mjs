@@ -10,6 +10,8 @@ import { createDbClient, createSupabaseClient, testConnection } from './config/d
 import { logger } from './utils/logger.mjs'
 import { createIdMaps } from './utils/id-maps.mjs'
 import { SEED_CONFIG } from './config/environment.mjs'
+import { loadData } from './utils/data-loader.mjs'
+import { assertSeedIntegrity } from './utils/integrity.mjs'
 
 // Import all domain seeders
 import { seedAuthDomain } from './seeders/auth-domain.mjs'
@@ -21,6 +23,46 @@ import { seedProvisions } from './seeders/provisions.mjs'
 import { seedKnowledge } from './seeders/knowledge.mjs'
 import { seedDiscussions } from './seeders/discussions.mjs'
 import { seedVoterBudget } from './seeders/voter-budget.mjs'
+
+/**
+ * Check the seed data before writing anything (see utils/integrity.mjs).
+ * Throws, and so stops the whole run, when the data is inconsistent.
+ */
+async function checkSeedData(client) {
+  const [
+    { provisions },
+    { initiatives },
+    { changes },
+    { events },
+    { politicalEntities },
+    { administrations },
+  ] = await Promise.all(
+    [
+      'provisions-data.mjs',
+      'initiatives-data.mjs',
+      'changes-data.mjs',
+      'events-data.mjs',
+      'political-entities-data.mjs',
+      'administrations-data.mjs',
+    ].map(loadData)
+  )
+
+  // Provision types are created by the migrations, not by the seed data.
+  const { rows } = await client.query('SELECT code FROM gov_provision_types')
+
+  assertSeedIntegrity(
+    {
+      provisions,
+      initiatives,
+      changes,
+      events,
+      entities: politicalEntities,
+      administrations,
+      provisionTypeCodes: rows.map((row) => row.code),
+    },
+    new Date().toISOString().slice(0, 10)
+  )
+}
 
 /**
  * Main seeding function
@@ -43,6 +85,8 @@ async function runSeed() {
 
     logger.connectionSuccess()
 
+    await checkSeedData(client)
+
     // Initialize ID maps for cross-references
     const idMaps = createIdMaps()
 
@@ -56,7 +100,7 @@ async function runSeed() {
       // Dependent domains (require data from previous domains)
       { name: 'administrations', fn: seedAdministrations }, // needs: entities
       { name: 'ideas', fn: seedIdeas }, // needs: taxonomy
-      { name: 'provisions', fn: seedProvisions }, // needs: ideas, entities, administrations
+      { name: 'provisions', fn: seedProvisions }, // needs: ideas, entities, administrations; also seeds initiatives, events, changes
       { name: 'knowledge', fn: seedKnowledge }, // needs: provisions
       { name: 'discussions', fn: seedDiscussions }, // needs: provisions
       { name: 'voter-budget', fn: seedVoterBudget }, // needs: entities

@@ -7,6 +7,7 @@ import {
   Landmark,
   BarChart3,
   HardHat,
+  CalendarDays,
   Tag,
   GitBranch,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ const typeConfig: Record<string, { icon: typeof Coins; label: string }> = {
   allocation: { icon: BarChart3, label: 'Allocations' },
   infrastructure: { icon: HardHat, label: 'Infrastructure' },
   designation: { icon: Tag, label: 'Designations' },
+  hosting: { icon: CalendarDays, label: 'Hosting' },
 }
 
 interface ProvisionType {

@@ -1,7 +1,8 @@
 /**
  * Provisions Domain Seeder
- * Seeds provisions (actual policy data)
- * Dependencies: entities (political_entities)
+ * Seeds provisions, initiatives, events and changes, then derives each
+ * provision's changelog from its changes.
+ * Dependencies: entities, administrations, ideas
  */
 
 import { loadData } from '../utils/data-loader.mjs'
@@ -35,6 +36,7 @@ export async function seedProvisions(client, supabase, idMaps) {
   const { taggablesData } = await loadData('taggables-data.mjs')
   const { events } = await loadData('events-data.mjs')
   const { changes } = await loadData('changes-data.mjs')
+  const { initiatives } = await loadData('initiatives-data.mjs')
 
   // ===== PROVISIONS =====
   logger.startSection('provisions')
@@ -120,7 +122,7 @@ export async function seedProvisions(client, supabase, idMaps) {
               values: [associationId, id, typeId]
             })
           } else {
-            logger.warning(`Type "${typeCode}" not found for provision "${provision.title}"`)
+            throw new Error(`Type "${typeCode}" not found for provision "${provision.title}"`)
           }
         }
       }
@@ -140,7 +142,7 @@ export async function seedProvisions(client, supabase, idMaps) {
           [parentId, provisionId]
         )
       } else {
-        logger.warning(`Could not set parent for "${provision.title}" - parent "${provision.parent}" not found`)
+        throw new Error(`Could not set parent for "${provision.title}" - parent "${provision.parent}" not found`)
       }
     }
 
@@ -149,6 +151,56 @@ export async function seedProvisions(client, supabase, idMaps) {
     }
 
     logger.endSection('provisions', successCount)
+  }
+
+  // ===== INITIATIVES =====
+  logger.startSection('initiatives')
+
+  let initiativesCount = 0
+
+  if (await hasData(client, 'gov_initiatives')) {
+    logger.skipSection('Initiatives')
+  } else {
+    for (const initiative of initiatives) {
+      const id = generateUUID()
+
+      await insertQuery(client, {
+        table: 'gov_initiatives',
+        columns: ['id', 'entity_id', 'administration_id', 'title', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency'],
+        values: [
+          id,
+          idMaps.lookup('entities', initiative.entity),
+          initiative.administration ? idMaps.lookup('administrations', initiative.administration) : null,
+          initiative.title,
+          generateSlug(initiative.title),
+          initiative.tagline || null,
+          initiative.description || null,
+          initiative.avatarUrl || null,
+          initiative.status,
+          initiative.relevance || null,
+          initiative.startedOn || null,
+          initiative.targetOn || null,
+          initiative.endedOn || null,
+          initiative.plannedCost ?? null,
+          initiative.actualCost ?? null,
+          initiative.currency || null,
+        ],
+      })
+
+      // The provisions it creates, changes or ends
+      for (const target of initiative.provisions || []) {
+        await insertQuery(client, {
+          table: 'gov_initiative_provisions',
+          columns: ['id', 'initiative_id', 'provision_id', 'effect'],
+          values: [generateUUID(), id, idMaps.lookup('provisions', target.title), target.effect],
+        })
+      }
+
+      initiativesCount++
+      idMaps.initiatives.set(initiative.title, id)
+    }
+
+    logger.endSection('initiatives', initiativesCount)
   }
 
   // ===== PROVISION TAGGABLES =====
@@ -226,7 +278,6 @@ export async function seedProvisions(client, supabase, idMaps) {
   logger.startSection('changes')
 
   let changesCount = 0
-  let changesSkipped = 0
 
   if (await hasData(client, 'gov_changes')) {
     logger.skipSection('Changes')
@@ -239,6 +290,8 @@ export async function seedProvisions(client, supabase, idMaps) {
       let targetId = null
       if (change.targetType === 'provision') {
         targetId = idMaps.provisions.get(change.targetName)
+      } else if (change.targetType === 'initiative') {
+        targetId = idMaps.initiatives.get(change.targetName)
       } else if (change.targetType === 'entity') {
         targetId = idMaps.entities.get(change.targetName)
       } else if (change.targetType === 'administration') {
@@ -246,21 +299,23 @@ export async function seedProvisions(client, supabase, idMaps) {
       }
 
       if (!targetId) {
-        logger.warning(`Skipping change for "${change.targetName}" - ${change.targetType} not found`)
-        changesSkipped++
-        continue
+        throw new Error(`Change for "${change.targetName}" - ${change.targetType} not found`)
       }
+
+      // The initiative that produced the change, when there is one
+      const initiativeId = change.initiative ? idMaps.lookup('initiatives', change.initiative) : null
 
       const id = generateUUID()
 
       await insertQuery(client, {
         table: 'gov_changes',
-        columns: ['id', 'event_id', 'target_type', 'target_id', 'type', 'date', 'relevance', 'description'],
+        columns: ['id', 'event_id', 'target_type', 'target_id', 'initiative_id', 'type', 'date', 'relevance', 'description'],
         values: [
           id,
           eventId,
           change.targetType,
           targetId,
+          initiativeId,
           change.type || 'actual',
           change.date ? new Date(change.date).toISOString() : null,
           change.relevance || null,
@@ -272,11 +327,27 @@ export async function seedProvisions(client, supabase, idMaps) {
       idMaps.changes.set(`${change.event}-${change.targetName}`, id)
     }
 
-    if (changesSkipped > 0) {
-      logger.warning(`Skipped ${changesSkipped} changes due to missing dependencies`)
-    }
-
     logger.endSection('changes', changesCount)
+
+    // ===== PROVISION CHANGELOGS =====
+    // gov_provisions.changelog is a display cache of gov_changes, so it is
+    // built from the changes just seeded and never written by hand.
+    await client.query(`
+      UPDATE gov_provisions p
+      SET changelog = jsonb_build_object('items', c.items)
+      FROM (
+        SELECT
+          target_id,
+          jsonb_agg(
+            jsonb_build_object('timestamp', date, 'label', description)
+            ORDER BY date DESC
+          ) AS items
+        FROM gov_changes
+        WHERE target_type = 'provision' AND date IS NOT NULL AND description IS NOT NULL
+        GROUP BY target_id
+      ) c
+      WHERE p.id = c.target_id
+    `)
   }
 
   return idMaps

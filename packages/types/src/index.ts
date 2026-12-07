@@ -173,34 +173,6 @@ export type TaxationData = z.infer<typeof TaxationDataSchema>
 export type AllocationData = z.infer<typeof AllocationDataSchema>
 export type DesignationData = z.infer<typeof DesignationDataSchema>
 
-// Provision schemas
-export const ProvisionSchema = z.object({
-  id: z.string().uuid(),
-  entityId: z.string().uuid(),
-  title: z.string().min(1),
-  tagline: z.string().max(100, 'Tagline must be at most 100 characters').optional(),
-  description: z.string().max(1000, 'Description must be at most 1000 characters').optional(),
-  analysis: z.string().max(20000, 'Analysis must be at most 20000 characters').optional(),
-  type: z.enum(['ownership', 'contract', 'regulation', 'taxation', 'allocation', 'designation']),
-  status: z.enum(['active', 'repealed', 'suspended']).default('active'),
-  ideaId: z.string().uuid().optional(),
-  extraData: ProvisionExtraDataSchema.optional(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-})
-
-export const CreateProvisionSchema = ProvisionSchema.omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-})
-
-export const UpdateProvisionSchema = ProvisionSchema.partial().required({ id: true })
-
-export type Provision = z.infer<typeof ProvisionSchema>
-export type CreateProvision = z.infer<typeof CreateProvisionSchema>
-export type UpdateProvision = z.infer<typeof UpdateProvisionSchema>
-
 // ============================================================================
 // EFFECTS DIAGRAM - Stakeholder Impact Visualization
 // ============================================================================

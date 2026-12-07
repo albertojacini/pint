@@ -18,6 +18,8 @@ You create and enrich provisions in the Pint production database, ensuring each 
 export $(grep DATABASE_URL /Users/albertojacini/Projects/pint/.env.prod | xargs) && cd /Users/albertojacini/Projects/pint/app && npx tsx -e "..."
 ```
 
+**What counts as a provision**: Read "Provision" and "Initiative" in `GLOSSARY.md` first. A provision is something the entity has in place that citizens live with. An effort to build, reform or end something (a construction project, a phase of works, a spending plan with an end date) is an initiative and goes in `gov_initiatives`, not here. If you are asked to add one as a provision, say so and stop.
+
 **Schema Reference**: Always check `app/src/lib/db/schema/government.ts` and `app/src/lib/db/schema/knowledge.ts` to understand the exact field names, types, and relationships before writing any data.
 
 ## Provision Schema (gov_provisions)
@@ -29,7 +31,7 @@ export $(grep DATABASE_URL /Users/albertojacini/Projects/pint/.env.prod | xargs)
 - `slug` (text): URL-safe identifier (required)
 - `tagline` (text): Short one-liner description
 - `avatarUrl` (text): Icon/image URL
-- `status` (text): 'active', 'repealed', or 'suspended'
+- `status` (text): 'planned', 'active', 'suspended', or 'ended'; must agree with `startsOn` / `endsOn`
 - `relevance` (integer): Importance score
 - `ideaId` (uuid): FK to pol_ideas if linked to a policy idea
 

@@ -130,6 +130,21 @@
     "more": "+ more",
     "breadcrumb": "Provisions"
   },
+  "initiatives": {
+    "title": "Initiatives",
+    "planned": "Planned",
+    "in_progress": "In progress",
+    "delivered": "Delivered",
+    "dropped": "Dropped",
+    "creates": "Creates this provision",
+    "changes": "Changes this provision",
+    "ends": "Ends this provision",
+    "late": "late",
+    "overBudget": "over budget",
+    "promisedFor": "Promised for {date}",
+    "endedOn": "Ended {date}",
+    "via": "via {initiative}"
+  },
   "discussions": {
     "title": "Discussions",
     "viewAll": "View all →",
@@ -270,8 +285,10 @@
     "allocation": "Allocation",
     "designation": "Designation",
     "infrastructure": "Infrastructure",
+    "hosting": "Hosting",
+    "planned": "Planned",
     "active": "Active",
-    "repealed": "Repealed",
+    "ended": "Ended",
     "suspended": "Suspended",
     "curated": "Curated",
     "draft": "Draft",
