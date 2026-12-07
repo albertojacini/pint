@@ -192,34 +192,7 @@ export const members = pgTable('gov_members', {
 // ============================================================================
 // PROVISIONS
 // ============================================================================
-// A provision is a distinct policy instrument that a government entity uses
-// to intervene in public life. It represents the mechanism itself, not its
-// specific parameters, zones, or implementation details.
-//
-// TEST: All three must pass for something to be a provision:
-//
-// 1. INSTRUMENT TEST: Is this the policy mechanism itself, not a parameter,
-//    zone, or instance of a larger mechanism?
-//    ✗ "Area C" (a zone within congestion pricing)
-//    ✓ "Pedaggi urbani" (the congestion pricing mechanism)
-//
-// 2. PORTABILITY TEST: Could another city adopt this same type of instrument
-//    (with their own parameters)?
-//    ✗ "Area C" (Rome can't adopt Milan's Area C)
-//    ✓ "Pedaggi urbani" (Rome could adopt congestion pricing)
-//
-// 3. REMOVAL TEST: If removed entirely, would it eliminate a whole category
-//    of government intervention?
-//    ✗ "Area C" (removing it still leaves Area B)
-//    ✓ "Pedaggi urbani" (removing it ends all urban road pricing)
-//
-// Examples:
-// ✓ Pedaggi urbani (urban road pricing mechanism)
-// ✓ Partecipazione ATM (public transport company ownership)
-// ✓ Regolamento dehors (outdoor seating regulation)
-// ✗ Area C, Area B (zones within pedaggi urbani)
-// ✗ Metro Line 4 (asset within transport system)
-// ✗ €15/m² fee (parameter within dehors regulation)
+// Domain definition: "Provision" in GLOSSARY.md.
 // ============================================================================
 
 // Evaluation Summary Widget Types
@@ -364,9 +337,9 @@ export const provisions = pgTable('gov_provisions', {
   status: text('status').notNull().default('active'), // 'active', 'repealed', 'suspended'
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
-  // Temporal bounds for provisions with a defined lifespan (e.g., temporary policies,
-  // events like the Winter Olympics, infrastructure projects). Null means the provision
-  // has no temporal bound on that side. Used for timeline/chart display.
+  // The period citizens live with the provision (e.g. the two weeks of the Winter
+  // Olympics), never the time spent preparing or building it: that belongs to an
+  // initiative. Null means no bound on that side. Used for timeline/chart display.
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
   // ============================================================================
@@ -443,21 +416,13 @@ export const provisionArtifacts = pgTable(
 // ============================================================================
 // INITIATIVES
 // ============================================================================
-// An initiative is an effort with an intended end state: building, reforming,
-// introducing or hosting something (see GLOSSARY.md). Where a provision answers
-// "what does the entity have?", an initiative answers "what is the
-// administration doing?" and is judged on delivery: on time, on budget, or dropped.
+// Domain definition: "Initiative" in GLOSSARY.md.
 //
-// Ownership: belongs to the entity (it outlives a change of administration) and
-// records the administration that launched it (null when unknown or when it
-// predates the tracked administrations).
+// administration_id is the administration that launched it (null when unknown
+// or when it predates the tracked administrations).
 //
 // Delivery is tracked only through status for now; timeline and budget
 // (needed to judge "on time" and "on budget") are not modeled yet.
-//
-// The same name can be both a provision and an initiative (e.g. "Olympics 2026":
-// the Games citizens live through vs the effort to deliver them). Link the two
-// through gov_initiative_provisions.
 // ============================================================================
 export const initiatives = pgTable(
   'gov_initiatives',
@@ -516,15 +481,11 @@ export const initiativeProvisions = pgTable(
 // ============================================================================
 // HISTORY SUBSYSTEM (gov_changes)
 // ============================================================================
-// A "change" is a manually tracked record of a modification to a government
-// target (provision, initiative, entity, or administration). Changes capture both:
-// - Actual changes: modifications that have taken effect (e.g., "Area C price raised to €7.50")
-// - Planned changes: announced future modifications (e.g., "Metro Line 4 extension scheduled for 2028")
+// Domain definition: "Change" in GLOSSARY.md. Changes are tracked manually.
 //
-// Changes are linked to events that document them, providing
-// traceability to source documents. The date indicates when the change
-// takes/took effect (distinct from created_at which tracks when the
-// record was created in the system).
+// target_type + target_id is a polymorphic reference with no foreign key.
+// date is when the change takes/took effect (distinct from created_at, which
+// is when the record was created in the system).
 export const changes = pgTable('gov_changes', {
   id: uuid('id').primaryKey().defaultRandom(),
   eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),

@@ -2,10 +2,7 @@
  * Changes - BASE dataset
  * Links events to targets (entities, provisions, administrations)
  *
- * A "change" is a manually tracked record of a modification to a target.
- * - type: 'actual' = already happened, 'planned' = announced future modification
- * - date: when the change takes/took effect (ISO date string)
- * - relevance: 1-10 scale indicating significance of the change
+ * See "Change" in GLOSSARY.md and gov_changes in the schema for the fields.
  *
  * Every event has at least one change targeting the entity "Comune di Milano".
  * Some events also have changes targeting specific provisions.
