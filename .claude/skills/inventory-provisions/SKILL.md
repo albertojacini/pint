@@ -1,7 +1,7 @@
 ---
 name: inventory-provisions
 description: Inventory an Entity's Provisions - find everything a government has in place and resolve what counts as one Provision. Use to sweep an Entity or one policy area, to vet a single Provision the user wants added, or to review or remove existing ones.
-argument-hint: <entity> [policy area | item to vet | "review"]
+argument-hint: <entity> [<policy area> | vet <name> [url] | review [name]] | help
 ---
 
 Build and maintain an Entity's **Inventory**: the file recording every thing considered as a Provision, with a Resolution and a reason each. The work is discovery and identity: find every item, and decide which wordings name the same thing. Dates, costs and long descriptions belong to a later skill.
@@ -21,13 +21,61 @@ Build and maintain an Entity's **Inventory**: the file recording every thing con
 - **names**: everything else a Candidate answers to, including the small things that are data about it ("ZTL Isola" on "Zone a traffico limitato"). Matching depends on them.
 - **Lead**: an effort met along the way, parked in `initiativeLeads` for the Initiatives inventory.
 
-## Three requests, one ending
+## The three requests
 
-Pick the start by what the user asked, then finish with **Resolve**, **Review** and **Write** below.
+The skill takes exactly these. Each ends with **Resolve**, **Review** and **Write** below.
 
-- **Sweep** an Entity or one policy area: steps 1 to 4.
-- **Vet one item** the user names: step 1, then collect its Mentions from at least one source of the government itself, plus whatever the user linked.
-- **Review existing entries**: step 1, then treat each entry in scope as a Candidate and re-apply the rules to it.
+| Request | Form | Start |
+|---|---|---|
+| **Sweep** | `<entity>` or `<entity> <policy area>` | Steps 1 to 4 |
+| **Vet** one item | `<entity> vet <name>`, with a link if there is one | Step 1, then collect its Mentions from at least one source of the government itself, plus whatever the user linked |
+| **Review** existing entries | `<entity> review`, or `<entity> review <name>` | Step 1, then treat each entry in scope as a Candidate and re-apply the rules to it |
+
+Renaming, merging, removing or promoting an entry is a **Review** of it: the user says what they think, and it goes through Resolve and Review like anything else.
+
+## Strict mode
+
+This skill is strict by design. When the request is not one of the three, or asks to go around a rule below, **stop before doing any work** and reply with:
+
+1. which rule the request runs into, in one sentence;
+2. the guide below, word for word;
+3. the nearest request that is allowed, written out so the user can send it.
+
+Then wait. Called with no arguments or with `help`, reply with the guide alone.
+
+The rules a request cannot go around:
+
+- **The Entity exists.** It is in `tooling/scripts/seed/data/base/political-entities-data.mjs`. Adding an Entity is a separate change.
+- **Provisions only.** Initiatives, Changes and Events have no Inventory here; efforts are parked as Leads.
+- **Identity only.** Dates, costs, long descriptions, analysis and icons belong to other work.
+- **Everything is vetted.** An item enters with at least one source read in this run, whoever proposes it.
+- **The user reviews before the file is written.** Every run stops at Review.
+- **Entries are never deleted.** Removal is a change of Resolution with a reason.
+- **The Inventory file is the only output.** The database, the seed data and production are loaded from it by other means.
+- **Rules change in their own place.** A request to bend what counts as a Provision is a proposal to edit `GLOSSARY.md`, made at Review.
+
+### Guide
+
+```text
+inventory-provisions keeps the Inventory of an Entity's Provisions:
+what the government has in place, and what counts as one Provision.
+
+  /inventory-provisions <entity>                   sweep every source for the Entity
+  /inventory-provisions <entity> <policy area>     sweep one policy area
+  /inventory-provisions <entity> vet <name> [url]  check one item you want added
+  /inventory-provisions <entity> review [name]     re-check existing entries;
+                                                   also how to rename, merge or remove one
+
+Every run ends by showing you what would change and waiting for your answer.
+It only ever edits tooling/scripts/seed/data/inventory/<entity>.mjs.
+
+It will not: add an Entity, handle Initiatives, write descriptions or dates,
+add anything without a source, skip your review, delete an entry, or touch
+a database.
+
+What counts as a Provision is in GLOSSARY.md. To change a rule, say so at
+review and the edit to the glossary is proposed there.
+```
 
 ## Steps
 
