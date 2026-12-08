@@ -3,8 +3,8 @@
  *
  * Everything considered as a Provision of this Entity, with a verdict and a
  * reason each. Hand-built for transport and mobility only: it is the worked
- * example the inventory-provisions skill is written from and compared against.
- * Nothing loads this file yet.
+ * example for the inventory-provisions skill (.claude/skills), which maintains
+ * this file. Nothing loads it yet.
  *
  * Never delete an entry: change its resolution. A rejected item stays here so
  * a later run does not propose it again.
@@ -1079,20 +1079,4 @@ export const initiativeLeads = [
   { title: 'Rinnovo della concessione delle autostazioni', touches: 'autostazioni', sources: ['NEWS'] },
   { title: 'Telecamere ZTL San Siro', touches: 'zone-a-traffico-limitato', sources: ['NEWS'] },
   { title: 'Piazze Aperte', touches: 'aree-pedonali', note: 'rolling programme since 2018, ongoing', sources: ['SPA'] },
-]
-
-// Findings about procedure, to become the steps of the inventory-provisions skill.
-export const procedureFindings = [
-  'Sources list what is new or needs a permit, not what everyone takes for granted (roads, pavements, street lighting, traffic lights): sweep a fixed checklist of basic assets per Entity type.',
-  'Each kind of Provision has its own best source: service catalogue for instruments, the legal list of owned companies for stakes, the local public services report for contracted services, open data for assets and zones, operator sites for operated services. Wikipedia serves networks and history only.',
-  'The service catalogue names procedures and over-splits (about 25 pages for Area C): collapse to the instrument.',
-  'The register of regulations misses instruments set by council and executive resolutions (Area C, Area B, parking, ZTL).',
-  'Things turn up outside their policy area (street lighting under mobility, air quality measures under environment): record them where found.',
-  'A parent can have no Mention of its own (Partecipazioni): its source is a list as a whole.',
-  'Leads for Initiatives are merged only when the sources leave no doubt they name the same effort.',
-  'One sweep is not enough: sweep 2 found 12 Provisions that sweep 1 (48 Provisions) had missed. Run a second sweep aimed at what the first one tends to miss.',
-  'Mobility items leak into other topics of the same site (school, welfare, local police, environment, civic participation): sweep those too.',
-  'Named parts are under-listed by official sources: the service catalogue names 2 ZTLs, the news names 8. Check a non-official list for parts.',
-  'An effort in one source can already be in place in another (school streets): check every lead against the service pages.',
-  'Instruments hide inside page titles (corsie riservate inside the ZTL pass, the coach charge inside Area C): read titles for second nouns.',
 ]
