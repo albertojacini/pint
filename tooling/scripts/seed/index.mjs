@@ -11,6 +11,7 @@ import { logger } from './utils/logger.mjs'
 import { createIdMaps } from './utils/id-maps.mjs'
 import { SEED_CONFIG } from './config/environment.mjs'
 import { loadData } from './utils/data-loader.mjs'
+import { loadProvisions } from './utils/inventory.mjs'
 import { assertSeedIntegrity } from './utils/integrity.mjs'
 
 // Import all domain seeders
@@ -29,8 +30,9 @@ import { seedVoterBudget } from './seeders/voter-budget.mjs'
  * Throws, and so stops the whole run, when the data is inconsistent.
  */
 async function checkSeedData(client) {
+  // The provisions as they will be seeded: the seed data merged with the Inventories.
+  const provisions = await loadProvisions()
   const [
-    { provisions },
     { initiatives },
     { changes },
     { events },
@@ -38,7 +40,6 @@ async function checkSeedData(client) {
     { administrations },
   ] = await Promise.all(
     [
-      'provisions-data.mjs',
       'initiatives-data.mjs',
       'changes-data.mjs',
       'events-data.mjs',
