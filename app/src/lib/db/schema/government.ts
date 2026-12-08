@@ -328,6 +328,11 @@ export const provisions = pgTable('gov_provisions', {
     .references(() => entities.id, { onDelete: 'cascade' }),
   // Parent relationship for flexible hierarchy (use tags for classification)
   parentId: uuid('parent_id').references((): any => provisions.id, { onDelete: 'set null' }),
+  // title: in the entity's language, without the entity's name ("Metropolitana",
+  // not "Metropolitana di Milano"). It names the thing, never the effort or the
+  // procedure to get it ("Licenze taxi", not "Richiesta licenza taxi"). An
+  // instrument takes a generic noun; its brand name is an alias ("Zona a basse
+  // emissioni", alias "Area B").
   title: text('title').notNull(),
   slug: text('slug').notNull(),
   tagline: text('tagline'),
