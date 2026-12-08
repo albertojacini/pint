@@ -387,7 +387,7 @@ export const candidates = [
     resolution: 'new',
     reason: 'Sources pair it with ZTL but the rule differs: no vehicles at all.',
     mentions: [24, 25, 27, 28, 32, 197],
-    parts: ["Navigli", "Brera", "Sarpi", "XXV Aprile", "S. Raffaele"],
+    parts: ["Navigli", "Brera", "Sarpi", "XXV Aprile", "S. Raffaele", "Piazze Aperte"],
     leads: [{ mention: 33, resolution: 'initiative-lead', note: 'same DUP line as for ZTL' }],
   },
   {
@@ -406,10 +406,11 @@ export const candidates = [
   {
     key: 'piazze-aperte',
     title: 'Piazze Aperte',
+    of: 'aree-pedonali',
     aliases: [],
     externalIds: {},
-    resolution: 'unresolved',
-    reason: "VERIFIED: a Comune programme since 2018, ongoing, 64 squares; each starts temporary and nine are being made permanent. Provision, Initiative or both: open question.",
+    resolution: 'part-of',
+    reason: "What is left once the work is done is pedestrian space: 64 squares since 2018, temporary at first, nine being made permanent. The programme itself is an Initiative: see initiativeLeads.",
     mentions: [36, 40],
   },
   {
@@ -698,12 +699,12 @@ export const candidates = [
     mentions: [140],
   },
   {
-    key: 'servizio-taxi',
-    title: "Servizio taxi",
-    aliases: ['Licenze taxi'],
+    key: 'licenze-taxi',
+    title: "Licenze taxi",
+    aliases: ['Servizio taxi'],
     externalIds: {},
     resolution: 'new',
-    reason: "VERIFIED: the Comune issues the licences and keeps the stands; Regione Lombardia sets fares, rules and the number of licences for the 49 comuni of the airport basin (Regolamento Regionale 2/2014). Title and split with the Regione: open question.",
+    reason: "What the Comune governs: it issues the licences and keeps the stands (Regolamento Regionale 2/2014). Fares, rules and the number of licences are Regione Lombardia's: see taxi-del-bacino-aeroportuale.",
     mentions: [144, 145, 146, 147, 226],
     parts: ["Posteggi taxi"],
     leads: [{ mention: 148, resolution: 'initiative-lead', note: 'more taxi licences' }],
@@ -772,8 +773,8 @@ export const candidates = [
     externalIds: {},
     resolution: 'new',
     reason: "The traffic control centre and what it runs.",
-    mentions: [39, 153, 154, 198],
-    parts: ["Impianti semaforici", "Autovelox", "Sistema di Rilevamento Infrazioni (SIR)"],
+    mentions: [153, 154],
+    parts: ['Impianti semaforici'],
   },
   {
     key: 'illuminazione-pubblica',
@@ -1176,13 +1177,14 @@ export const candidates = [
     mentions: [207],
   },
   {
-    key: 'sanzioni-del-codice-della-strada',
-    title: "Sanzioni del Codice della strada",
-    aliases: [],
+    key: 'controlli-e-sanzioni-stradali',
+    title: "Controlli e sanzioni stradali",
+    aliases: ['Multe', 'Sanzioni del Codice della strada'],
     externalIds: {},
-    resolution: 'unresolved',
-    reason: "Fines under national law, applied by Polizia Locale: a Provision of the Comune or not.",
-    mentions: [204, 205],
+    resolution: 'new',
+    reason: "What the Comune governs: where and how much to enforce. The amounts of the fines are the State's.",
+    mentions: [39, 198, 204, 205],
+    parts: ['Autovelox', 'Sistema di Rilevamento Infrazioni (SIR)'],
   },
   {
     key: 'pedibus',
@@ -1397,6 +1399,7 @@ export const initiativeLeads = [
   { title: "Incentivi per lasciare a casa l'auto", mentions: [280], note: 'announced' },
   { title: 'Rinnovo della concessione delle autostazioni', mentions: [279], touches: 'autostazioni' },
   { title: 'Telecamere ZTL San Siro', mentions: [276], touches: 'zone-a-traffico-limitato' },
+  { title: 'Piazze Aperte', mentions: [40], touches: 'aree-pedonali', note: 'rolling programme since 2018, ongoing' },
 ]
 
 // Findings about procedure, to become rules of the inventory-provisions skill.
