@@ -52,7 +52,7 @@ On the reference slice, sweep 1 alone found 80% of the Provisions. Run all four 
 
 ### 4. The obvious assets
 
-Sources list what is new or needs a permit, and stay silent on what everyone takes for granted. For a city, check each of: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks. Done when each is an entry, a name on another Provision, or has a reason it is another Entity's.
+Sources list what is new or needs a permit, and stay silent on what everyone takes for granted. For a city, check each of: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks. Things kept up together are one Provision: pavements and bridges are names on the road network. Done when each is an entry, a name on another Provision, or has a reason it is another Entity's.
 
 ### Resolve
 
@@ -66,6 +66,8 @@ Group the Mentions into Candidates, then for each one:
    - A permit that only makes sense inside another instrument, or a zone or parameter of one: a name on that Provision.
    - Applies the same instrument as an existing entry, for another vehicle, user or zone: a name on that entry (noleggio con conducente for cars and for coaches is one Provision).
    - Everything else is a Provision, however minor.
+
+   Group Provisions under a parent that has nothing of its own only when a source lists them as one set.
 3. **Big or small.** A small thing becomes its own Provision only with its own lifecycle and its own public debate, shown by a source outside the government's pages (press about that thing, its own Wikipedia article, a council vote on it alone). For a small thing with its own page and start date, search once for such a source. Without that evidence it stays a name. Promoting later loses nothing.
 4. **Name** a new Provision by the title rules. Its key is the slug of the title and stays fixed from then on; a later title correction moves the old title into names. A seeded Provision's key is the slug of its seeded title. Seeded Provisions outside the swept policy area stay out of the run.
 5. **Tagline and status.** One line in the Entity's language, and a status. Every fact in a tagline or reason comes from a page read in this run; anything recalled from memory, including which government governs a thing, carries `TO VERIFY` in the reason.
