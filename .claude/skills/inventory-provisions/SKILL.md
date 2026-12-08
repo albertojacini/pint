@@ -47,12 +47,12 @@ On the reference slice, sweep 1 alone found 80% of the Provisions. Run all four 
 
 - **Other topics of the same site.** Items sit under school, welfare, local police, environment, civic participation. Read the service list of every topic for items of the policy area.
 - **Second nouns in titles.** "Pass ZTL e corsie riservate" holds two instruments.
-- **Named small things from a non-official list.** Official pages named 2 limited-traffic zones; a news site named 8. Record the list's source as not official.
+- **Names of small things.** Service pages name a few zones; the open data files name them all (23 limited-traffic zones against 2 on the reference slice). Open the data files themselves. Use a non-official list only for what they lack, and record its source as not official.
 - **Each lead against the service pages.** An effort in one source can be in place in another.
 
 ### 4. The obvious assets
 
-Sources list what is new or needs a permit, and stay silent on what everyone takes for granted. For a city, check each of: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks. Done when each has an entry or a reason it is another Entity's.
+Sources list what is new or needs a permit, and stay silent on what everyone takes for granted. For a city, check each of: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks. Done when each is an entry, a name on another Provision, or has a reason it is another Entity's.
 
 ### Resolve
 
@@ -60,14 +60,15 @@ Group the Mentions into Candidates, then for each one:
 
 1. **Match** it against the Inventory by key, title, names and external ids. On a match, add any new name and source to the existing entry and keep its Resolution. Reopen a Resolution only when a source shows the facts changed, and say so in the review.
 2. **Otherwise classify** it, asking in this order and stopping at the first that applies:
-   - Governed by another government: `other-entity`. Private: `not-a-provision`. When two governments govern it, each has a Provision for its own part.
+   - Governed by another government: `other-entity`. Private: `not-a-provision`. When two governments govern it, each has a Provision for its own part: record the other government's part as `other-entity`, citing the source of the rule that splits them.
    - An effort, a pilot, something announced: a Lead.
    - A plan stating intended actions, a campaign, a theme, a dataset: `not-a-provision`.
    - A permit that only makes sense inside another instrument, or a zone or parameter of one: a name on that Provision.
+   - Applies the same instrument as an existing entry, for another vehicle, user or zone: a name on that entry (noleggio con conducente for cars and for coaches is one Provision).
    - Everything else is a Provision, however minor.
-3. **Big or small.** A small thing becomes its own Provision only with its own lifecycle and its own public debate, shown by a source outside the government's pages (press about that thing, its own Wikipedia article, a council vote on it alone). Without that evidence it stays a name. Promoting later loses nothing.
-4. **Name** a new Provision by the title rules. Its key is the slug of the title and stays fixed from then on; a later title correction moves the old title into names.
-5. **Tagline and status.** One line in the Entity's language, and a status. Every fact in a tagline or reason comes from a page read in this run; anything recalled from memory carries `TO VERIFY` in the reason.
+3. **Big or small.** A small thing becomes its own Provision only with its own lifecycle and its own public debate, shown by a source outside the government's pages (press about that thing, its own Wikipedia article, a council vote on it alone). For a small thing with its own page and start date, search once for such a source. Without that evidence it stays a name. Promoting later loses nothing.
+4. **Name** a new Provision by the title rules. Its key is the slug of the title and stays fixed from then on; a later title correction moves the old title into names. A seeded Provision's key is the slug of its seeded title. Seeded Provisions outside the swept policy area stay out of the run.
+5. **Tagline and status.** One line in the Entity's language, and a status. Every fact in a tagline or reason comes from a page read in this run; anything recalled from memory, including which government governs a thing, carries `TO VERIFY` in the reason.
 6. **Leads.** Merge two wordings into one Lead only when the sources leave no doubt they name the same effort; otherwise keep both with `groupingOpen: true`.
 
 Use `unresolved` when a fact is missing, and say which fact.
@@ -94,14 +95,14 @@ For another country or Entity type, find the equivalent of each row first and ad
 
 | Kind of Provision | Source | Where |
 |---|---|---|
-| Instruments, permits | Service catalogue | `/servizi` on the comune's site. One page per procedure: collapse to the instrument |
+| Instruments, permits | Service catalogue | `/servizi` on the comune's site. One page per procedure: triage by title, open one page per instrument, collapse the rest into it |
 | Ownership stakes | Lists of owned companies and supervised bodies (art. 22 D.Lgs. 33/2013) | Amministrazione Trasparente > Enti controllati |
 | Contracted services | Yearly report on local public services (art. 30 D.Lgs. 201/2022) | Amministrazione Trasparente > Bandi di gara e contratti. Often an image-only PDF: OCR it |
-| Instruments and efforts, mixed | DUP, by mission (Missione 10 is transport) | Amministrazione Trasparente > Bilanci |
-| Assets, zones | Open data portal, by DCAT theme | The comune's CKAN portal, `package_search?fq=groups:<theme>` |
+| Instruments and efforts, mixed | DUP | Amministrazione Trasparente > Bilanci. Read the mission of the policy area (Missione 10 is transport), then search the whole document by keyword: instruments sit in other missions too |
+| Assets, zones, names of small things | Open data portal, by DCAT theme | The comune's CKAN portal, `package_search?fq=groups:<theme>&rows=300` (`tran` is transport). Open the files that list zones for their names. Space the calls: the portal rate-limits |
 | Operated services | The operator's own site | Menus of services |
 | Named zones, plans, projects | Topic pages | `/argomenti` on the comune's site |
 | Regulations | Register of regulations | `/amministrazione/regolamenti-comunali`. Instruments set by resolution are absent from it |
-| Networks, history, external ids | Wikipedia (local language first) and Wikidata | The city's transport article and category; Wikidata by `P131` plus operator `P137` |
+| Networks, history, external ids | Wikipedia (local language first) and Wikidata | The city's transport article and category; Wikidata by operator `P137` and part-of `P361` (`P131` is rarely set), in one SPARQL query |
 
 `comune.milano.it` answers 403 to plain fetchers and loads with `curl` and a browser User-Agent.

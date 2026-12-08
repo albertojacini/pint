@@ -24,7 +24,9 @@ for (const c of candidates) {
 }
 
 for (const c of candidates) {
-  if (c.parent && !keys.has(c.parent)) problems.push(`${c.key}: parent "${c.parent}" does not exist`)
+  const parent = c.parent && candidates.find((x) => x.key === c.parent)
+  if (c.parent && !parent) problems.push(`${c.key}: parent "${c.parent}" does not exist`)
+  if (parent && !isProvision(parent)) problems.push(`${c.key}: parent "${c.parent}" is not a Provision`)
   for (const s of c.sources) if (!sources[s]) problems.push(`${c.key}: unknown source "${s}"`)
 }
 

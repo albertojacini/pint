@@ -332,7 +332,8 @@ export const provisions = pgTable('gov_provisions', {
   // not "Metropolitana di Milano"). It names the thing, never the effort or the
   // procedure to get it ("Licenze taxi", not "Richiesta licenza taxi"). An
   // instrument takes a generic noun; its brand name is an alias ("Zona a basse
-  // emissioni", alias "Area B").
+  // emissioni", alias "Area B"). As short as it can be while unambiguous within
+  // the entity ("Rimozione forzata", not "Rimozione forzata dei veicoli").
   title: text('title').notNull(),
   slug: text('slug').notNull(),
   tagline: text('tagline'),
