@@ -4,7 +4,7 @@
  * Everything considered as a Provision of this Entity, with a verdict and a
  * reason each. Hand-built for transport and mobility only: it is the worked
  * example for the inventory-provisions skill (.claude/skills), which maintains
- * this file. Nothing loads it yet.
+ * this file. The seeder merges it with provisions-data.mjs (utils/inventory.mjs).
  *
  * Never delete an entry: change its resolution. A rejected item stays here so
  * a later run does not propose it again.
