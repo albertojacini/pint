@@ -101,6 +101,12 @@ test('a Provision goes from Candidate to product row through the commands', () =
   const approved = json('edits', 'approve', pending[0].id, '--by', BY)
   assert.deepEqual(approved.map((e) => [e.state, e.decided_by]), [['approved', BY]])
 
+  // Applying takes a scope: with none, nothing is written.
+  const unscoped = cli('edits', 'apply')
+  assert.notEqual(unscoped.status, 0)
+  assert.match(unscoped.stderr, /applyEdits needs ids, runId or entity/)
+  assert.deepEqual(json('candidates', 'find', '--entity', 'Comune di Milano', '--key', key)[0].provision_id, null)
+
   const [applied] = json('edits', 'apply', '--run', run.id)
   assert.equal(applied.state, 'applied')
   const [linked] = json('candidates', 'find', '--entity', 'Comune di Milano', '--key', key)

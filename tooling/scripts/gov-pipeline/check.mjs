@@ -4,10 +4,7 @@
  * verdict cannot be stored at all.)
  */
 
-import { findCandidates } from './pipeline.mjs'
-
-const ACCEPTED = ['new', 'same-as-existing']
-const PROVISION_STATUSES = ['planned', 'active', 'suspended', 'ended']
+import { findCandidates, ACCEPTED_VERDICTS, PROVISION_STATUSES } from './pipeline.mjs'
 
 /**
  * Check every Candidate of an Entity.
@@ -16,7 +13,7 @@ const PROVISION_STATUSES = ['planned', 'active', 'suspended', 'ended']
  */
 export async function checkCandidates(db, { entity }) {
   const candidates = (await findCandidates(db, { entity })).sort((a, b) => a.key.localeCompare(b.key))
-  const accepted = (c) => ACCEPTED.includes(c.verdict)
+  const accepted = (c) => ACCEPTED_VERDICTS.includes(c.verdict)
   const problems = []
 
   for (const c of candidates) {

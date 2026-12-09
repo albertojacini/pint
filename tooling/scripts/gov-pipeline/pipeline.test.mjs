@@ -20,6 +20,8 @@ import {
 } from './pipeline.mjs'
 
 const ENTITY = 'Comune di Milano'
+// Seeded too. Only the test of applying by Entity gives it Edits.
+const OTHER_ENTITY = 'Zona 1'
 const TAG = `t${randomUUID().slice(0, 8)}`
 const RUN_BY = `test:${TAG}`
 
@@ -42,6 +44,9 @@ after(async () => {
     await db.end()
   }
 })
+
+// The page a test's update Edit says its values were read at.
+const PAGE = ['https://example.org/zone-30']
 
 const run = (request = 'sweep') => startRun(db, { entity: ENTITY, request, scope: 'transport', runBy: RUN_BY })
 
@@ -319,6 +324,7 @@ test('an update Edit sets only the fields in its payload, and review shows what 
         class: 'dates',
         confidence: 0.7,
         payload: { starts_on: '2019-03-01', description: 'Strade a 30 km/h.' },
+        sources: { starts_on: PAGE, description: PAGE },
       },
     ],
   })
@@ -335,6 +341,99 @@ test('an update Edit sets only the fields in its payload, and review shows what 
   assert.equal(row.starts_on.getFullYear(), 2019)
   assert.equal(row.title, 'Zone 30')
   assert.equal(row.tagline, 'Strade con limite a 30 km/h')
+})
+
+test("a Run's approved Edits are applied in the order they were proposed", async () => {
+  const { runId, id } = await appliedProvision()
+  const taglines = ['uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto']
+  const proposed = await proposeEdits(db, {
+    runId,
+    edits: taglines.map((tagline) => ({
+      operation: 'update',
+      target_id: id,
+      class: 'identity',
+      confidence: 0.9,
+      payload: { tagline },
+      sources: { tagline: PAGE },
+    })),
+  })
+  assert.deepEqual(proposed.map((e) => e.payload.tagline), taglines)
+  // Equally confident, so review lists them as proposed too.
+  assert.deepEqual((await listPendingEdits(db, { runId })).map((e) => e.payload.tagline), taglines)
+
+  await decideEdits(db, { runId, decision: 'approve', by: 'Tester' })
+  const applied = await applyEdits(db, { runId })
+
+  assert.deepEqual(applied.map((e) => e.payload.tagline), taglines)
+  assert.equal((await provision(id)).tagline, 'otto')
+})
+
+test('Edits named out of order are still applied in the order they were proposed', async () => {
+  const { runId, id } = await appliedProvision()
+  const [first, second] = await proposeEdits(db, {
+    runId,
+    edits: ['prima', 'dopo'].map((tagline) => ({
+      operation: 'update',
+      target_id: id,
+      class: 'identity',
+      confidence: 0.9,
+      payload: { tagline },
+      sources: { tagline: PAGE },
+    })),
+  })
+  await decideEdits(db, { runId, decision: 'approve', by: 'Tester' })
+
+  const applied = await applyEdits(db, { ids: [second.id, first.id] })
+
+  assert.deepEqual(applied.map((e) => e.id), [first.id, second.id])
+  assert.equal((await provision(id)).tagline, 'dopo')
+})
+
+test('applying needs a scope: Edits named, a Run or an Entity', async () => {
+  // One approved Edit for each of two Entities.
+  const approvedCreate = async (entity) => {
+    const { id: runId } = await startRun(db, { entity, request: 'vet', runBy: RUN_BY })
+    const [candidate] = await recordCandidates(db, {
+      runId,
+      candidates: [{ key: key('zone-30'), title: 'Zone 30', verdict: 'new', status: 'active' }],
+    })
+    const [edit] = await proposeEdits(db, {
+      runId,
+      edits: [{ operation: 'create', candidate_id: candidate.id, class: 'identity', confidence: 0.9 }],
+    })
+    await decideEdits(db, { ids: [edit.id], decision: 'approve', by: 'Tester' })
+    return { edit, slug: candidate.key }
+  }
+  const milano = await approvedCreate(ENTITY)
+  const zona = await approvedCreate(OTHER_ENTITY)
+
+  await assert.rejects(applyEdits(db, {}), /applyEdits needs ids, runId or entity/)
+  await assert.rejects(applyEdits(db), /applyEdits needs ids, runId or entity/)
+  assert.deepEqual(await provisionsWithSlug(milano.slug), [])
+  assert.deepEqual(await provisionsWithSlug(zona.slug), [])
+
+  const applied = await applyEdits(db, { entity: OTHER_ENTITY })
+  assert.deepEqual(applied.map((e) => e.id), [zona.edit.id])
+  assert.equal((await provisionsWithSlug(zona.slug)).length, 1)
+  assert.deepEqual(await provisionsWithSlug(milano.slug), [])
+})
+
+test('an update Edit says where each of its values was read', async () => {
+  const { runId, id } = await appliedProvision()
+  const edit = { operation: 'update', target_id: id, class: 'identity', confidence: 0.9 }
+  const payload = { tagline: 'Strade a 30 km/h', description: 'Strade a 30 km/h.' }
+
+  await assert.rejects(proposeEdits(db, { runId, edits: [{ ...edit, payload }] }), /No source for "tagline"/)
+  await assert.rejects(
+    proposeEdits(db, { runId, edits: [{ ...edit, payload, sources: { tagline: PAGE } }] }),
+    /No source for "description"/
+  )
+  // Recalled from memory: allowed, and it holds the confidence down.
+  await assert.rejects(
+    proposeEdits(db, { runId, edits: [{ ...edit, payload, sources: { tagline: PAGE, description: 'TO VERIFY' } }] }),
+    /confidence can be 0.5 at most/
+  )
+  assert.deepEqual(await listPendingEdits(db, { runId }), [])
 })
 
 test('an update Edit needs an existing row and something to write', async () => {

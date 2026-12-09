@@ -20,6 +20,19 @@ test('DATABASE_URL overrides the local default', () => {
   assert.deepEqual(target, { name: 'local', url: 'postgresql://u:p@localhost:6000/x' })
 })
 
+test('a DATABASE_URL on another machine is refused: without --prod the target is this machine', () => {
+  for (const host of ['aws-0.pooler.supabase.com:6543', 'db.abc.supabase.co', '10.0.0.5:5432', 'localhost.example.org']) {
+    assert.throws(
+      () => resolveTarget({ prod: false, env: { DATABASE_URL: `postgresql://u:s3cret@${host}/postgres` } }),
+      (error) => /DATABASE_URL points at .*: the local target is this machine only/.test(error.message) && !error.message.includes('s3cret')
+    )
+  }
+  for (const host of ['localhost', '127.0.0.1:54322', '[::1]:5432']) {
+    const url = `postgresql://u:p@${host}/postgres`
+    assert.deepEqual(resolveTarget({ prod: false, env: { DATABASE_URL: url } }), { name: 'local', url })
+  }
+})
+
 test('--prod reads the pooler URL from .env.prod and ignores DATABASE_URL', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gov-pipeline-'))
   const envFile = join(dir, '.env.prod')

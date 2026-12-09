@@ -4,6 +4,9 @@
  * Local by default. Production only when asked with --prod: the connection is
  * then read from .env.prod at the repo root (DATABASE_CONNECTION_POOLER_URL),
  * the same place tooling/scripts/dump-prod-db.sh reads it.
+ *
+ * DATABASE_URL can move the local target to another port or database of this
+ * machine, and nowhere else: a remote host without --prod is refused.
  */
 
 import { readFileSync } from 'node:fs'
@@ -13,6 +16,8 @@ import pg from 'pg'
 const LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
 const PROD_ENV_FILE = fileURLToPath(new URL('../../../.env.prod', import.meta.url))
 const PROD_ENV_KEY = 'DATABASE_CONNECTION_POOLER_URL'
+// URL hostnames that are this machine.
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
 
 /**
  * @param {{ prod?: boolean, env?: Record<string, string | undefined>, envFile?: string }} options
@@ -20,7 +25,14 @@ const PROD_ENV_KEY = 'DATABASE_CONNECTION_POOLER_URL'
  * @returns {{ name: 'local' | 'prod', url: string }}
  */
 export function resolveTarget({ prod = false, env = process.env, envFile = PROD_ENV_FILE } = {}) {
-  if (!prod) return { name: 'local', url: env.DATABASE_URL || LOCAL_URL }
+  if (!prod) {
+    const url = env.DATABASE_URL || LOCAL_URL
+    const { hostname } = new URL(url)
+    if (!LOOPBACK.includes(hostname)) {
+      throw new Error(`DATABASE_URL points at ${hostname}: the local target is this machine only. For production pass --prod.`)
+    }
+    return { name: 'local', url }
+  }
 
   const line = readFileSync(envFile, 'utf8')
     .split('\n')

@@ -5,6 +5,7 @@ import {
   timestamp,
   date,
   real,
+  bigint,
   jsonb,
   uniqueIndex,
   index,
@@ -45,14 +46,14 @@ export const govPipelineRuns = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     // What was asked. sweep: find everything an Entity has, or everything in
-    // one policy area; vet: judge one named item; review: re-judge existing
+    // one policy area; vet: judge one named thing; review: re-judge existing
     // Candidates; enrich: describe accepted Provisions (dates, Category,
     // description); migration: data carried over from somewhere else, as is.
     request: text('request', { enum: GOV_PIPELINE_RUN_REQUESTS }).notNull(),
     entityId: uuid('entity_id')
       .notNull()
       .references(() => entities.id, { onDelete: 'cascade' }),
-    // The rest of the request in free text: the policy area swept, the item
+    // The rest of the request in free text: the policy area swept, the thing
     // vetted, the file migrated.
     scope: text('scope'),
     // Who ran it: a person's name, or the name of the skill or agent.
@@ -175,6 +176,11 @@ export const govPipelineEdits = pgTable(
   'gov_pipeline_edits',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    // The order Edits were proposed in, filled by the database. Review lists
+    // them and apply writes them in it: the Edits of one batch were checked
+    // one after the other, and a later one can depend on an earlier one.
+    // (created_at cannot say: a batch is one transaction, so one timestamp.)
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
     runId: uuid('run_id')
       .notNull()
       .references(() => govPipelineRuns.id, { onDelete: 'cascade' }),
@@ -199,10 +205,11 @@ export const govPipelineEdits = pgTable(
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
     // Where each fact was read: payload field -> the URLs of the pages read
     // for it, or the string 'TO VERIFY' for a value recalled from memory.
-    // { "starts_on": ["https://…"], "ends_on": "TO VERIFY" }. An Edit that
-    // gives sources gives one for every payload field, and one with a
-    // 'TO VERIFY' has confidence 0.5 at most. Empty when the Edit's Candidate
-    // and its Mentions already say where it comes from (a create).
+    // { "starts_on": ["https://…"], "ends_on": "TO VERIFY" }. An update Edit
+    // gives one for every payload field; so does any other Edit that gives
+    // sources at all. One with a 'TO VERIFY' has confidence 0.5 at most.
+    // Empty when the Edit's Candidate and its Mentions already say where it
+    // comes from (a create).
     sources: jsonb('sources').$type<Record<string, string[] | 'TO VERIFY'>>().notNull().default({}),
     // What kind of fact the Edit writes, in free text ('identity', 'dates',
     // 'category', 'description'...). With confidence, the material for future

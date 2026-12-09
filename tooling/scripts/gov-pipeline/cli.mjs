@@ -70,7 +70,7 @@ Commands
   edits propose --run <id>                                      (JSON input)
       Propose Edits. Each is checked against the target table before it is
       stored (unknown column, bad value, missing row); one bad Edit stores
-      none. Input: an array of
+      none. They are applied in the order given. Input: an array of
         { "operation", "class", "confidence", "payload"?, "sources"?,
           "candidate_id"?, "target_id"?, "merge_source_id"?, "target_table"? }
       operation:
@@ -85,23 +85,25 @@ Commands
       sources: where each fact was read, payload field -> the URLs of the
         pages read for it, or "TO VERIFY" for a value recalled from memory:
           { "starts_on": ["https://…"], "description": "TO VERIFY" }
-        When given, every payload field has one, and a "TO VERIFY" caps
-        confidence at 0.5.
+        An update must give them; the other operations may. When given,
+        every payload field has one, and a "TO VERIFY" caps confidence at 0.5.
       class: what kind of fact, e.g. identity | dates | category | description.
       confidence: 0 to 1.
       target_table: gov_provisions (default, and the only one for now).
 
   edits pending [--run <id>] [--entity <id|slug|name>]
-      Pending Edits for review, least confident first. Each comes with its
-      Candidate and, when it changes a row, the row's current values.
+      Pending Edits for review, least confident first, then as proposed. Each
+      comes with its Candidate and, when it changes a row, the row's current
+      values.
 
   edits approve <edit id>... | --run <id>   [--by <name>]
   edits reject  <edit id>... | --run <id>   [--by <name>]
       Decide pending Edits: the ones named, or all pending Edits of a Run.
 
-  edits apply [<edit id>...] [--run <id>]
-      Write approved Edits to the product table, one transaction each: the
-      ones named, the approved Edits of a Run, or all approved Edits.
+  edits apply <edit id>... | --run <id> | --entity <id|slug|name>
+      Write approved Edits to the product table, one transaction each, in the
+      order they were proposed: the ones named, the approved Edits of a Run,
+      or those of an Entity. One of the three is required.
 
   provisions find --entity <id|slug|name> [--key <key>]
                   [--lacking any|<field>,<field>...] [--category <id|path|title>]
@@ -183,7 +185,7 @@ const COMMANDS = {
   'edits pending': (db, o) => listPendingEdits(db, { runId: o.run, entity: o.entity }),
   'edits approve': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'approve', by: o.by }),
   'edits reject': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'reject', by: o.by }),
-  'edits apply': (db, o, ids) => applyEdits(db, { ids, runId: o.run }),
+  'edits apply': (db, o, ids) => applyEdits(db, { ids, runId: o.run, entity: o.entity }),
   'provisions find': (db, o) =>
     findProvisions(db, {
       entity: o.entity,
