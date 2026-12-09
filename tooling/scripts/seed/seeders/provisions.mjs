@@ -6,7 +6,6 @@
  */
 
 import { loadData } from '../utils/data-loader.mjs'
-import { loadProvisions } from '../utils/inventory.mjs'
 import { logger } from '../utils/logger.mjs'
 import { generateUUID } from '../utils/uuid.mjs'
 import { hasData, insertQuery } from '../utils/db-helpers.mjs'
@@ -32,9 +31,8 @@ function generateSlug(text) {
  * @param {object} idMaps - ID mapping object for foreign key references
  */
 export async function seedProvisions(client, supabase, idMaps) {
-  // Load data dynamically. Provisions come from provisions-data.mjs merged
-  // with the Inventories (see utils/inventory.mjs).
-  const provisions = await loadProvisions()
+  // Load data dynamically
+  const { provisions } = await loadData('provisions-data.mjs')
   const { taggablesData } = await loadData('taggables-data.mjs')
   const { events } = await loadData('events-data.mjs')
   const { changes } = await loadData('changes-data.mjs')
@@ -80,7 +78,6 @@ export async function seedProvisions(client, supabase, idMaps) {
       const avatarUrl = provision.avatarUrl || null
       const id = generateUUID()
 
-      // A Provision from an Inventory carries its key as slug.
       const slug = provision.slug ?? generateSlug(provision.title)
 
       await insertQuery(client, {
