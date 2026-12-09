@@ -197,6 +197,13 @@ export const govPipelineEdits = pgTable(
     // Column name -> value, holding only the fields written. Checked against
     // the target table's columns before it is stored.
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    // Where each fact was read: payload field -> the URLs of the pages read
+    // for it, or the string 'TO VERIFY' for a value recalled from memory.
+    // { "starts_on": ["https://…"], "ends_on": "TO VERIFY" }. An Edit that
+    // gives sources gives one for every payload field, and one with a
+    // 'TO VERIFY' has confidence 0.5 at most. Empty when the Edit's Candidate
+    // and its Mentions already say where it comes from (a create).
+    sources: jsonb('sources').$type<Record<string, string[] | 'TO VERIFY'>>().notNull().default({}),
     // What kind of fact the Edit writes, in free text ('identity', 'dates',
     // 'category', 'description'...). With confidence, the material for future
     // auto-approval rules.
