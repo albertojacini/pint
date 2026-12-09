@@ -22,6 +22,14 @@ export {
   changes,
 } from './government'
 
+// gov-pipeline
+export {
+  govPipelineRuns,
+  govPipelineCandidates,
+  govPipelineMentions,
+  govPipelineEdits,
+} from './gov-pipeline'
+
 // taxonomy
 export { categories, tags, taggables } from './taxonomy'
 
