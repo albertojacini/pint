@@ -11,6 +11,7 @@ import {
   jsonb,
 } from 'drizzle-orm/pg-core'
 import { ideas } from './policies'
+import { categories } from './taxonomy'
 import { events } from './events'
 import { artifacts } from './knowledge'
 import {
@@ -354,6 +355,9 @@ export const provisions = pgTable('gov_provisions', {
   status: text('status', { enum: PROVISION_STATUSES }).notNull().default('active'),
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
+  // The Provision's place in the tree of policy areas: the deepest Category
+  // that holds all of it. Null until enrichment sets it.
+  categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
   // The period citizens live with the provision (e.g. the two weeks of the Winter
   // Olympics), never the time spent preparing or building it: that belongs to an
   // initiative. Null means no bound on that side. Used for timeline/chart display.
