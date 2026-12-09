@@ -4,7 +4,7 @@ description: Inventory an Entity's Provisions - find everything a government has
 argument-hint: <entity> [<policy area> | vet <name> [url] | review [name]] | help
 ---
 
-Build and maintain an Entity's inventory of Provisions: every thing considered as a Provision is a **Candidate** with a **Verdict** and a reason, kept in the pipeline tables. The work is discovery and identity: find every item, and decide which wordings name the same thing. This is the resolution stage: it keeps whatever helps decide the Verdict. Dates, Category and description belong to `gov-pipeline-enrich-provisions`.
+Build and maintain an Entity's inventory of Provisions: every thing considered as a Provision is a **Candidate** with a **Verdict** and a reason, kept in the pipeline tables. The work is discovery and identity: find every thing a source names, and decide which wordings name the same thing. This is the Resolution stage (`GLOSSARY.md`, "Pipeline"): it keeps whatever helps decide the Verdict. Dates, Category and description belong to `gov-pipeline-enrich-provisions`.
 
 ## Where things are
 
@@ -30,7 +30,7 @@ The skill takes exactly these. Each ends with **Resolve**, **Review** and **Appr
 | Request | Form | Start |
 |---|---|---|
 | **Sweep** | `<entity>` or `<entity> <policy area>` | Steps 1 to 4 |
-| **Vet** one item | `<entity> vet <name>`, with a link if there is one | Step 1, then collect its Mentions from at least one source of the government itself, plus whatever the user linked |
+| **Vet** one thing | `<entity> vet <name>`, with a link if there is one | Step 1, then collect its Mentions from at least one source of the government itself, plus whatever the user linked |
 | **Review** existing Candidates | `<entity> review`, or `<entity> review <name>` | Step 1, then re-apply the rules to each Candidate in scope |
 
 Renaming, merging, removing or promoting a Candidate is a **Review** of it: the user says what they think, and it goes through Resolve and Review like anything else.
@@ -50,7 +50,7 @@ The rules a request cannot go around:
 - **The Entity exists.** `run start` fails on an unknown Entity. Adding an Entity is a separate change.
 - **Provisions only.** Initiatives, Changes and Events are not inventoried here; efforts are recorded as `unresolved` initiative Candidates and left.
 - **Resolution only.** A fact is collected when it helps decide the Verdict. Dates, Category, descriptions, costs, analysis and icons belong to other work.
-- **Everything is vetted.** An item enters with at least one source read in this run, whoever proposes it.
+- **Everything is vetted.** A Candidate enters with at least one source read in this run, whoever proposes it.
 - **The user reviews before anything is applied.** Every run stops at Review.
 - **Candidates are never deleted.** Removal is a change of Verdict with a reason.
 - **Writes go only through the scripts.** `pnpm gov-pipeline` is the whole write path: Candidates and Mentions are recorded with it, Provisions change through Edits applied with it.
@@ -64,7 +64,7 @@ Provisions: what the government has in place, and what counts as one Provision.
 
   /gov-pipeline-inventory-provisions <entity>                   sweep every source for the Entity
   /gov-pipeline-inventory-provisions <entity> <policy area>     sweep one policy area
-  /gov-pipeline-inventory-provisions <entity> vet <name> [url]  check one item you want added
+  /gov-pipeline-inventory-provisions <entity> vet <name> [url]  check one thing you want added
   /gov-pipeline-inventory-provisions <entity> review [name]     re-check existing Candidates;
                                                                 also how to rename, merge or remove one
 
@@ -101,7 +101,7 @@ Sweeps parallelise well: give a subagent the rows and ask for raw Mentions (word
 
 On the reference slice, sweep 1 alone found 80% of the Provisions. Run all four checks:
 
-- **Other topics of the same site.** Items sit under school, welfare, local police, environment, civic participation. Read the service list of every topic for items of the policy area.
+- **Other topics of the same site.** Things of the policy area sit under school, welfare, local police, environment, civic participation. Read the service list of every topic for them.
 - **Second nouns in titles.** "Pass ZTL e corsie riservate" holds two instruments.
 - **Names of small things.** Service pages name a few zones; the open data files name them all (23 limited-traffic zones against 2 on the reference slice). Open the data files themselves. Use a non-official list only for what they lack, and say in the Mention's context that it is not official.
 - **Each effort against the service pages.** An effort in one source can be in place in another.
@@ -139,11 +139,13 @@ Then write what you decided:
   | What was decided | Edit |
   |---|---|
   | An accepted Candidate with no `provision_id` | `create` with its `candidate_id` |
-  | A corrected title, tagline or parent on a Candidate that has a `provision_id` | `update` on that row; a parent is written as `parent_id`, the parent Candidate's `provision_id` |
+  | A corrected title, tagline or parent on a Candidate that has a `provision_id` | `update` on that row, with `sources`; a parent is written as `parent_id`, the parent Candidate's `provision_id` |
   | A Provision that ended or was suspended in the real world | `status`; the Verdict stays |
   | Two Provisions found to be one thing | `merge` the row that goes into the row that stays; the Candidate that goes takes a rejected Verdict whose reason names the one that stays, and its title and names move onto that one |
 
-  A Candidate that already has a create Edit waiting is refused a second one: leave it.
+  An `update` is refused without `sources`: for each field it writes, the URLs of the pages read in this run that show the value (for a parent, the source that lists the children as one set), or `"TO VERIFY"` for a value recalled from memory, which holds the Edit's `confidence` at 0.5 or less. A `create` needs none: its Candidate's Mentions say where it comes from.
+
+  Edits are applied in the order they are proposed, so propose the Edit another depends on first. A Candidate that already has a create Edit waiting is refused a second one: leave it.
 
 Done when every Candidate touched in this run has a Verdict with a reason, and every change to a Provision row is a pending Edit.
 

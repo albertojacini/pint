@@ -97,7 +97,7 @@ A free label attached to Entities, Provisions, Ideas, Events or Administrations,
 How researched facts reach Pint. These terms name the work of finding and checking, not the things found: none of them is shown to citizens.
 
 **Run**:
-One session's or one agent's piece of research on one Entity: a sweep, the vetting of one item, a review, an enrichment, or a migration of data from elsewhere. Everything found or proposed points back to its Run.
+One session's or one agent's piece of research on one Entity: a sweep, the vetting of one thing, a review, an enrichment, or a migration of data from elsewhere. Everything found or proposed points back to its Run.
 _Avoid_: Job, session, batch
 
 **Mention**:
@@ -110,7 +110,15 @@ _Avoid_: Draft, lead, item
 
 **Verdict**:
 The judgement on a Candidate, with a one-line reason: new, same as an existing one, not a Provision, belongs to another Entity, or unresolved.
-_Avoid_: Resolution, decision, status
+_Avoid_: Resolution (that is the stage a Verdict is reached in), decision, status
+
+**Resolution**:
+The first of the pipeline's two stages: collecting Mentions, judging which of them name one thing, and giving each Candidate its Verdict. It names the stage, never its outcome: the outcome is a Verdict.
+_Avoid_: Deduplication, matching; "a resolution" for a Verdict
+
+**Enrichment**:
+The second stage: describing a Provision whose Candidate is already accepted (its dates, Category and description). It never decides what counts as one Provision.
+_Avoid_: Completion, detailing
 
 **Edit**:
 One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, which are kept as the record of where each fact came from.

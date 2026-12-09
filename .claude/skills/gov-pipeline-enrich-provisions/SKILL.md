@@ -4,7 +4,7 @@ description: Enrich accepted Provisions - research the start and end dates, Cate
 argument-hint: <entity> <key> | <entity> missing [<policy area>] | help
 ---
 
-Describe Provisions that are already accepted. Each field is read from a page, proposed as part of one `update` **Edit** per Provision with the URLs it was read at, reviewed by the user, then applied. What counts as one Provision was decided before this skill starts and is never decided here.
+Describe Provisions that are already accepted: the Enrichment stage (`GLOSSARY.md`, "Pipeline"). Each field is read from a page, proposed as part of one `update` **Edit** per Provision with the URLs it was read at, reviewed by the user, then applied. What counts as one Provision was decided before this skill starts and is never decided here.
 
 ## Where things are
 
@@ -43,7 +43,7 @@ The rules a request cannot go around:
 - **Accepted Provisions only.** A thing `provisions find` does not return goes to `/gov-pipeline-inventory-provisions <entity> vet <name>` first.
 - **Identity belongs to the inventory.** Title, tagline, status, merging, splitting, and any doubt about whether something is one Provision go to `/gov-pipeline-inventory-provisions <entity> review <name>`.
 - **Four fields.** Start date, end date, Category, description. Changes, Events, Documents, Artifacts, analysis and icons belong to other work.
-- **Every fact is sourced.** A value recalled from memory, or stated by the user without a page, is `TO VERIFY`, and the scripts hold that Edit's confidence at 0.5 or less.
+- **Every fact is sourced.** The scripts refuse an `update` Edit that lacks a source for a field it writes. A value recalled from memory, or stated by the user without a page, is `TO VERIFY`, and the scripts hold that Edit's confidence at 0.5 or less.
 - **The Category comes from the existing tree.** A new Category is a separate change to the tree.
 - **The user reviews before anything is applied.** Every run stops at Review.
 - **The scripts are the only write path.** One `update` Edit per Provision, holding only the fields it sets.
@@ -146,6 +146,6 @@ Carry out the answer, Edit by Edit:
 - refused: `edits reject <edit id>...`;
 - corrected: reject it and propose a new Edit with the correction, sourced from a page the user gave and you read, or `TO VERIFY`; then approve the new one.
 
-Then `pnpm gov-pipeline edits apply --run <run>`.
+Then `pnpm gov-pipeline edits apply --run <run>`. Applying always takes a scope: this Run, never everything approved.
 
 Done when `edits pending --run <run>` returns nothing and `provisions find` shows the approved values on each Provision.
