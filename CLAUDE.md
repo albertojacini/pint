@@ -41,7 +41,17 @@ IMPORTANT: This is an early stage project:
 ## UI Development
 
 - **Storybook**: `cd app && pnpm storybook`
-- **Stories**: Place `*.stories.tsx` alongside components. Storybook structure mirrors `/components`. Experiment files use `*-experiments.stories.tsx` suffix (e.g. `event-cards.tsx`, `event-cards.stories.tsx`, `event-cards-experiments.stories.tsx`).
+- **Stories**: Place `*.stories.tsx` alongside components. Storybook structure mirrors `/components`.
+
+### Prototyping
+
+All UI prototyping happens in Storybook, never in app routes or loose files.
+
+- One design question = one experiments file next to the component it explores: `<component>-experiments.stories.tsx` (e.g. `provision-tiles-experiments.stories.tsx`). Throwaway: fake data, palette and variant components live inside it.
+- Title: `<Domain>/<Component>/Experiments` (e.g. `Provisions/ProvisionTiles/Experiments`).
+- Each variant has a permanent letter ID (A, B, …), never renamed or reused. Export `<ID>_<PascalName>`, story name `<ID> · <Name>` written as a literal (Storybook reads names statically).
+- Variants render the same fake data through one shared page frame, so they differ only where they mean to. Side-by-side stories are named `Compare · <Axis>` (e.g. `Compare · Phone`, `Compare · Dark`).
+- When a variant is chosen and built for real, delete the experiments file.
 
 ### Component Architecture
 
