@@ -16,6 +16,8 @@ import {
   listPendingEdits,
   decideEdits,
   applyEdits,
+  findProvisions,
+  findCategories,
 } from './pipeline.mjs'
 
 export const HELP = `pnpm gov-pipeline <command> [options]
@@ -59,8 +61,8 @@ Commands
       Propose Edits. Each is checked against the target table before it is
       stored (unknown column, bad value, missing row); one bad Edit stores
       none. Input: an array of
-        { "operation", "class", "confidence", "payload"?, "candidate_id"?,
-          "target_id"?, "merge_source_id"?, "target_table"? }
+        { "operation", "class", "confidence", "payload"?, "sources"?,
+          "candidate_id"?, "target_id"?, "merge_source_id"?, "target_table"? }
       operation:
         create  insert a row. With candidate_id the payload starts from the
                 Candidate (entity_id, title, slug = key, tagline, status).
@@ -70,6 +72,11 @@ Commands
                 the source is re-pointed, the source is deleted, and the
                 payload's fields, if any, are set on the target.
       payload: column -> value, only the fields written.
+      sources: where each fact was read, payload field -> the URLs of the
+        pages read for it, or "TO VERIFY" for a value recalled from memory:
+          { "starts_on": ["https://…"], "description": "TO VERIFY" }
+        When given, every payload field has one, and a "TO VERIFY" caps
+        confidence at 0.5.
       class: what kind of fact, e.g. identity | dates | category | description.
       confidence: 0 to 1.
       target_table: gov_provisions (default, and the only one for now).
@@ -85,6 +92,23 @@ Commands
   edits apply [<edit id>...] [--run <id>]
       Write approved Edits to the product table, one transaction each: the
       ones named, the approved Edits of a Run, or all approved Edits.
+
+  provisions find --entity <id|slug|name> [--key <key>]
+                  [--lacking any|<field>,<field>...] [--category <id|path|title>]
+      Accepted Provisions of the Entity, to enrich: each with its Category's
+      path, the fields it lacks, and its Candidates with their Mentions.
+      --key: one Provision, by its slug or a Candidate's key.
+      --lacking: only those lacking one of the fields named, or any of them:
+        starts_on | ends_on | category_id | description
+        A field is lacking when it is empty and no pending or approved Edit
+        sets it. starts_on is not lacking on a planned Provision; ends_on is
+        lacking only on an ended one.
+      --category: only those under that Category, and those with none yet.
+
+  categories find [--entity <id|slug|name>] [--text <words>]
+      The Category tree, each node with its id and its path from the root.
+      --entity leaves out Categories that do not apply to its type; --text
+      matches part of a path, ignoring case.
 
 Options
 
@@ -120,6 +144,8 @@ const OPTIONS = {
   key: { type: 'string' },
   text: { type: 'string' },
   'external-id': { type: 'string' },
+  lacking: { type: 'string' },
+  category: { type: 'string' },
 }
 
 function readInput({ json, file }) {
@@ -147,6 +173,14 @@ const COMMANDS = {
   'edits approve': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'approve', by: o.by }),
   'edits reject': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'reject', by: o.by }),
   'edits apply': (db, o, ids) => applyEdits(db, { ids, runId: o.run }),
+  'provisions find': (db, o) =>
+    findProvisions(db, {
+      entity: o.entity,
+      key: o.key,
+      lacking: o.lacking === 'any' ? 'any' : o.lacking?.split(','),
+      category: o.category,
+    }),
+  'categories find': (db, o) => findCategories(db, { entity: o.entity, text: o.text }),
 }
 
 async function main() {

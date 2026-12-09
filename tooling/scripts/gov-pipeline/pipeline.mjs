@@ -17,6 +17,10 @@
  *   decideEdits         approve or reject
  *   applyEdits          write approved Edits to the product table
  *
+ * For enrichment, which describes Provisions already accepted:
+ *   findProvisions      accepted Provisions, what each lacks, their Mentions
+ *   findCategories      the Category tree, to choose from
+ *
  * applyEdits is the only code that writes researched data to gov_provisions.
  * Vocabulary: GLOSSARY.md, "Pipeline".
  */
@@ -283,6 +287,31 @@ async function columnsOf(db, table) {
   return Object.fromEntries(rows.map((r) => [r.column_name, r.data_type]))
 }
 
+export const TO_VERIFY = 'TO VERIFY'
+
+// Check the sources of a proposed Edit against what it writes. Throws on a
+// payload field without a source, a source for a field not written, anything
+// that is not a list of web addresses or TO_VERIFY, and a confidence above 0.5
+// when a field is TO_VERIFY.
+function checkSources(payload, sources, confidence) {
+  for (const field of Object.keys(sources)) {
+    if (!(field in payload)) throw new Error(`sources names "${field}", which the payload does not write`)
+  }
+  for (const field of Object.keys(payload)) {
+    const source = sources[field]
+    if (source === undefined) {
+      throw new Error(`No source for "${field}": give the URLs it was read at, or "${TO_VERIFY}"`)
+    }
+    if (source === TO_VERIFY) {
+      if (confidence > 0.5) throw new Error(`"${field}" is ${TO_VERIFY}: the Edit's confidence can be 0.5 at most`)
+      continue
+    }
+    if (!Array.isArray(source) || !source.length || !source.every((url) => /^https?:\/\/\S+$/.test(url))) {
+      throw new Error(`The source of "${field}" is a list of URLs or "${TO_VERIFY}"`)
+    }
+  }
+}
+
 // Check a proposed Edit and return the gov_pipeline_edits record to store.
 // Throws on anything that could not be applied as asked.
 async function checked(db, runId, proposed) {
@@ -326,6 +355,8 @@ async function checked(db, runId, proposed) {
   if (operation === 'status' && Object.keys(payload).join() !== 'status') {
     throw new Error('A status Edit writes only "status"')
   }
+  const sources = proposed.sources ?? {}
+  if (Object.keys(sources).length) checkSources(payload, sources, confidence)
   if (operation === 'merge') {
     if (!merge_source_id) throw new Error('merge needs merge_source_id')
     if (merge_source_id === target_id) throw new Error('A row cannot be merged into itself')
@@ -347,6 +378,7 @@ async function checked(db, runId, proposed) {
     merge_source_id: operation === 'merge' ? merge_source_id : undefined,
     candidate_id,
     payload,
+    sources,
     class: editClass,
     confidence,
   })
@@ -428,6 +460,7 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *   merge_source_id?: string,          // merge: the row folded into target_id and deleted
  *   candidate_id?: string,             // the Candidate the Edit is about
  *   payload?: Record<string, unknown>, // column -> value, only the fields written
+ *   sources?: Record<string, string[] | 'TO VERIFY'>, // see below
  *   class: string,                     // 'identity', 'dates', 'category', 'description'...
  *   confidence: number,                // 0 to 1
  * }> }} options
@@ -438,6 +471,9 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *   status: payload is exactly { status }.
  *   merge: what refers to merge_source_id is re-pointed to target_id, the
  *     source is deleted, and the payload's fields, if any, are set on the target.
+ *   sources: where each fact was read, payload field -> the URLs of the pages
+ *     read for it, or 'TO VERIFY' for a value recalled from memory. When given,
+ *     every payload field has one, and a 'TO VERIFY' caps confidence at 0.5.
  * @returns the gov_pipeline_edits rows, all pending.
  */
 export async function proposeEdits(db, { runId, edits }) {
@@ -458,7 +494,13 @@ export async function proposeEdits(db, { runId, edits }) {
   return inTransaction(db, async () => {
     const rows = []
     for (const record of records) {
-      rows.push(await insert(db, 'gov_pipeline_edits', { ...record, payload: JSON.stringify(record.payload) }))
+      rows.push(
+        await insert(db, 'gov_pipeline_edits', {
+          ...record,
+          payload: JSON.stringify(record.payload),
+          sources: JSON.stringify(record.sources),
+        })
+      )
     }
     return rows
   })
@@ -586,4 +628,136 @@ export async function applyEdits(db, { ids, runId } = {}) {
     )
   }
   return applied
+}
+
+// ============================================================================
+// Enrichment: what there is to describe, and the Categories to choose from
+// ============================================================================
+
+// The fields enrichment sets, and when a Provision lacks each. A null date is
+// a fact on some Provisions (no bound on that side), so the status decides.
+const ENRICHED = {
+  starts_on: `p.starts_on IS NULL AND p.status <> 'planned'`,
+  ends_on: `p.ends_on IS NULL AND p.status = 'ended'`,
+  category_id: `p.category_id IS NULL`,
+  description: `p.description IS NULL`,
+}
+
+/**
+ * The Category tree, flattened.
+ *
+ * @param {{ entity?: string, text?: string }} options
+ *   entity: id, slug or name; leaves out Categories that do not apply to its type.
+ *   text: part of a path, case ignored.
+ * @returns {Promise<Array<{ id: string, parent_id: string | null, title: string,
+ *   path: string, description: string | null, only_entities_with_types: string[] | null }>>}
+ *   by path. path is the titles from the root, joined by " > ".
+ */
+export async function findCategories(db, { entity, text } = {}) {
+  const values = []
+  const $ = (value) => `$${values.push(value)}`
+  const where = []
+  if (entity) {
+    const { id } = await findEntity(db, entity)
+    where.push(
+      `(only_entities_with_types IS NULL OR (SELECT type FROM gov_entities WHERE id = ${$(id)}) = ANY(only_entities_with_types))`
+    )
+  }
+  if (text) where.push(`position(lower(${$(text.trim())}) in lower(path)) > 0`)
+  return all(
+    db,
+    `WITH RECURSIVE tree AS (
+       SELECT id, parent_id, title, title AS path, description, only_entities_with_types
+       FROM tax_categories WHERE parent_id IS NULL
+       UNION ALL
+       SELECT c.id, c.parent_id, c.title, tree.path || ' > ' || c.title, c.description, c.only_entities_with_types
+       FROM tax_categories c JOIN tree ON c.parent_id = tree.id
+     )
+     SELECT * FROM tree ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY path`,
+    values
+  )
+}
+
+/**
+ * Accepted Provisions of an Entity: the ones a Candidate with an accepted
+ * Verdict points at. Each comes with what enrichment needs to start: the
+ * fields it lacks and the Mentions already stored for it.
+ *
+ * @param {{
+ *   entity: string,                    // id, slug or name
+ *   key?: string,                      // one Provision: its slug, or the key of a Candidate of it
+ *   lacking?: 'any' | string[],        // only Provisions lacking one of these fields, or any field
+ *   category?: string,                 // a Category's id, path or title
+ * }} options
+ *   lacking: fields are starts_on, ends_on, category_id, description. A field
+ *     is lacking when it is empty and no pending or approved Edit sets it.
+ *     starts_on is not lacking on a planned Provision; ends_on is lacking only
+ *     on an ended one.
+ *   category: only Provisions under that Category, and the ones with no
+ *     Category yet: nothing stored says which policy area those are in.
+ * @returns rows by title:
+ *   { id, entity_id, title, slug, tagline, status, starts_on, ends_on,
+ *     description, category_id }      the gov_provisions columns, dates as YYYY-MM-DD
+ *   category     the Category's path, or null
+ *   lacking      the fields it lacks
+ *   candidates   its gov_pipeline_candidates rows, each with `mentions`
+ */
+export async function findProvisions(db, { entity, key, lacking, category }) {
+  const { id } = await findEntity(db, entity)
+  const fields = lacking === 'any' || lacking === undefined ? Object.keys(ENRICHED) : lacking
+  for (const field of fields) {
+    if (!ENRICHED[field]) throw new Error(`"${field}" is not a field enrichment sets (${Object.keys(ENRICHED).join(', ')})`)
+  }
+  const categories = await findCategories(db)
+  let under
+  if (category) {
+    const matches = categories.filter(
+      (c) => c.id === category || [c.path, c.title].some((name) => name.toLowerCase() === category.toLowerCase())
+    )
+    if (matches.length !== 1) {
+      throw new Error(`"${category}" names ${matches.length} Categories: ${matches.map((c) => c.path).join('; ') || 'none'}`)
+    }
+    const [{ path }] = matches
+    under = categories.filter((c) => c.path === path || c.path.startsWith(`${path} > `)).map((c) => c.id)
+  }
+
+  const lacks = Object.entries(ENRICHED).map(
+    ([field, empty]) =>
+      `CASE WHEN ${empty} AND NOT EXISTS (
+         SELECT 1 FROM gov_pipeline_edits e
+         WHERE e.target_table = 'gov_provisions' AND e.target_id = p.id
+           AND e.state IN ('pending', 'approved') AND e.payload ? '${field}'
+       ) THEN '${field}' END`
+  )
+  const rows = await all(
+    db,
+    `SELECT p.id, p.entity_id, p.title, p.slug, p.tagline, p.status,
+            p.starts_on::text, p.ends_on::text, p.description, p.category_id,
+            array_remove(ARRAY[${lacks.join(', ')}], NULL) AS lacking,
+            accepted.candidates
+     FROM gov_provisions p
+     JOIN LATERAL (
+       SELECT json_agg(to_jsonb(c) || jsonb_build_object('mentions', (
+                SELECT coalesce(jsonb_agg(m ORDER BY m.seen_on, m.wording), '[]'::jsonb)
+                FROM gov_pipeline_mentions m WHERE m.candidate_id = c.id
+              )) ORDER BY c.key) AS candidates,
+              array_agg(c.key) AS keys
+       FROM gov_pipeline_candidates c
+       WHERE c.provision_id = p.id AND c.kind = 'provision' AND c.verdict IN ('new', 'same-as-existing')
+     ) accepted ON accepted.candidates IS NOT NULL
+     WHERE p.entity_id = $1
+       AND ($2::text IS NULL OR p.slug = $2 OR $2 = ANY(accepted.keys))
+       AND ($3::uuid[] IS NULL OR p.category_id IS NULL OR p.category_id = ANY($3))
+     ORDER BY p.title, p.slug`,
+    [id, key ?? null, under ?? null]
+  )
+  const paths = Object.fromEntries(categories.map((c) => [c.id, c.path]))
+  return rows
+    .filter((row) => lacking === undefined || row.lacking.some((field) => fields.includes(field)))
+    .map(({ lacking: lacked, candidates, ...row }) => ({
+      ...row,
+      category: paths[row.category_id] ?? null,
+      lacking: lacked,
+      candidates,
+    }))
 }
