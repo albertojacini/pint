@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../target.mjs'
-import { findCandidates, listPendingEdits, applyEdits } from '../pipeline.mjs'
+import { findEntity, findCandidates, listPendingEdits, applyEdits, dryRun } from '../pipeline.mjs'
 import { inventoryRecords, migrateInventory } from './migrate.mjs'
 import * as milano from './inventory.mjs'
 
@@ -26,7 +26,7 @@ after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
-    await db.query(`DELETE FROM gov_pipeline_runs WHERE run_by = $1`, [BY])
+    await db.query(`DELETE FROM gov_pipeline_runs WHERE run_by LIKE $1`, [`${BY}%`])
     await db.query(`DELETE FROM gov_pipeline_candidates WHERE key LIKE $1`, [`%${TAG}%`])
   } finally {
     await db.end()
@@ -155,6 +155,7 @@ test('each accepted entry gets one create Edit, already approved; applied, the P
   const runs = (await db.query(`SELECT * FROM gov_pipeline_runs WHERE run_by = $1`, [BY])).rows
   assert.equal(runs.length, 1)
   assert.equal(runs[0].request, 'migration')
+  assert.equal(runs[0].scope, 'Milano Inventory file (tooling/scripts/gov-pipeline/milano-inventory/inventory.mjs)')
 
   await applyEdits(db, { runId: runs[0].id })
   const provisions = (
@@ -239,6 +240,89 @@ test('an accepted entry whose Provision is already there is linked to it and get
   assert.equal(result.candidates, 1)
   assert.equal(result.edits, 0)
   assert.equal(byKey(await stored(), key).provision_id, existing.id)
+})
+
+test('a migration that fails part-way writes nothing, and a rerun on the corrected file writes it all', async () => {
+  const by = `${BY}:broken`
+  const entry = (name, status) => ({
+    key: `${TAG}-broken-${name}`,
+    title: `${name} ${TAG}`,
+    resolution: 'new',
+    reason: 'r',
+    tagline: 't',
+    status,
+    names: [],
+    sources: [],
+  })
+  const file = (status) => ({
+    entity: ENTITY,
+    sources: {},
+    candidates: [entry('uno', 'active'), entry('due', status)],
+    initiativeLeads: [],
+  })
+  const written = async () => ({
+    candidates: (await stored()).filter((c) => c.key.includes('-broken-')).length,
+    runs: (await db.query(`SELECT count(*)::int AS n FROM gov_pipeline_runs WHERE run_by = $1`, [by])).rows[0].n,
+  })
+
+  // The Candidates are recorded, then the second create Edit is refused.
+  await assert.rejects(migrateInventory(db, file('no-such-status'), { by }), /gov_provisions_status_check/)
+  assert.deepEqual(await written(), { candidates: 0, runs: 0 })
+
+  const result = await migrateInventory(db, file('active'), { by })
+  assert.equal(result.candidates, 2)
+  assert.equal(result.edits, 2)
+  assert.deepEqual(await written(), { candidates: 2, runs: 1 })
+  const states = await db.query(`SELECT state FROM gov_pipeline_edits WHERE run_id = $1`, [result.run.id])
+  assert.deepEqual(states.rows, [{ state: 'approved' }, { state: 'approved' }])
+})
+
+test('on a database without them, the Milano Inventory brings its accepted Provisions back with slug, title, tagline, status and parent', async () => {
+  const accepted = milano.candidates.filter((c) => ['new', 'same-as-existing'].includes(c.resolution))
+  assert.equal(accepted.length, 63)
+  const slugs = accepted.map((c) => c.key)
+  const bySlug = (a, b) => a.slug.localeCompare(b.slug)
+
+  const seeded = async () =>
+    (await db.query(`SELECT id, slug FROM gov_provisions WHERE slug = ANY($1) ORDER BY id`, [slugs])).rows
+  const before = await seeded()
+
+  // Tried out and rolled back: the seed's Provisions are other tests' fixtures.
+  const provisions = await dryRun(db, async () => {
+    const { id } = await findEntity(db, milano.entity)
+    await db.query(`DELETE FROM gov_pipeline_candidates WHERE entity_id = $1 AND key = ANY($2)`, [
+      id,
+      inventoryRecords(milano).map((r) => r.key),
+    ])
+    await db.query(`DELETE FROM gov_provisions WHERE entity_id = $1 AND slug = ANY($2)`, [id, slugs])
+
+    const result = await migrateInventory(db, milano, { by: BY })
+    assert.equal(result.candidates, 143)
+    assert.equal(result.edits, 63)
+    const applied = await applyEdits(db, { runId: result.run.id })
+    assert.equal(applied.length, 63)
+
+    const { rows } = await db.query(
+      `SELECT p.slug, p.title, p.tagline, p.status, parent.slug AS parent
+       FROM gov_provisions p LEFT JOIN gov_provisions parent ON parent.id = p.parent_id
+       WHERE p.entity_id = $1 AND p.slug = ANY($2)`,
+      [id, slugs]
+    )
+    return rows.sort(bySlug)
+  })
+
+  assert.deepEqual(
+    provisions,
+    accepted
+      .map((c) => ({ slug: c.key, title: c.title, tagline: c.tagline, status: c.status, parent: c.parent ?? null }))
+      .sort(bySlug)
+  )
+  const atm = provisions.find((p) => p.slug === 'partecipazione-atm')
+  assert.deepEqual([atm.title, atm.status, atm.parent], ['Partecipazione ATM', 'active', 'partecipazioni'])
+  assert.equal(provisions.filter((p) => p.parent).length, 17)
+
+  // Nothing of it stayed: the seed's rows are the ones that were there.
+  assert.deepEqual(await seeded(), before)
 })
 
 test('the Milano Inventory gives 108 Candidates, 63 of them accepted, and 35 Leads', () => {

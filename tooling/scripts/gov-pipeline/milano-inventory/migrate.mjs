@@ -3,6 +3,11 @@
  * One-off: carry the Milano Inventory file (./inventory.mjs) into the pipeline
  * tables, as it stands. Nothing is re-vetted.
  *
+ * "Inventory", "entry" and "Lead" are the file's own words, used here only for
+ * its contents: an entry is a Candidate of kind provision, a Lead (its
+ * `initiativeLeads`) an effort noted in passing. The pipeline's words are in
+ * GLOSSARY.md, "Pipeline".
+ *
  *   node tooling/scripts/gov-pipeline/milano-inventory/migrate.mjs [--prod] [--by <name>]
  *
  * In one Run of request `migration` it writes:
@@ -19,8 +24,10 @@
  *   `groupingOpen` and its note in the notes. They wait for the Initiatives
  *   inventory (issue #22).
  *
- * Running it again changes nothing: a key already stored is left alone, so
- * verdicts decided after the migration are not overwritten.
+ * It is one transaction: if it stops part-way nothing is written, so there is
+ * never a Candidate without its Edit or an Edit left pending. Running it again
+ * changes nothing: a key already stored is left alone, so verdicts decided
+ * after the migration are not overwritten.
  *
  * Delete this directory once the migration has run on prod (issue #20).
  */
@@ -28,11 +35,19 @@
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { resolveTarget, describeTarget, connect } from '../target.mjs'
-import { findEntity, startRun, recordCandidates, findCandidates, proposeEdits, decideEdits } from '../pipeline.mjs'
+import {
+  ACCEPTED_VERDICTS,
+  inTransaction,
+  findEntity,
+  startRun,
+  recordCandidates,
+  findCandidates,
+  proposeEdits,
+  decideEdits,
+} from '../pipeline.mjs'
 
 // The file's sources were "collected 2026-12-07 and 2026-12-08".
 const SEEN_ON = '2026-12-08'
-const ACCEPTED = ['new', 'same-as-existing']
 const LEAD_REASON = 'A Lead of the Milano Inventory: an effort met while inventorying Provisions, not vetted.'
 
 const slugOf = (text) =>
@@ -113,7 +128,10 @@ export function inventoryRecords({ candidates, initiativeLeads, sources }) {
  * @returns {Promise<{ run: object|null, candidates: number, mentions: number, edits: number }>}
  *   what was written; `run` is null when there was nothing to write.
  */
-export async function migrateInventory(db, inventory, { by }) {
+export const migrateInventory = (db, inventory, options) =>
+  inTransaction(db, () => migrate(db, inventory, options))
+
+async function migrate(db, inventory, { by }) {
   const entity = await findEntity(db, inventory.entity)
   const records = inventoryRecords(inventory)
   const id = (c) => `${c.kind}/${c.key}`
@@ -123,7 +141,7 @@ export async function migrateInventory(db, inventory, { by }) {
     (run ??= await startRun(db, {
       entity: entity.id,
       request: 'migration',
-      scope: 'Milano Inventory file (tooling/scripts/seed/data/inventory/comune-di-milano.mjs)',
+      scope: 'Milano Inventory file (tooling/scripts/gov-pipeline/milano-inventory/inventory.mjs)',
       runBy: by,
     }))
 
@@ -138,7 +156,7 @@ export async function migrateInventory(db, inventory, { by }) {
       candidates: missing.map((r) => ({
         ...r,
         provision_id:
-          r.kind === 'provision' && ACCEPTED.includes(r.verdict) ? provisionBySlug.get(r.key) : undefined,
+          r.kind === 'provision' && ACCEPTED_VERDICTS.includes(r.verdict) ? provisionBySlug.get(r.key) : undefined,
       })),
     })
   }
@@ -152,7 +170,7 @@ export async function migrateInventory(db, inventory, { by }) {
          SELECT 1 FROM gov_pipeline_edits e WHERE e.candidate_id = c.id AND e.operation = 'create'
        )
      ORDER BY c.key`,
-    [entity.id, records.filter((r) => r.kind === 'provision').map((r) => r.key), ACCEPTED]
+    [entity.id, records.filter((r) => r.kind === 'provision').map((r) => r.key), ACCEPTED_VERDICTS]
   )
   if (toCreate.length) {
     const edits = await proposeEdits(db, {
