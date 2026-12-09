@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+/**
+ * Command line for the research pipeline: `pnpm gov-pipeline <command>`.
+ * A thin shell over pipeline.mjs; `--help` prints the text below.
+ */
+
+import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { resolveTarget, describeTarget, connect } from './target.mjs'
+import {
+  startRun,
+  recordCandidates,
+  recordMentions,
+  findCandidates,
+  proposeEdits,
+  listPendingEdits,
+  decideEdits,
+  applyEdits,
+} from './pipeline.mjs'
+
+export const HELP = `pnpm gov-pipeline <command> [options]
+
+The research pipeline's working memory (Runs, Candidates, Mentions) and the
+only way to write researched data to product tables (Edits). Vocabulary:
+GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/gov-pipeline.ts.
+
+Results are printed as JSON on stdout; the target database is printed on
+stderr before anything runs. Records use the column names of the
+gov_pipeline_* tables, so output can be fed back as input.
+
+Commands
+
+  run start --entity <id|slug|name> --request <sweep|vet|review|enrich|migration>
+            [--scope <text>] [--by <name>]
+      Start a Run. Prints the Run; pass its id as --run to the commands below.
+
+  candidates record --run <id>                                  (JSON input)
+      Create or update Candidates of the Run's Entity, matched by key. A field
+      left out keeps its stored value; the key never changes. Input: an array of
+        { "key", "title", "verdict", "kind"?, "names"?, "reason"?, "tagline"?,
+          "status"?, "external_ids"?, "notes"?, "provision_id"?, "mentions"? }
+      kind: provision (default) | initiative
+      verdict: new | same-as-existing | not-a-provision | other-entity | unresolved
+      mentions: as for "mentions record", without the key.
+
+  candidates find --entity <id|slug|name> [--kind <kind>] [--key <key>]
+                  [--text <wording>] [--external-id <scheme>=<value>]
+      Candidates to match a new Mention against. --text matches a title or one
+      of the names, ignoring case. With several filters, a Candidate matching
+      any of them is returned; with none, all Candidates of the Entity.
+
+  mentions record --run <id>                                    (JSON input)
+      Append Mentions. One already stored (same Candidate, URL and wording) is
+      skipped. Input: an array of
+        { "key", "kind"?, "wording", "url", "seen_on"?, "context"? }
+      key: the Candidate's. seen_on: YYYY-MM-DD, today if left out.
+
+  edits propose --run <id>                                      (JSON input)
+      Propose Edits. Each is checked against the target table before it is
+      stored (unknown column, bad value, missing row); one bad Edit stores
+      none. Input: an array of
+        { "operation", "class", "confidence", "payload"?, "candidate_id"?,
+          "target_id"?, "merge_source_id"?, "target_table"? }
+      operation:
+        create  insert a row. With candidate_id the payload starts from the
+                Candidate (entity_id, title, slug = key, tagline, status).
+        update  set the payload's fields on row target_id.
+        status  set only "status" on row target_id.
+        merge   fold row merge_source_id into row target_id: what points at
+                the source is re-pointed, the source is deleted, and the
+                payload's fields, if any, are set on the target.
+      payload: column -> value, only the fields written.
+      class: what kind of fact, e.g. identity | dates | category | description.
+      confidence: 0 to 1.
+      target_table: gov_provisions (default, and the only one for now).
+
+  edits pending [--run <id>] [--entity <id|slug|name>]
+      Pending Edits for review, least confident first. Each comes with its
+      Candidate and, when it changes a row, the row's current values.
+
+  edits approve <edit id>... | --run <id>   [--by <name>]
+  edits reject  <edit id>... | --run <id>   [--by <name>]
+      Decide pending Edits: the ones named, or all pending Edits of a Run.
+
+  edits apply [<edit id>...] [--run <id>]
+      Write approved Edits to the product table, one transaction each: the
+      ones named, the approved Edits of a Run, or all approved Edits.
+
+Options
+
+  --prod          Target production, read from .env.prod
+                  (DATABASE_CONNECTION_POOLER_URL). Default: the local
+                  database, or DATABASE_URL.
+  --json <json>   JSON input inline.
+  --file <path>   JSON input from a file. With neither, it is read from stdin.
+  --by <name>     Who is running or deciding. Default: $USER.
+  --help          Print this.
+
+Example
+
+  pnpm gov-pipeline run start --entity comune-di-milano --request vet --scope "Zone 30"
+  pnpm gov-pipeline candidates record --run <run> --json '[{"key":"zone-30","title":"Zone 30","verdict":"new","tagline":"Strade a 30 km/h","status":"active"}]'
+  pnpm gov-pipeline edits propose --run <run> --json '[{"operation":"create","candidate_id":"<candidate>","class":"identity","confidence":0.9}]'
+  pnpm gov-pipeline edits pending --run <run>
+  pnpm gov-pipeline edits approve --run <run>
+  pnpm gov-pipeline edits apply --run <run>
+`
+
+const OPTIONS = {
+  prod: { type: 'boolean', default: false },
+  help: { type: 'boolean', default: false },
+  json: { type: 'string' },
+  file: { type: 'string' },
+  by: { type: 'string' },
+  run: { type: 'string' },
+  entity: { type: 'string' },
+  request: { type: 'string' },
+  scope: { type: 'string' },
+  kind: { type: 'string' },
+  key: { type: 'string' },
+  text: { type: 'string' },
+  'external-id': { type: 'string' },
+}
+
+function readInput({ json, file }) {
+  return JSON.parse(json ?? readFileSync(file ?? 0, 'utf8'))
+}
+
+// command -> (db, options, ids) => result
+const COMMANDS = {
+  'run start': (db, o) =>
+    startRun(db, { entity: o.entity, request: o.request, scope: o.scope, runBy: o.by }),
+  'candidates record': (db, o) => recordCandidates(db, { runId: o.run, candidates: readInput(o) }),
+  'candidates find': (db, o) => {
+    const [scheme, value] = o['external-id']?.split('=') ?? []
+    return findCandidates(db, {
+      entity: o.entity,
+      kind: o.kind,
+      key: o.key,
+      text: o.text,
+      externalId: scheme && { scheme, value },
+    })
+  },
+  'mentions record': (db, o) => recordMentions(db, { runId: o.run, mentions: readInput(o) }),
+  'edits propose': (db, o) => proposeEdits(db, { runId: o.run, edits: readInput(o) }),
+  'edits pending': (db, o) => listPendingEdits(db, { runId: o.run, entity: o.entity }),
+  'edits approve': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'approve', by: o.by }),
+  'edits reject': (db, o, ids) => decideEdits(db, { ids, runId: o.run, decision: 'reject', by: o.by }),
+  'edits apply': (db, o, ids) => applyEdits(db, { ids, runId: o.run }),
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true })
+  const command = COMMANDS[positionals.slice(0, 2).join(' ')]
+  if (values.help || !command) {
+    console.log(HELP)
+    process.exit(values.help ? 0 : 1)
+  }
+  const ids = positionals.slice(2)
+  const options = { ...values, by: values.by ?? process.env.USER }
+
+  const target = resolveTarget({ prod: values.prod })
+  console.error(describeTarget(target))
+  const db = await connect(target)
+  const result = await command(db, options, ids.length ? ids : undefined)
+  console.log(JSON.stringify(result, null, 2))
+  await db.end()
+}
+
+await main()

@@ -1,0 +1,115 @@
+/**
+ * The command line, run as a subprocess the way `pnpm gov-pipeline` runs it.
+ * Needs the local database, freshly seeded (`pnpm db:reset`).
+ */
+
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { resolveTarget, connect } from './target.mjs'
+
+const CLI = fileURLToPath(new URL('./cli.mjs', import.meta.url))
+const TAG = `c${randomUUID().slice(0, 8)}`
+const BY = `test:${TAG}`
+
+const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' })
+// Runs a command and returns what it printed on stdout, parsed.
+const json = (...args) => {
+  const result = cli(...args)
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout)
+}
+
+after(async () => {
+  const db = await connect(resolveTarget({ prod: false }))
+  // finally: an open connection would keep the test process alive.
+  try {
+    await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
+    await db.query(`DELETE FROM gov_pipeline_runs WHERE run_by = $1`, [BY])
+    await db.query(`DELETE FROM gov_pipeline_candidates WHERE key LIKE $1`, [`${TAG}-%`])
+  } finally {
+    await db.end()
+  }
+})
+
+test('--help describes every command without touching a database', () => {
+  const result = cli('--help', '--prod')
+  assert.equal(result.status, 0)
+  assert.equal(result.stderr, '')
+  for (const command of [
+    'run start',
+    'candidates record',
+    'candidates find',
+    'mentions record',
+    'edits propose',
+    'edits pending',
+    'edits approve',
+    'edits reject',
+    'edits apply',
+  ]) {
+    assert.match(result.stdout, new RegExp(`^  ${command} `, 'm'))
+  }
+})
+
+test('an unknown command prints the help and fails', () => {
+  const result = cli('edits', 'explode')
+  assert.equal(result.status, 1)
+  assert.match(result.stdout, /pnpm gov-pipeline <command>/)
+})
+
+test('a Provision goes from Candidate to product row through the commands', () => {
+  const key = `${TAG}-zone-30`
+  const started = cli('run', 'start', '--entity', 'Comune di Milano', '--request', 'vet', '--scope', 'Zone 30', '--by', BY)
+  assert.equal(started.stderr.trim(), 'Target: LOCAL (127.0.0.1:54322/postgres)')
+  const run = JSON.parse(started.stdout)
+  assert.equal(run.request, 'vet')
+  assert.equal(run.run_by, BY)
+
+  const [candidate] = json(
+    'candidates', 'record', '--run', run.id, '--json',
+    JSON.stringify([
+      {
+        key,
+        title: 'Zone 30',
+        verdict: 'new',
+        tagline: 'Strade a 30 km/h',
+        status: 'active',
+        external_ids: { wikidata: `Q${TAG}` },
+        mentions: [{ wording: 'Zone 30', url: 'https://example.org/zone-30' }],
+      },
+    ])
+  )
+  const found = json('candidates', 'find', '--entity', 'Comune di Milano', '--external-id', `wikidata=Q${TAG}`)
+  assert.deepEqual(found.map((c) => [c.key, c.mentions.length]), [[key, 1]])
+
+  // JSON input on stdin when neither --json nor --file is given.
+  const proposed = spawnSync(process.execPath, [CLI, 'edits', 'propose', '--run', run.id], {
+    encoding: 'utf8',
+    input: JSON.stringify([{ operation: 'create', candidate_id: candidate.id, class: 'identity', confidence: 0.8 }]),
+  })
+  assert.equal(proposed.status, 0, proposed.stderr)
+
+  const pending = json('edits', 'pending', '--run', run.id)
+  assert.deepEqual(pending.map((e) => [e.candidate.key, e.payload.slug, e.confidence]), [[key, key, 0.8]])
+
+  const approved = json('edits', 'approve', pending[0].id, '--by', BY)
+  assert.deepEqual(approved.map((e) => [e.state, e.decided_by]), [['approved', BY]])
+
+  const [applied] = json('edits', 'apply', '--run', run.id)
+  assert.equal(applied.state, 'applied')
+  const [linked] = json('candidates', 'find', '--entity', 'Comune di Milano', '--key', key)
+  assert.equal(linked.provision_id, applied.target_id)
+  assert.deepEqual(json('edits', 'pending', '--run', run.id), [])
+})
+
+test('a refused Edit fails the command and says why', () => {
+  const run = json('run', 'start', '--entity', 'Comune di Milano', '--request', 'vet', '--by', BY)
+  const result = cli(
+    'edits', 'propose', '--run', run.id, '--json',
+    JSON.stringify([{ operation: 'create', class: 'identity', confidence: 1, payload: { title: 'X', colour: 'red' } }])
+  )
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Unknown column "colour" on gov_provisions/)
+})

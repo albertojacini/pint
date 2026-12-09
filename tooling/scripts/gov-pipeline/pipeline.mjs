@@ -1,0 +1,589 @@
+/**
+ * The research pipeline's working memory and its one write path.
+ *
+ * Every function takes a connected pg client first (see target.mjs) and plain
+ * JSON-able data after it. Records go in and come out with the column names of
+ * the gov_pipeline_* tables (app/src/lib/db/schema/gov-pipeline.ts), so what a
+ * function returns can be fed back to another. The CLI in cli.mjs is a thin
+ * shell over these functions.
+ *
+ * The flow:
+ *   startRun            a Run: one session's piece of work
+ *   recordCandidates    the things judged to be one thing, with a Verdict
+ *   recordMentions      where a Candidate was seen (append-only)
+ *   findCandidates      match a wording against what is already decided
+ *   proposeEdits        one operation on one product row, validated, pending
+ *   listPendingEdits    for review, least confident first
+ *   decideEdits         approve or reject
+ *   applyEdits          write approved Edits to the product table
+ *
+ * applyEdits is the only code that writes researched data to gov_provisions.
+ * Vocabulary: GLOSSARY.md, "Pipeline".
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The product tables an Edit can write. Only Provisions for now.
+ * - candidateKind / candidateLink: which Candidates describe rows of this
+ *   table, and the Candidate column that points at the row.
+ * - readOnly: columns no Edit may set.
+ * - label: the columns that tell a reviewer which row an Edit is about.
+ * - fromCandidate: the payload of a create Edit made from a Candidate.
+ * - beforeCreate: a rule a new row must meet that the table does not enforce.
+ * - polymorphic: references to a row that are not foreign keys, as
+ *   [table, type column, id column, type value]. A merge re-points them.
+ */
+export const TARGETS = {
+  gov_provisions: {
+    candidateKind: 'provision',
+    candidateLink: 'provision_id',
+    readOnly: ['id', 'created_at', 'updated_at'],
+    label: ['id', 'title', 'slug'],
+    fromCandidate: (c) => ({
+      entity_id: c.entity_id,
+      title: c.title,
+      slug: c.key,
+      tagline: c.tagline ?? undefined,
+      status: c.status ?? undefined,
+    }),
+    beforeCreate: async (db, { entity_id, slug }) => {
+      const taken = await one(db, `SELECT 1 FROM gov_provisions WHERE entity_id = $1 AND slug = $2`, [entity_id, slug])
+      if (taken) throw new Error(`The Entity already has a row with slug "${slug}" in gov_provisions`)
+    },
+    polymorphic: [
+      ['gov_changes', 'target_type', 'target_id', 'provision'],
+      ['tax_taggables', 'taggable_type', 'taggable_id', 'provision'],
+      ['disc_posts', 'target_type', 'target_id', 'provision'],
+    ],
+  },
+}
+
+// ============================================================================
+// Small SQL helpers
+// ============================================================================
+
+async function inTransaction(db, fn) {
+  await db.query('BEGIN')
+  try {
+    const result = await fn()
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  }
+}
+
+const one = async (db, text, values) => (await db.query(text, values)).rows[0]
+const all = async (db, text, values) => (await db.query(text, values)).rows
+const quoted = (columns) => columns.map((c) => `"${c}"`).join(', ')
+
+async function insert(db, table, record) {
+  const columns = Object.keys(record)
+  return one(
+    db,
+    `INSERT INTO ${table} (${quoted(columns)})
+     VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
+    Object.values(record)
+  )
+}
+
+async function update(db, table, id, record) {
+  const columns = Object.keys(record)
+  const row = await one(
+    db,
+    `UPDATE ${table} SET ${columns.map((c, i) => `"${c}" = $${i + 2}`).join(', ')}
+     WHERE id = $1 RETURNING *`,
+    [id, ...Object.values(record)]
+  )
+  if (!row) throw new Error(`No row ${id} in ${table}`)
+  return row
+}
+
+async function existing(db, table, id) {
+  const row = await one(db, `SELECT * FROM ${table} WHERE id = $1`, [id])
+  if (!row) throw new Error(`No row ${id} in ${table}`)
+  return row
+}
+
+const defined = (record) => Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined))
+
+// ============================================================================
+// Runs
+// ============================================================================
+
+/**
+ * An Entity by id, slug or name.
+ * @returns {Promise<{ id: string, name: string, slug: string }>}
+ */
+export async function findEntity(db, ref) {
+  const entity = await one(
+    db,
+    `SELECT id, name, slug FROM gov_entities WHERE ${UUID.test(ref) ? 'id = $1::uuid' : 'slug = $1 OR name = $1'}`,
+    [ref]
+  )
+  if (!entity) throw new Error(`No Entity "${ref}"`)
+  return entity
+}
+
+/**
+ * Start a Run.
+ * @param {{ entity: string, request: 'sweep'|'vet'|'review'|'enrich'|'migration', scope?: string, runBy: string }} options
+ *   entity: id, slug or name. scope: the rest of the request in free text.
+ * @returns the gov_pipeline_runs row; its `id` goes to the other functions as runId.
+ */
+export async function startRun(db, { entity, request, scope, runBy }) {
+  const { id } = await findEntity(db, entity)
+  return insert(db, 'gov_pipeline_runs', defined({ entity_id: id, request, scope, run_by: runBy }))
+}
+
+// ============================================================================
+// Candidates and Mentions
+// ============================================================================
+
+const CANDIDATE_FIELDS = ['title', 'names', 'verdict', 'reason', 'tagline', 'status', 'external_ids', 'notes', 'provision_id']
+
+// Stores a Mention unless the Candidate already has this wording at this URL.
+// Returns the new row, or undefined.
+const insertMention = (db, runId, candidateId, { wording, url, seen_on = new Date(), context }) =>
+  one(
+    db,
+    `INSERT INTO gov_pipeline_mentions (candidate_id, wording, url, seen_on, context, run_id)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (candidate_id, url, wording) DO NOTHING RETURNING *`,
+    [candidateId, wording, url, seen_on, context, runId]
+  )
+
+/**
+ * Record Candidates of the Run's Entity: create the ones whose key is new,
+ * update the others. A field left out keeps its stored value; the key never
+ * changes.
+ *
+ * @param {{ runId: string, candidates: Array<{
+ *   kind?: 'provision'|'initiative',   // default 'provision'
+ *   key: string, title?: string, names?: string[],
+ *   verdict?: 'new'|'same-as-existing'|'not-a-provision'|'other-entity'|'unresolved',
+ *   reason?: string, tagline?: string, status?: string,
+ *   external_ids?: Record<string, string>, notes?: string, provision_id?: string,
+ *   mentions?: Array<{ wording: string, url: string, seen_on?: string, context?: string }>,
+ * }> }} options  title and verdict are required for a new key.
+ * @returns the gov_pipeline_candidates rows, in the order given.
+ */
+export async function recordCandidates(db, { runId, candidates }) {
+  const run = await existing(db, 'gov_pipeline_runs', runId)
+  return inTransaction(db, async () => {
+    const rows = []
+    for (const { kind = 'provision', key, mentions = [], ...rest } of candidates) {
+      const fields = defined(Object.fromEntries(CANDIDATE_FIELDS.map((f) => [f, rest[f]])))
+      if (fields.external_ids) fields.external_ids = JSON.stringify(fields.external_ids)
+      const known = await one(
+        db,
+        `SELECT id FROM gov_pipeline_candidates WHERE entity_id = $1 AND kind = $2 AND key = $3`,
+        [run.entity_id, kind, key]
+      )
+      const row = known
+        ? await update(db, 'gov_pipeline_candidates', known.id, fields)
+        : await insert(db, 'gov_pipeline_candidates', { entity_id: run.entity_id, kind, key, ...fields })
+      for (const mention of mentions) await insertMention(db, runId, row.id, mention)
+      rows.push(row)
+    }
+    return rows
+  })
+}
+
+/**
+ * Append Mentions to Candidates of the Run's Entity. A Mention already stored
+ * (same Candidate, URL and wording) is skipped.
+ *
+ * @param {{ runId: string, mentions: Array<{
+ *   key: string,                       // the Candidate's key
+ *   kind?: 'provision'|'initiative',   // default 'provision'
+ *   wording: string, url: string,
+ *   seen_on?: string,                  // YYYY-MM-DD, today if left out
+ *   context?: string,                  // at most one sentence
+ * }> }} options
+ * @returns the gov_pipeline_mentions rows that were new.
+ */
+export async function recordMentions(db, { runId, mentions }) {
+  const run = await existing(db, 'gov_pipeline_runs', runId)
+  return inTransaction(db, async () => {
+    const rows = []
+    for (const { key, kind = 'provision', ...mention } of mentions) {
+      const candidate = await one(
+        db,
+        `SELECT id FROM gov_pipeline_candidates WHERE entity_id = $1 AND kind = $2 AND key = $3`,
+        [run.entity_id, kind, key]
+      )
+      if (!candidate) throw new Error(`No ${kind} Candidate "${key}" for this Entity`)
+      const row = await insertMention(db, runId, candidate.id, mention)
+      if (row) rows.push(row)
+    }
+    return rows
+  })
+}
+
+/**
+ * Candidates of an Entity, to match a new Mention against. Rejected ones are
+ * included: a thing already judged is recognised, whatever the Verdict.
+ *
+ * @param {{
+ *   entity: string,                    // id, slug or name
+ *   kind?: 'provision'|'initiative',
+ *   key?: string,
+ *   text?: string,                     // a title or one of the names, case ignored
+ *   externalId?: { scheme: string, value: string },
+ * }} options  key, text and externalId are alternatives: a Candidate matching
+ *   any of them is returned. With none of them, all Candidates of the Entity.
+ * @returns gov_pipeline_candidates rows by title, each with `mentions`: its
+ *   gov_pipeline_mentions rows.
+ */
+export async function findCandidates(db, { entity, kind, key, text, externalId }) {
+  const { id } = await findEntity(db, entity)
+  const values = [id]
+  const $ = (value) => `$${values.push(value)}`
+
+  const where = ['c.entity_id = $1']
+  if (kind) where.push(`c.kind = ${$(kind)}`)
+  const matches = []
+  if (key) matches.push(`c.key = ${$(key)}`)
+  if (text) {
+    const p = $(text.trim())
+    matches.push(`lower(c.title) = lower(${p})`)
+    matches.push(`EXISTS (SELECT 1 FROM unnest(c.names) AS name WHERE lower(name) = lower(${p}))`)
+  }
+  if (externalId) matches.push(`c.external_ids ->> ${$(externalId.scheme)} = ${$(externalId.value)}`)
+  if (matches.length) where.push(`(${matches.join(' OR ')})`)
+
+  return all(
+    db,
+    `SELECT c.*, (
+       SELECT coalesce(json_agg(m ORDER BY m.seen_on, m.wording), '[]'::json)
+       FROM gov_pipeline_mentions m WHERE m.candidate_id = c.id
+     ) AS mentions
+     FROM gov_pipeline_candidates c
+     WHERE ${where.join(' AND ')}
+     ORDER BY c.title, c.key`,
+    values
+  )
+}
+
+// ============================================================================
+// Edits
+// ============================================================================
+
+// column name -> data type, for a product table.
+async function columnsOf(db, table) {
+  const rows = await all(
+    db,
+    `SELECT column_name, data_type FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1`,
+    [table]
+  )
+  return Object.fromEntries(rows.map((r) => [r.column_name, r.data_type]))
+}
+
+// Check a proposed Edit and return the gov_pipeline_edits record to store.
+// Throws on anything that could not be applied as asked.
+async function checked(db, runId, proposed) {
+  const {
+    operation,
+    target_table = 'gov_provisions',
+    target_id,
+    merge_source_id,
+    candidate_id,
+    class: editClass,
+    confidence,
+  } = proposed
+  const target = TARGETS[target_table]
+  if (!target) {
+    throw new Error(`${target_table} is not a table Edits can write (only: ${Object.keys(TARGETS).join(', ')})`)
+  }
+
+  let payload = proposed.payload ?? {}
+  if (operation === 'create') {
+    if (target_id) throw new Error('A create Edit has no target_id: the row does not exist yet')
+    if (candidate_id) {
+      const candidate = await existing(db, 'gov_pipeline_candidates', candidate_id)
+      if (candidate.kind !== target.candidateKind) {
+        throw new Error(`Candidate "${candidate.key}" is a ${candidate.kind}: it cannot become a row of ${target_table}`)
+      }
+      if (candidate.verdict !== 'new' || candidate[target.candidateLink]) {
+        throw new Error(
+          `Candidate "${candidate.key}" cannot be created: its verdict is ${candidate.verdict}` +
+            (candidate[target.candidateLink] ? ' and it already has a row' : '')
+        )
+      }
+      payload = { ...defined(target.fromCandidate(candidate)), ...payload }
+    }
+  } else {
+    if (!target_id) throw new Error(`${operation} needs target_id`)
+    await existing(db, target_table, target_id)
+  }
+  if (operation === 'update' && !Object.keys(payload).length) {
+    throw new Error('An update Edit with an empty payload writes nothing')
+  }
+  if (operation === 'status' && Object.keys(payload).join() !== 'status') {
+    throw new Error('A status Edit writes only "status"')
+  }
+  if (operation === 'merge') {
+    if (!merge_source_id) throw new Error('merge needs merge_source_id')
+    if (merge_source_id === target_id) throw new Error('A row cannot be merged into itself')
+    await existing(db, target_table, merge_source_id)
+  }
+
+  const columns = await columnsOf(db, target_table)
+  for (const column of Object.keys(payload)) {
+    if (!(column in columns) || target.readOnly.includes(column)) {
+      throw new Error(`Unknown column "${column}" on ${target_table}`)
+    }
+  }
+
+  return defined({
+    run_id: runId,
+    operation,
+    target_table,
+    target_id,
+    merge_source_id: operation === 'merge' ? merge_source_id : undefined,
+    candidate_id,
+    payload,
+    class: editClass,
+    confidence,
+  })
+}
+
+// Point everything that refers to row `from` of `table` at row `to`. A
+// reference `to` already has (the same Tag, the same Provision Type) is dropped.
+async function repoint(db, table, from, to) {
+  const references = await all(
+    db,
+    `SELECT cl.relname AS table, att.attname AS column
+     FROM pg_constraint con
+     JOIN pg_class cl ON cl.oid = con.conrelid
+     JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+     WHERE con.contype = 'f' AND con.confrelid = $1::regclass`,
+    [table]
+  )
+  const places = [
+    ...references.map((r) => [r.table, r.column, '']),
+    ...TARGETS[table].polymorphic.map(([t, typeColumn, idColumn, type]) => [
+      t,
+      idColumn,
+      ` AND "${typeColumn}" = '${type}'`,
+    ]),
+  ]
+  for (const [place, column, andType] of places) {
+    const rows = await all(db, `SELECT id FROM ${place} WHERE "${column}" = $1${andType}`, [from])
+    for (const { id } of rows) {
+      await db.query('SAVEPOINT repoint')
+      try {
+        await db.query(`UPDATE ${place} SET "${column}" = $2 WHERE id = $1`, [id, to])
+        await db.query('RELEASE SAVEPOINT repoint')
+      } catch (error) {
+        if (error.code !== '23505') throw error // not a duplicate
+        await db.query('ROLLBACK TO SAVEPOINT repoint')
+        await db.query(`DELETE FROM ${place} WHERE id = $1`, [id])
+      }
+    }
+    // A row that pointed at the one merged into it would now point at itself.
+    if (place === table) await db.query(`UPDATE ${table} SET "${column}" = NULL WHERE id = $1 AND "${column}" = $1`, [to])
+  }
+}
+
+// Carry out an Edit on its product table, inside the caller's transaction.
+// Returns the id of the row written.
+async function write(db, { operation, target_table, target_id, merge_source_id, payload }) {
+  const columns = await columnsOf(db, target_table)
+  const values = Object.fromEntries(
+    Object.entries(payload).map(([column, value]) => [
+      column,
+      columns[column].startsWith('json') ? JSON.stringify(value) : value,
+    ])
+  )
+  if (operation === 'create') {
+    await TARGETS[target_table].beforeCreate(db, payload)
+    return (await insert(db, target_table, values)).id
+  }
+  if (operation === 'merge') {
+    await repoint(db, target_table, merge_source_id, target_id)
+    await db.query(`DELETE FROM ${target_table} WHERE id = $1`, [merge_source_id])
+  }
+  if (Object.keys(values).length) await update(db, target_table, target_id, values)
+  return target_id
+}
+
+/**
+ * Propose Edits: each is one operation on one row of a product table.
+ *
+ * Every Edit is checked before any is stored: its payload against the target's
+ * columns, and then the whole batch is tried out on the database in order and
+ * rolled back, so a value the table refuses (a status that does not exist, a
+ * malformed date, a slug already taken) is caught here and not after approval.
+ * One bad Edit stores none.
+ *
+ * @param {{ runId: string, edits: Array<{
+ *   operation: 'create'|'update'|'merge'|'status',
+ *   target_table?: 'gov_provisions',   // default, and the only one for now
+ *   target_id?: string,                // update, status, merge: the row written
+ *   merge_source_id?: string,          // merge: the row folded into target_id and deleted
+ *   candidate_id?: string,             // the Candidate the Edit is about
+ *   payload?: Record<string, unknown>, // column -> value, only the fields written
+ *   class: string,                     // 'identity', 'dates', 'category', 'description'...
+ *   confidence: number,                // 0 to 1
+ * }> }} options
+ *   create: with candidate_id (verdict 'new', no row yet), the payload starts
+ *     from the Candidate (entity_id, title, slug = key, tagline, status) and
+ *     `payload` adds to it or overrides it. Without, the payload is the row.
+ *   update: sets the payload's fields on target_id.
+ *   status: payload is exactly { status }.
+ *   merge: what refers to merge_source_id is re-pointed to target_id, the
+ *     source is deleted, and the payload's fields, if any, are set on the target.
+ * @returns the gov_pipeline_edits rows, all pending.
+ */
+export async function proposeEdits(db, { runId, edits }) {
+  await existing(db, 'gov_pipeline_runs', runId)
+
+  const records = []
+  await db.query('BEGIN')
+  try {
+    for (const proposed of edits) {
+      const record = await checked(db, runId, proposed)
+      await write(db, record)
+      records.push(record)
+    }
+  } finally {
+    await db.query('ROLLBACK')
+  }
+
+  return inTransaction(db, async () => {
+    const rows = []
+    for (const record of records) {
+      rows.push(await insert(db, 'gov_pipeline_edits', { ...record, payload: JSON.stringify(record.payload) }))
+    }
+    return rows
+  })
+}
+
+/**
+ * Pending Edits for review, least confident first.
+ *
+ * @param {{ runId?: string, entity?: string }} options  Narrow to one Run or
+ *   one Entity (id, slug or name). With neither, every pending Edit.
+ * @returns gov_pipeline_edits rows, each with:
+ *   candidate     its gov_pipeline_candidates row, or null
+ *   target        { id, title, slug } of the row it writes; null for a create
+ *   merge_source  the same for the row a merge folds in; null otherwise
+ *   current       the values the payload's fields have now on the target;
+ *                 null for a create
+ */
+export async function listPendingEdits(db, { runId, entity } = {}) {
+  const values = []
+  const where = [`e.state = 'pending'`]
+  if (runId) where.push(`e.run_id = $${values.push(runId)}`)
+  if (entity) where.push(`r.entity_id = $${values.push((await findEntity(db, entity)).id)}`)
+
+  const edits = await all(
+    db,
+    `SELECT e.*, to_jsonb(c) AS candidate
+     FROM gov_pipeline_edits e
+     JOIN gov_pipeline_runs r ON r.id = e.run_id
+     LEFT JOIN gov_pipeline_candidates c ON c.id = e.candidate_id
+     WHERE ${where.join(' AND ')}
+     ORDER BY e.confidence, e.created_at, e.id`,
+    values
+  )
+  for (const edit of edits) {
+    const { label } = TARGETS[edit.target_table]
+    const row = (id, columns) =>
+      id ? one(db, `SELECT ${quoted(columns)} FROM ${edit.target_table} WHERE id = $1`, [id]) : null
+    edit.target = (await row(edit.target_id, label)) ?? null
+    edit.merge_source = (await row(edit.merge_source_id, label)) ?? null
+    const fields = Object.keys(edit.payload)
+    edit.current = edit.target_id ? (fields.length ? await row(edit.target_id, fields) : {}) : null
+  }
+  return edits
+}
+
+/**
+ * Approve or reject pending Edits: the ones named, or all pending Edits of a
+ * Run. Naming an Edit that is not pending throws and decides nothing.
+ *
+ * @param {{ ids?: string[], runId?: string, decision: 'approve'|'reject', by: string }} options
+ *   by: who decided, stored on the Edit.
+ * @returns the decided gov_pipeline_edits rows.
+ */
+export async function decideEdits(db, { ids, runId, decision, by }) {
+  const state = { approve: 'approved', reject: 'rejected' }[decision]
+  if (!state) throw new Error(`decision is approve or reject, not "${decision}"`)
+  if (!ids && !runId) throw new Error('decideEdits needs ids or runId')
+
+  if (ids) {
+    for (const id of ids) {
+      const edit = await existing(db, 'gov_pipeline_edits', id)
+      if (edit.state !== 'pending') throw new Error(`Edit ${id} is not pending: it is ${edit.state}`)
+    }
+  }
+  return all(
+    db,
+    `UPDATE gov_pipeline_edits SET state = $1, decided_by = $2, decided_at = now()
+     WHERE state = 'pending' AND ${ids ? 'id = ANY($3::uuid[])' : 'run_id = $3'}
+     RETURNING *`,
+    [state, by, ids ?? runId]
+  )
+}
+
+/**
+ * Apply approved Edits, oldest first, one transaction each: write the product
+ * row, store its id on the Edit and (for a create) on the Edit's Candidate,
+ * mark the Edit applied. If one fails, the ones before it stay applied and
+ * the error is thrown.
+ *
+ * This is the only code that writes researched data to a product table.
+ *
+ * @param {{ ids?: string[], runId?: string }} options  The Edits named (one
+ *   that is not approved throws and applies nothing), or the approved Edits of
+ *   a Run, or with neither every approved Edit.
+ * @returns the applied gov_pipeline_edits rows.
+ */
+export async function applyEdits(db, { ids, runId } = {}) {
+  if (ids) {
+    for (const id of ids) {
+      const edit = await existing(db, 'gov_pipeline_edits', id)
+      if (edit.state !== 'approved') throw new Error(`Edit ${id} is not approved: it is ${edit.state}`)
+    }
+  } else {
+    const approved = await all(
+      db,
+      `SELECT id FROM gov_pipeline_edits WHERE state = 'approved' ${runId ? 'AND run_id = $1' : ''}
+       ORDER BY created_at, id`,
+      runId ? [runId] : []
+    )
+    ids = approved.map((e) => e.id)
+  }
+
+  const applied = []
+  for (const id of ids) {
+    applied.push(
+      await inTransaction(db, async () => {
+        const edit = await one(
+          db,
+          `SELECT * FROM gov_pipeline_edits WHERE id = $1 AND state = 'approved' FOR UPDATE`,
+          [id]
+        )
+        if (!edit) throw new Error(`Edit ${id} is not approved`)
+        const targetId = await write(db, edit)
+        if (edit.operation === 'create' && edit.candidate_id) {
+          await update(db, 'gov_pipeline_candidates', edit.candidate_id, {
+            [TARGETS[edit.target_table].candidateLink]: targetId,
+          })
+        }
+        return update(db, 'gov_pipeline_edits', id, {
+          target_id: targetId,
+          state: 'applied',
+          applied_at: new Date(),
+        })
+      })
+    )
+  }
+  return applied
+}
