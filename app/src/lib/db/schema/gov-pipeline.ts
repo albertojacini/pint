@@ -106,6 +106,11 @@ export const govPipelineCandidates = pgTable(
     // create Edit. Same meaning and values as on gov_provisions.
     tagline: text('tagline'),
     status: text('status'),
+    // The key of the Candidate it sits under: same Entity, same kind, itself
+    // accepted. A key and not an id, so parent and child can be recorded in
+    // any order. When either is created as a Provision, applying the Edit sets
+    // gov_provisions.parent_id from it.
+    parentKey: text('parent_key'),
     // Identifiers in outside registries, by scheme: { "wikidata": "Q3832826" }.
     externalIds: jsonb('external_ids').$type<Record<string, string>>().notNull().default({}),
     // Anything that helps decide the verdict and fits nowhere else.

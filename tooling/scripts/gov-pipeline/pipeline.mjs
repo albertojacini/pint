@@ -142,7 +142,9 @@ export async function startRun(db, { entity, request, scope, runBy }) {
 // Candidates and Mentions
 // ============================================================================
 
-const CANDIDATE_FIELDS = ['title', 'names', 'verdict', 'reason', 'tagline', 'status', 'external_ids', 'notes', 'provision_id']
+const CANDIDATE_FIELDS = ['title', 'names', 'verdict', 'reason', 'tagline', 'status', 'parent_key', 'external_ids', 'notes', 'provision_id']
+// The Verdicts that say a Candidate is a thing of its kind.
+const ACCEPTED = ['new', 'same-as-existing']
 
 // Stores a Mention unless the Candidate already has this wording at this URL.
 // Returns the new row, or undefined.
@@ -165,6 +167,7 @@ const insertMention = (db, runId, candidateId, { wording, url, seen_on = new Dat
  *   key: string, title?: string, names?: string[],
  *   verdict?: 'new'|'same-as-existing'|'not-a-provision'|'other-entity'|'unresolved',
  *   reason?: string, tagline?: string, status?: string,
+ *   parent_key?: string,               // key of the Candidate it sits under
  *   external_ids?: Record<string, string>, notes?: string, provision_id?: string,
  *   mentions?: Array<{ wording: string, url: string, seen_on?: string, context?: string }>,
  * }> }} options  title and verdict are required for a new key.
@@ -308,12 +311,19 @@ async function checked(db, runId, proposed) {
       if (candidate.kind !== target.candidateKind) {
         throw new Error(`Candidate "${candidate.key}" is a ${candidate.kind}: it cannot become a row of ${target_table}`)
       }
-      if (candidate.verdict !== 'new' || candidate[target.candidateLink]) {
+      if (!ACCEPTED.includes(candidate.verdict) || candidate[target.candidateLink]) {
         throw new Error(
           `Candidate "${candidate.key}" cannot be created: its verdict is ${candidate.verdict}` +
             (candidate[target.candidateLink] ? ' and it already has a row' : '')
         )
       }
+      const waiting = await one(
+        db,
+        `SELECT state FROM gov_pipeline_edits
+         WHERE candidate_id = $1 AND operation = 'create' AND state IN ('pending', 'approved')`,
+        [candidate_id]
+      )
+      if (waiting) throw new Error(`Candidate "${candidate.key}" already has a create Edit ${waiting.state}`)
       payload = { ...defined(target.fromCandidate(candidate)), ...payload }
     }
   } else {
@@ -390,6 +400,27 @@ async function repoint(db, table, from, to) {
   }
 }
 
+// A Candidate's parent_key, carried to the product rows once the Candidate has
+// its row: the row goes under its parent's row, and the rows of its children
+// go under it. Whichever of parent and child is created last makes the link.
+async function linkParents(db, candidateId) {
+  const sameSet = `p.entity_id = c.entity_id AND p.kind = c.kind`
+  await db.query(
+    `UPDATE gov_provisions SET parent_id = p.provision_id
+     FROM gov_pipeline_candidates c
+     JOIN gov_pipeline_candidates p ON ${sameSet} AND p.key = c.parent_key
+     WHERE c.id = $1 AND gov_provisions.id = c.provision_id AND p.provision_id IS NOT NULL`,
+    [candidateId]
+  )
+  await db.query(
+    `UPDATE gov_provisions SET parent_id = p.provision_id
+     FROM gov_pipeline_candidates p
+     JOIN gov_pipeline_candidates c ON ${sameSet} AND c.parent_key = p.key
+     WHERE p.id = $1 AND gov_provisions.id = c.provision_id`,
+    [candidateId]
+  )
+}
+
 // Carry out an Edit on its product table, inside the caller's transaction.
 // Returns the id of the row written.
 async function write(db, { operation, target_table, target_id, merge_source_id, payload }) {
@@ -431,7 +462,7 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *   class: string,                     // 'identity', 'dates', 'category', 'description'...
  *   confidence: number,                // 0 to 1
  * }> }} options
- *   create: with candidate_id (verdict 'new', no row yet), the payload starts
+ *   create: with candidate_id (accepted, no row and no create Edit waiting), the payload starts
  *     from the Candidate (entity_id, title, slug = key, tagline, status) and
  *     `payload` adds to it or overrides it. Without, the payload is the row.
  *   update: sets the payload's fields on target_id.
@@ -535,7 +566,8 @@ export async function decideEdits(db, { ids, runId, decision, by }) {
 /**
  * Apply approved Edits, oldest first, one transaction each: write the product
  * row, store its id on the Edit and (for a create) on the Edit's Candidate,
- * mark the Edit applied. If one fails, the ones before it stay applied and
+ * put the new row under its parent's row (the Candidate's parent_key) and its
+ * children's rows under it, mark the Edit applied. If one fails, the ones before it stay applied and
  * the error is thrown.
  *
  * This is the only code that writes researched data to a product table.
@@ -576,6 +608,7 @@ export async function applyEdits(db, { ids, runId } = {}) {
           await update(db, 'gov_pipeline_candidates', edit.candidate_id, {
             [TARGETS[edit.target_table].candidateLink]: targetId,
           })
+          await linkParents(db, edit.candidate_id)
         }
         return update(db, 'gov_pipeline_edits', id, {
           target_id: targetId,

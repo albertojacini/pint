@@ -17,6 +17,7 @@ import {
   decideEdits,
   applyEdits,
 } from './pipeline.mjs'
+import { checkCandidates } from './check.mjs'
 
 export const HELP = `pnpm gov-pipeline <command> [options]
 
@@ -38,8 +39,11 @@ Commands
       Create or update Candidates of the Run's Entity, matched by key. A field
       left out keeps its stored value; the key never changes. Input: an array of
         { "key", "title", "verdict", "kind"?, "names"?, "reason"?, "tagline"?,
-          "status"?, "external_ids"?, "notes"?, "provision_id"?, "mentions"? }
+          "status"?, "parent_key"?, "external_ids"?, "notes"?, "provision_id"?,
+          "mentions"? }
       kind: provision (default) | initiative
+      parent_key: the key of the Candidate it sits under. A Provision created
+        from the Candidate is put under its parent's Provision.
       verdict: new | same-as-existing | not-a-provision | other-entity | unresolved
       mentions: as for "mentions record", without the key.
 
@@ -48,6 +52,12 @@ Commands
       Candidates to match a new Mention against. --text matches a title or one
       of the names, ignoring case. With several filters, a Candidate matching
       any of them is returned; with none, all Candidates of the Entity.
+
+  candidates check --entity <id|slug|name>
+      Check the Entity's Candidates against the rules the tables do not
+      enforce: a reason on each; a tagline and a real status on each accepted
+      Provision; a parent that exists and is accepted; no name answered to by
+      two accepted Candidates. Prints one line per problem, [] when sound.
 
   mentions record --run <id>                                    (JSON input)
       Append Mentions. One already stored (same Candidate, URL and wording) is
@@ -141,6 +151,7 @@ const COMMANDS = {
       externalId: scheme && { scheme, value },
     })
   },
+  'candidates check': (db, o) => checkCandidates(db, { entity: o.entity }),
   'mentions record': (db, o) => recordMentions(db, { runId: o.run, mentions: readInput(o) }),
   'edits propose': (db, o) => proposeEdits(db, { runId: o.run, edits: readInput(o) }),
   'edits pending': (db, o) => listPendingEdits(db, { runId: o.run, entity: o.entity }),

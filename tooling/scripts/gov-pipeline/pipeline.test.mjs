@@ -200,7 +200,7 @@ test('only Provisions can be written', async () => {
   )
 })
 
-test('only a Candidate judged new, with no row yet, can be created', async () => {
+test('only an accepted Candidate, with no row yet, can be created', async () => {
   const { runId, candidate } = await acceptedCandidate({ verdict: 'not-a-provision' })
   const edit = { operation: 'create', class: 'identity', confidence: 1 }
   await assert.rejects(

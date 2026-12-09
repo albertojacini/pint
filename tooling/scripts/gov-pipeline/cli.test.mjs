@@ -42,6 +42,7 @@ test('--help describes every command without touching a database', () => {
     'run start',
     'candidates record',
     'candidates find',
+    'candidates check',
     'mentions record',
     'edits propose',
     'edits pending',
