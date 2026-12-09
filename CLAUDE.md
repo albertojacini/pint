@@ -9,6 +9,7 @@
 - **Database**: Migrations at `/supabase/migrations`
 - **ORM**: Schema at `app/src/lib/db/schema/*.ts` (one file per area, re-exported by `schema.ts`)
 - **Database Seeding**: Scripts at `/tooling/scripts/seed/`, data at `tooling/scripts/seed/data/base/`
+- **Research pipeline**: Scripts at `/tooling/scripts/gov-pipeline/` (`pnpm gov-pipeline --help`). The only code that writes researched data to product tables, by applying Edits (`docs/adr/0001-prod-is-the-source-of-truth.md`). Its tests (`pnpm test:gov-pipeline`) need the local database, seeded.
 
 ## Development Philosophy
 
