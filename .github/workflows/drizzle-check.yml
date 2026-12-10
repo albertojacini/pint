@@ -1,31 +1,22 @@
 name: Drizzle Migration Check
 
+# The database is migrated by supabase/migrations. app/drizzle is Drizzle's
+# generated record of the schema; this check fails when it is out of step with
+# app/src/lib/db/schema (run `pnpm db:generate` and commit the result).
+
 on:
   pull_request:
     paths:
       - 'app/src/lib/db/schema.ts'
+      - 'app/src/lib/db/schema/**'
       - 'app/drizzle/**'
-      - 'infra/supabase/migrations/**'
+      - 'app/drizzle.config.ts'
+      - '.github/workflows/drizzle-check.yml'
 
 jobs:
   migration-check:
     name: Check Database Migrations
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: pint
-        ports:
-          - 54322:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
 
     steps:
       - name: Checkout code
@@ -36,24 +27,20 @@ jobs:
         with:
           node-version: 20
 
+      # Version comes from package.json's packageManager
       - name: Install pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # generate reads the schema only; it never connects to a database
       - name: Generate Drizzle migrations
         run: pnpm db:generate
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/pint
+          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
 
-      - name: Run migrations
-        run: pnpm db:migrate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/pint
-
-      - name: Check migration status
+      - name: Fail if the Drizzle output is out of step with the schema
         run: |
-          echo "✅ Migrations completed successfully"
+          git add -A app/drizzle
+          git diff --cached --exit-code -- app/drizzle
