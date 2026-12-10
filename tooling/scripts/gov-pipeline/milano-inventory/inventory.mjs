@@ -2,19 +2,19 @@
  * Inventory of Provisions - Comune di Milano
  *
  * Everything considered as a Provision of this Entity, with a verdict and a
- * reason each. Hand-built for transport and mobility only: it is the worked
- * example for the inventory-provisions skill (.claude/skills), which maintains
- * this file. The seeder merges it with provisions-data.mjs (utils/inventory.mjs).
+ * reason each. Hand-built for transport and mobility only.
  *
- * Never delete an entry: change its resolution. A rejected item stays here so
- * a later run does not propose it again.
+ * FROZEN. This state now lives in the gov_pipeline_ tables and is maintained
+ * there by the gov-pipeline-inventory-provisions skill. The file is kept only
+ * as the input of ./migrate.mjs and goes with it once the migration has run
+ * on prod (issue #20). Do not edit it.
  *
  * Fields of a Candidate:
  * - key: never changes once assigned. Other entries refer to it.
  * - title: see the comment on gov_provisions.title in the schema.
  * - resolution, with a one-line reason:
- *     'new'              a Provision not in provisions-data.mjs
- *     'same-as-existing' a Provision already in provisions-data.mjs
+ *     'new'              a Provision not in the seed data of the time
+ *     'same-as-existing' a Provision already in the seed data of the time
  *     'not-a-provision'  e.g. a plan, a campaign, a dataset, a private thing
  *     'other-entity'     in the territory but governed by another Entity
  *     'unresolved'       waiting for a fact or a decision

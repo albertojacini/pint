@@ -92,6 +92,38 @@ _Avoid_: Sector, area
 **Tag**:
 A free label attached to Entities, Provisions, Ideas, Events or Administrations, for cross-cutting grouping.
 
+### Pipeline
+
+How researched facts reach Pint. These terms name the work of finding and checking, not the things found: none of them is shown to citizens.
+
+**Run**:
+One session's or one agent's piece of research on one Entity: a sweep, the vetting of one thing, a review, an enrichment, or a migration of data from elsewhere. Everything found or proposed points back to its Run.
+_Avoid_: Job, session, batch
+
+**Mention**:
+One source naming something: the exact wording, where it was seen and when. It is kept as found and never changes.
+_Avoid_: Reference, citation, hit
+
+**Candidate**:
+The Mentions judged to be one thing, considered as a Provision or an Initiative of an Entity. It carries a Verdict. A rejected Candidate is kept forever, so the same thing met again is recognised and not proposed twice.
+_Avoid_: Draft, lead, item
+
+**Verdict**:
+The judgement on a Candidate, with a one-line reason: new, same as an existing one, not a Provision, belongs to another Entity, or unresolved.
+_Avoid_: Resolution (that is the stage a Verdict is reached in), decision, status
+
+**Resolution**:
+The first of the pipeline's two stages: collecting Mentions, judging which of them name one thing, and giving each Candidate its Verdict. It names the stage, never its outcome: the outcome is a Verdict.
+_Avoid_: Deduplication, matching; "a resolution" for a Verdict
+
+**Enrichment**:
+The second stage: describing a Provision whose Candidate is already accepted (its dates, Category and description). It never decides what counts as one Provision.
+_Avoid_: Completion, detailing
+
+**Edit**:
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, which are kept as the record of where each fact came from.
+_Avoid_: Change, Proposal, patch, update
+
 ### Participation
 
 **Post**:
@@ -116,5 +148,6 @@ _Avoid_: Participatory budget
 - **Parent with nothing of its own**: a Provision that only groups others (Partecipazioni, Trasporto pubblico locale) is allowed when a source lists its children as one set, such as the legal list of stakes or a service contract. A grouping made for tidiness is not a Provision.
 - **Permit vs Provision**: a permit that is a way into or out of an instrument (a resident parking pass, an Area C exemption) is detail of that instrument. A permit regime that stands alone (taxi licences, driveway permits) is a Provision. Ask: without the instrument, does the permit still mean anything?
 - **Plan**: neither a Provision nor an Initiative; in accounting terms it is a budget. A plan that binds citizens directly (a zoning plan) is a Provision, a regulation in the form of a plan. A plan that states intended actions (a sustainable mobility plan) is a Document, the source for Initiatives and planned Changes. Writing or updating a plan is an Initiative. Whether Plan deserves its own term is to be resolved later.
+- **Edit vs Proposal vs Change**: three things that sound alike. An Edit is Pint correcting its own records after research. A Proposal is a user's Post suggesting that the government change a Provision. A Change is a dated modification in the real world (a fare rise). Recording a fare rise in Pint takes an Edit; the fare rise itself is a Change.
 - **Provision** is not the accounting term (money set aside for an uncertain cost).
 - **Idea** also names the voter-budget "ideas" items and the provision console's ideas widget. To be resolved later.
