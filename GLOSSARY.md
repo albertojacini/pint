@@ -30,7 +30,7 @@ Something an Entity has in place that citizens live with, permanently or for a s
 _Avoid_: Policy, Measure, Intervention, asset
 
 **Initiative**:
-An Administration's effort toward an intended end state: the decisions, permits, funding and works it undertakes to build, reform, introduce, host or end something. It is the effort, never the thing itself: "Nuovo Stadio" names the Comune's approvals and sale, not the building. It answers "what is the Administration doing?" and is judged on delivery: on time, on budget, or dropped. It belongs to one Entity, records the Administration that launched it and may outlive that Administration. It can target the Provisions it creates, changes or ends. When several Entities work toward the same thing, each has its own Initiative, with its own dates and its own share of the cost.
+An Administration's effort toward an intended end state: the decisions, permits, funding and works it undertakes to build, reform, introduce, host or end something. It is the effort, never the thing itself: "Nuovo Stadio" names the Comune's approvals and sale, not the building. It answers "what is the Administration doing?" and is judged on delivery: on time, on budget, or dropped. It belongs to one Entity, records the Administration that launched it and may outlive that Administration. It can target the Provisions it creates, changes or ends. When several Entities work toward the same thing, each has its own Initiative, with its own dates and its own share of the cost. It exists from the first act by which the Entity commits to it (a resolution, a line in the programme of works, a call for tenders), not from an announcement, and that act's date says which Administration launched it. An effort with no end state is not an Initiative: yearly upkeep, a programme that goes on adding without a final extent, a direction stated in a planning document ("more 30 km/h streets"). Lots, phases and sites are detail inside an Initiative; a part is its own Initiative only when the Entity promised it on its own, with its own end date or cost (each metro extension, not each station).
 _Avoid_: Project, program, promise, plan
 
 **Provision Type**:
@@ -109,7 +109,7 @@ The Mentions judged to be one thing, considered as a Provision or an Initiative 
 _Avoid_: Draft, lead, item
 
 **Verdict**:
-The judgement on a Candidate, with a one-line reason: new, same as an existing one, not a Provision, belongs to another Entity, or unresolved.
+The judgement on a Candidate, with a one-line reason: new, same as an existing one, not a Provision or not an Initiative (whichever it was considered as), belongs to another Entity, or unresolved.
 _Avoid_: Resolution (that is the stage a Verdict is reached in), decision, status
 
 **Resolution**:
@@ -117,7 +117,7 @@ The first of the pipeline's two stages: collecting Mentions, judging which of th
 _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 
 **Enrichment**:
-The second stage: describing a Provision whose Candidate is already accepted (its dates, Category and description). It never decides what counts as one Provision.
+The second stage: describing a Provision or an Initiative whose Candidate is already accepted. For a Provision: its dates, Category and description. For an Initiative: the Administration that launched it, its dates and costs, its description and the Provisions it targets. It never decides what counts as one Provision or one Initiative.
 _Avoid_: Completion, detailing
 
 **Edit**:
@@ -141,7 +141,11 @@ _Avoid_: Participatory budget
 ## Flagged ambiguities
 
 - **Provision vs Initiative**: the same name can be both. "Olympics 2026" is a Provision (the Games citizens live through) and an Initiative (the effort to deliver them). Ask: once the work is finished, what is left that citizens use or live through? That is the Provision; getting there is the Initiative. A phase of works ("MIND Fase 1", "Prolungamento M1") is always an Initiative.
-- **Initiative vs planned Change**: "Euro 4 banned from 2028" is a planned Change, one dated modification. An Initiative is an effort of several steps that can be late, over budget or dropped. A fare rise needs no Initiative; a metro extension does.
+- **Initiative vs planned Change**: "Euro 4 banned from 2028" is a planned Change, one dated modification. An Initiative is an effort of several steps that can be late, over budget or dropped. A fare rise needs no Initiative; a metro extension does. Awarding again a contract or concession that citizens will not notice (the same car parks under a new operator) is a planned Change of the Provision; a tender that changes what citizens get is an Initiative.
+- **Rolling programme**: a programme with no final extent (Piazze Aperte, new 30 km/h streets every year) is not an Initiative: there is no end state to be late for. Each of its dated steps is a Change to the Provision it grows. A round of it that the Entity promised with its own extent and end date (ten squares by 2027) is an Initiative.
+- **Pilot and study**: a pilot is an Initiative: its end state is the decision to keep or drop what it tries. A feasibility study alone is not: it is the first step of an Initiative when the Entity has committed to the thing studied, and otherwise a Document.
+- **Campaign or brand**: the name under which an effort is advertised ("Milano cambia con M4") is another name of that Initiative, never one of its own.
+- **Shared effort**: an Entity has an Initiative for what it does itself. The Entity that only pays has one too, named for what it does ("Cofinanziamento prolungamento M1"). Two wordings are one Initiative when they name the same Entity's effort toward the same end state; the same end state pursued by another Entity is that Entity's Initiative.
 - **Stake, network and contract**: a company the Entity owns shows up three ways. The stake is a Provision (Partecipazione ATM) and so is each network it runs (Metropolitana, Rete tranviaria); the service contract between them is detail of the networks. A share in a public body is an ownership stake like a share in a company. Each metro line is its own Provision under the network; tram and bus lines are detail of theirs.
 - **Private things in the territory**: a hospital's shuttle or a private boat service is not a Provision, whoever uses it. If the Entity licenses or subsidises it, that licence or subsidy is the Provision.
 - **Shared competence**: when two Entities govern the same thing, each has a Provision for its own part. The Comune issues taxi licences; the Regione sets the fares. The Comune decides where to enforce traffic rules; the State sets the fines.

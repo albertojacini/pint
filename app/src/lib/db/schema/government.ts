@@ -439,8 +439,12 @@ export const provisionArtifacts = pgTable(
 // ============================================================================
 // Domain definition: "Initiative" in GLOSSARY.md.
 //
-// administration_id is the administration that launched it (null when unknown
-// or when it predates the tracked administrations).
+// administration_id is the administration that launched it: the one in office
+// on the day of the first act by which the entity committed to the effort (a
+// resolution approving or funding it, its first entry in the programme of
+// works, the call for tenders), never the day it was announced or promised in
+// a campaign. Null when unknown or when that day predates the tracked
+// administrations.
 //
 // "Late" and "over budget" are not stored: they are computed from the dates
 // and costs below by getDeliveryVerdict (lib/domain/initiative-delivery.ts).
@@ -457,27 +461,46 @@ export const initiatives = pgTable(
     administrationId: uuid('administration_id').references(() => administrations.id, {
       onDelete: 'set null',
     }),
+    // title: in the entity's language, without the entity's name. It names the
+    // effort, never the thing it leaves behind: an action noun and its object
+    // ("Prolungamento M1 a Baggio", "Nuovo affidamento della sosta
+    // regolamentata"), where the provision is "Linea M1" or "Sosta
+    // regolamentata". "Nuovo ..." is action enough ("Nuovo Stadio San Siro").
+    // A programme's brand name is an alias ("Milano cambia con M4"). No year
+    // and no phase number, unless two initiatives of the entity differ only by
+    // it. As short as it can be while unambiguous within the entity.
     title: text('title').notNull(),
     slug: text('slug').notNull(),
+    // tagline: one line saying what the entity does and toward what end state.
     tagline: text('tagline'),
     // description: Factual snapshot in the entity's native language, same format
     // as gov_provisions.description (single paragraph, **bold** / *italics*).
+    // CONTENT: what the entity itself does (approves, funds, builds, tenders,
+    // sells), toward what end state, with whom, and where it stands, with the
+    // date that standing refers to. The thing it leaves behind is described on
+    // the provision. Whether it is late or over budget is computed, never written.
     description: text('description'),
     avatarUrl: text('avatar_url'),
-    // planned: announced, work not started; in_progress: under way;
+    // planned: committed to, work not started; in_progress: under way;
     // delivered: end state reached; dropped: abandoned before delivery.
     status: text('status', { enum: INITIATIVE_STATUSES }).notNull().default('planned'),
     relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
-    // started_on: when work began (null while only announced).
-    // target_on: the end date promised at launch. Never overwritten: a later
-    // delay is recorded as a change targeting the initiative.
-    // ended_on: the day it was delivered or dropped.
+    // started_on: when work began: the first day of works on site or, for an
+    // effort with no works (a tender, a sale, a regulation), the day its
+    // procedure opened. Null while planned.
+    // target_on: the end date promised at launch: the earliest one a source of
+    // the entity gives. Never overwritten: a later delay is recorded as a
+    // change targeting the initiative. Null when none was ever promised.
+    // ended_on: the day it was delivered (the end state reached: opened to the
+    // public, in force, signed) or dropped (the act that abandoned it).
     startedOn: date('started_on'),
     targetOn: date('target_on'),
     endedOn: date('ended_on'),
     // Costs are the owning entity's share only, in whole units of currency
-    // (ISO 4217, e.g. 'EUR'). planned_cost is the figure promised at launch;
-    // actual_cost is the final figure, or spending to date while still open.
+    // (ISO 4217, e.g. 'EUR'): what other entities, the State or private
+    // parties pay is left out. planned_cost is the figure promised at launch
+    // (the first one approved); actual_cost is the final figure, or spending
+    // to date while still open.
     plannedCost: bigint('planned_cost', { mode: 'number' }),
     actualCost: bigint('actual_cost', { mode: 'number' }),
     currency: text('currency'),

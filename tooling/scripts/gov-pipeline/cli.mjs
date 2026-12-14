@@ -17,6 +17,8 @@ import {
   decideEdits,
   applyEdits,
   findProvisions,
+  findInitiatives,
+  findAdministrations,
   findCategories,
   syncCategories,
   inTransaction,
@@ -46,11 +48,16 @@ Commands
       left out keeps its stored value; the key never changes. Input: an array of
         { "key", "title", "verdict", "kind"?, "names"?, "reason"?, "tagline"?,
           "status"?, "parent_key"?, "external_ids"?, "notes"?, "provision_id"?,
-          "mentions"? }
+          "initiative_id"?, "mentions"? }
       kind: provision (default) | initiative
-      parent_key: the key of the Candidate it sits under. A Provision created
-        from the Candidate is put under its parent's Provision.
-      verdict: new | same-as-existing | not-a-provision | other-entity | unresolved
+      status: of a Provision, planned | active | suspended | ended; of an
+        Initiative, planned | in_progress | delivered | dropped.
+      parent_key: Provisions only. The key of the Candidate it sits under. A
+        Provision created from the Candidate is put under its parent's Provision.
+      verdict: new | same-as-existing | not-a-provision | not-an-initiative |
+        other-entity | unresolved
+        not-a-provision goes on a provision Candidate only, not-an-initiative
+        on an initiative Candidate only.
       mentions: as for "mentions record", without the key.
 
   candidates find --entity <id|slug|name> [--kind <kind>] [--key <key>]
@@ -62,8 +69,9 @@ Commands
   candidates check --entity <id|slug|name>
       Check the Entity's Candidates against the rules the tables do not
       enforce: a reason on each; a tagline and a real status on each accepted
-      Provision; a parent that exists and is accepted; no name answered to by
-      two accepted Candidates. Prints one line per problem, [] when sound.
+      Provision or Initiative; a parent that exists and is accepted, on
+      Provisions only; no name answered to by two accepted Candidates of one
+      kind. Prints one line per problem, [] when sound.
 
   mentions record --run <id>                                    (JSON input)
       Append Mentions. One already stored (same Candidate, URL and wording) is
@@ -81,6 +89,9 @@ Commands
       operation:
         create  insert a row. With candidate_id the payload starts from the
                 Candidate (entity_id, title, slug = key, tagline, status).
+                On gov_initiative_provisions the payload is the whole row:
+                { "initiative_id", "provision_id", "effect" }, effect being
+                creates | changes | ends.
         update  set the payload's fields on row target_id.
         status  set only "status" on row target_id.
         merge   fold row merge_source_id into row target_id: what points at
@@ -90,17 +101,23 @@ Commands
       sources: where each fact was read, payload field -> the URLs of the
         pages read for it, or "TO VERIFY" for a value recalled from memory:
           { "starts_on": ["https://…"], "description": "TO VERIFY" }
-        An update must give them; the other operations may. When given,
-        every payload field has one, and a "TO VERIFY" caps confidence at 0.5.
+        An update must give them, and so must any Edit on
+        gov_initiative_provisions; the others may. When given, every payload
+        field has one, and a "TO VERIFY" caps confidence at 0.5.
       left_empty: the fields researched and left empty, field -> the reason
         in one sentence (no page gives it, or there is no bound on that side):
           { "starts_on": "No page read gives the day it opened." }
-        On an update only, for fields "provisions find" can list as lacking
-        that are empty on the row and not in the payload. An update may hold
-        nothing else.
-      class: what kind of fact, e.g. identity | dates | category | description.
+        On an update only, for fields "provisions find" or "initiatives find"
+        can list as lacking that are empty on the row and not in the payload.
+        An update may hold nothing else.
+      class: what kind of fact, e.g. identity | enrichment | target.
       confidence: 0 to 1.
-      target_table: gov_provisions (default, and the only one for now).
+      target_table: gov_provisions | gov_initiatives | gov_initiative_provisions.
+        Default: the table of the Candidate's kind when candidate_id is given,
+        else gov_provisions. An update, status or merge of an Initiative
+        without candidate_id names gov_initiatives.
+      An Edit that sets planned_cost or actual_cost on an Initiative also sets
+      "currency", unless the row has one.
 
   edits pending [--run <id>] [--entity <id|slug|name>]
       Pending Edits for review, least confident first, then as proposed. Each
@@ -129,6 +146,27 @@ Commands
         starts_on is not lacking on a planned Provision; ends_on is lacking
         only on an ended one.
       --category: only those under that Category, and those with none yet.
+
+  initiatives find --entity <id|slug|name> [--key <key>]
+                   [--lacking any|<field>,<field>...] [--category <id|path|title>]
+      Accepted Initiatives of the Entity, to enrich: each with the name of the
+      Administration that launched it, the Provisions it targets (targets),
+      the fields it lacks, the empty fields research left so with the reason
+      (left_empty), and its Candidates with their Mentions.
+      --key: one Initiative, by its slug or a Candidate's key.
+      --lacking: only those lacking one of the fields named, or any of them:
+        administration_id | started_on | target_on | ended_on | planned_cost |
+        actual_cost | description | targets
+        Lacking means the same as for Provisions. started_on is not lacking on
+        a planned Initiative; ended_on and actual_cost are lacking only on a
+        delivered or dropped one; targets is lacking while the Initiative
+        targets no Provision and no Edit waiting gives it one.
+      --category: only those targeting a Provision under that Category, and
+        those targeting none yet.
+
+  administrations find --entity <id|slug|name> [--on <YYYY-MM-DD>]
+      The Entity's Administrations with their terms, oldest first. --on: only
+      the one in office that day (a term includes its first day, not its last).
 
   categories find [--text <words>]
       The Category tree, the same for every Entity: each node with its id, its
@@ -179,6 +217,7 @@ const OPTIONS = {
   'external-id': { type: 'string' },
   lacking: { type: 'string' },
   category: { type: 'string' },
+  on: { type: 'string' },
 }
 
 function readInput({ json, file }) {
@@ -214,6 +253,14 @@ const COMMANDS = {
       lacking: o.lacking === 'any' ? 'any' : o.lacking?.split(','),
       category: o.category,
     }),
+  'initiatives find': (db, o) =>
+    findInitiatives(db, {
+      entity: o.entity,
+      key: o.key,
+      lacking: o.lacking === 'any' ? 'any' : o.lacking?.split(','),
+      category: o.category,
+    }),
+  'administrations find': (db, o) => findAdministrations(db, { entity: o.entity, on: o.on }),
   'categories find': (db, o) => findCategories(db, { text: o.text }),
   'categories sync': async (db, o) => ({
     committed: o.commit,
@@ -226,7 +273,9 @@ async function main() {
   const command = COMMANDS[positionals.slice(0, 2).join(' ')]
   if (values.help || !command) {
     console.log(HELP)
-    process.exit(values.help ? 0 : 1)
+    // Not process.exit: it can cut a long text short when stdout is a pipe.
+    process.exitCode = values.help ? 0 : 1
+    return
   }
   const ids = positionals.slice(2)
   const options = { ...values, by: values.by ?? process.env.USER }
