@@ -25,9 +25,10 @@ import {
 const ENTITY = 'Comune di Milano'
 const TAG = `e${randomUUID().slice(0, 8)}`
 const RUN_BY = `test:${TAG}`
-// Seeded: tooling/scripts/seed/data/base/categories-tree.mjs
-const URBAN = 'Transport and Infrastructure > Roads > Urban Areas'
-const TRAFFIC = `${URBAN} > Traffic Management`
+// The tree in git: categories-tree.mjs
+const ROOT = 'Transport and Infrastructure'
+const TRAFFIC = `${ROOT} > Traffic Management`
+const ACCESS = `${TRAFFIC} > Access Restrictions`
 
 let db
 let n = 0
@@ -234,6 +235,71 @@ test('only accepted Provisions lacking a field are listed, and a field stops lac
   assert.deepEqual([done.lacking, done.starts_on, done.category], [[], '2019-03-01', TRAFFIC])
 })
 
+test('a field left empty with a reason stops lacking, unless the Edit is rejected or the field gets a value', async () => {
+  const { id, candidate } = await acceptedProvision()
+  const found = async () => (await findProvisions(db, { entity: ENTITY, key: candidate.key }))[0]
+  const { id: runId } = await run()
+  const url = ['https://example.org/zone-30']
+  const reason = 'No page read gives the day the first zone opened.'
+
+  // Rejected: as if it had never been proposed.
+  const [refused] = await proposeEdits(db, { runId, edits: [enrichment(id, { left_empty: { starts_on: reason } })] })
+  assert.deepEqual(refused.payload, {})
+  assert.deepEqual((await found()).lacking, ['category_id', 'description'])
+  await decideEdits(db, { ids: [refused.id], decision: 'reject', by: 'Tester' })
+  assert.deepEqual((await found()).lacking, ['starts_on', 'category_id', 'description'])
+  assert.deepEqual((await found()).left_empty, {})
+
+  // Applied, next to a field it does set: the Provision keeps the reason.
+  const [edit] = await proposeEdits(db, {
+    runId,
+    edits: [
+      enrichment(id, {
+        payload: { description: 'Strade a 30 km/h.' },
+        sources: { description: url },
+        left_empty: { starts_on: reason },
+      }),
+    ],
+  })
+  await approveAndApply([edit])
+  const after = await found()
+  assert.deepEqual([after.lacking, after.left_empty, after.starts_on], [['category_id'], { starts_on: reason }, null])
+  assert.equal(
+    (await findProvisions(db, { entity: ENTITY, lacking: ['starts_on'] })).some((p) => p.id === id),
+    false
+  )
+
+  // A source turns up later: the value replaces the reason.
+  await approveAndApply(
+    await proposeEdits(db, {
+      runId,
+      edits: [enrichment(id, { payload: { starts_on: '2019-03-01' }, sources: { starts_on: url } })],
+    })
+  )
+  assert.deepEqual((await found()).left_empty, {})
+})
+
+test('a field is left empty only by an update, with a reason, when enrichment sets it and it is empty and not written', async () => {
+  const { id } = await acceptedProvision()
+  const { id: runId } = await run()
+  const url = ['https://example.org/zone-30']
+  const propose = (fields) => proposeEdits(db, { runId, edits: [enrichment(id, fields)] })
+
+  await assert.rejects(propose({ left_empty: { title: 'No title.' } }), /"title" cannot be left empty/)
+  await assert.rejects(propose({ left_empty: { starts_on: ' ' } }), /"starts_on" is left empty without a reason/)
+  await assert.rejects(
+    propose({ payload: { starts_on: '2019-03-01' }, sources: { starts_on: url }, left_empty: { starts_on: 'None.' } }),
+    /"starts_on" is both written and left empty/
+  )
+  await assert.rejects(
+    propose({ operation: 'status', payload: { status: 'ended' }, left_empty: { ends_on: 'None.' } }),
+    /Only an update Edit leaves fields empty/
+  )
+  await approveAndApply(await propose({ payload: { starts_on: '2019-03-01' }, sources: { starts_on: url } }))
+  await assert.rejects(propose({ left_empty: { starts_on: 'None.' } }), /"starts_on" is not empty/)
+  assert.deepEqual(await listPendingEdits(db, { runId }), [])
+})
+
 test('which dates a Provision lacks follows its status', async () => {
   const lackingWith = async (status) => {
     const { candidate } = await acceptedProvision({ status })
@@ -256,7 +322,7 @@ test('a policy area narrows the list to Provisions under that Category or with n
   await approveAndApply(
     await proposeEdits(db, {
       runId,
-      edits: [await place(inside.id, TRAFFIC), await place(outside.id, `${URBAN} > Public Transportation`)],
+      edits: [await place(inside.id, ACCESS), await place(outside.id, `${ROOT} > Parking`)],
     })
   )
   const ours = [inside.id, outside.id, unplaced.id]
@@ -268,24 +334,19 @@ test('a policy area narrows the list to Provisions under that Category or with n
 
   assert.deepEqual(await listed('Traffic Management'), [inside.id, unplaced.id].sort())
   assert.deepEqual(await listed(TRAFFIC.toLowerCase()), [inside.id, unplaced.id].sort())
-  assert.deepEqual(await listed(await categoryId(URBAN)), ours.slice().sort())
+  assert.deepEqual(await listed(await categoryId(ROOT)), ours.slice().sort())
   await assert.rejects(listed('Housing on the Moon'), /"Housing on the Moon" names 0 Categories/)
 })
 
-test('Categories are listed with their path, by words in it, and for the type of an Entity', async () => {
+test('Categories are listed with their path, and by words in it', async () => {
   const all = await findCategories(db)
-  const traffic = all.find((c) => c.path === TRAFFIC)
-  assert.equal(traffic.title, 'Traffic Management')
-  assert.equal(traffic.parent_id, all.find((c) => c.path === URBAN).id)
-  assert.deepEqual(traffic.only_entities_with_types, ['city'])
+  const access = all.find((c) => c.path === ACCESS)
+  assert.deepEqual([access.title, access.key], ['Access Restrictions', 'access-restrictions'])
+  assert.equal(access.parent_id, all.find((c) => c.path === TRAFFIC).id)
+  assert.match(access.description, /low emission zones/)
 
   assert.deepEqual(
-    (await findCategories(db, { text: 'urban areas' })).map((c) => c.path),
-    [URBAN, `${URBAN} > Public Transportation`, TRAFFIC]
+    (await findCategories(db, { text: 'traffic management' })).map((c) => c.path),
+    [TRAFFIC, ACCESS, `${TRAFFIC} > Road Safety`, `${TRAFFIC} > Traffic Control and Information`]
   )
-
-  const forRegion = (await findCategories(db, { entity: 'Regione Lombardia' })).map((c) => c.path)
-  assert.ok(forRegion.includes(URBAN))
-  assert.ok(!forRegion.includes(TRAFFIC))
-  assert.ok((await findCategories(db, { entity: ENTITY })).some((c) => c.path === TRAFFIC))
 })

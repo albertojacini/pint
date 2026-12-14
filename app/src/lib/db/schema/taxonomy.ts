@@ -5,13 +5,19 @@ import { profiles } from './accounts'
 // TAXONOMY SUBSYSTEM (tax_)
 // ============================================================================
 
+// The tree of policy areas, the same for every Entity: a Category says what a
+// thing does, never which level of government does it. Its content is kept in git, in
+// tooling/scripts/gov-pipeline/categories-tree.mjs, and written here by
+// `pnpm gov-pipeline categories sync`: change the file, not the rows.
 export const categories = pgTable('tax_categories', {
   id: uuid('id').primaryKey().defaultRandom(),
+  // The node's identity in the tree file, unique in the whole tree. It stays
+  // the same when the Category is renamed or moved.
+  key: text('key').notNull().unique(),
   parentId: uuid('parent_id').references((): AnyPgColumn => categories.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   description: text('description'),
   orderIndex: integer('order_index').notNull().default(0),
-  onlyEntitiesWithTypes: text('only_entities_with_types').array(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })

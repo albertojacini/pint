@@ -86,7 +86,7 @@ _Avoid_: Source, outlet
 ### Classification
 
 **Category**:
-A node in the tree of policy areas (e.g. Transport and Infrastructure > Roads > Urban Areas). Some apply only to certain Entity types.
+A node in the tree of policy areas (e.g. Transport and Infrastructure > Public Transport > Metro). A Category says what a thing does, never which level of government does it: the tree is the same for every Entity, from a borough to a supranational body, and is part of how Pint describes governments, not something researched.
 _Avoid_: Sector, area
 
 **Tag**:

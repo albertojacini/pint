@@ -51,6 +51,7 @@ test('--help describes every command without touching a database', () => {
     'edits apply',
     'provisions find',
     'categories find',
+    'categories sync',
   ]) {
     assert.match(result.stdout, new RegExp(`^  ${command} `, 'm'))
   }
@@ -114,6 +115,13 @@ test('a Provision goes from Candidate to product row through the commands', () =
   assert.deepEqual(json('edits', 'pending', '--run', run.id), [])
 })
 
+test('categories sync says what it would change and writes nothing without --commit', () => {
+  const result = json('categories', 'sync')
+  assert.equal(result.committed, false)
+  assert.deepEqual([result.created, result.changed, result.deleted], [[], [], []])
+  assert.ok(result.unchanged > 0)
+})
+
 test('a refused Edit fails the command and says why', () => {
   const run = json('run', 'start', '--entity', 'Comune di Milano', '--request', 'vet', '--by', BY)
   const result = cli(
@@ -150,8 +158,8 @@ test('an accepted Provision is listed for enrichment, and enriched, through the 
   assert.deepEqual(mine.lacking, ['starts_on', 'category_id', 'description'])
   assert.deepEqual(mine.candidates[0].mentions.map((m) => m.url), ['https://example.org/ztl'])
 
-  const [category] = json('categories', 'find', '--entity', 'Comune di Milano', '--text', 'traffic management')
-  assert.equal(category.path, 'Transport and Infrastructure > Roads > Urban Areas > Traffic Management')
+  const [category] = json('categories', 'find', '--text', 'traffic management')
+  assert.equal(category.path, 'Transport and Infrastructure > Traffic Management')
 
   const [edit] = json('edits', 'propose', '--run', run.id, '--json',
     JSON.stringify([

@@ -403,7 +403,20 @@ async function checked(db, runId, proposed) {
     if (!target_id) throw new Error(`${operation} needs target_id`)
     await existing(db, target_table, target_id)
   }
-  if (operation === 'update' && !Object.keys(payload).length) {
+  const left_empty = proposed.left_empty ?? {}
+  if (Object.keys(left_empty).length) {
+    if (operation !== 'update') throw new Error('Only an update Edit leaves fields empty')
+    const row = await existing(db, target_table, target_id)
+    for (const [field, reason] of Object.entries(left_empty)) {
+      if (!ENRICHED[field]) {
+        throw new Error(`"${field}" cannot be left empty: it is not a field enrichment sets (${Object.keys(ENRICHED).join(', ')})`)
+      }
+      if (field in payload) throw new Error(`"${field}" is both written and left empty`)
+      if (row[field] !== null) throw new Error(`"${field}" is not empty on ${target_id}: it cannot be left empty`)
+      if (typeof reason !== 'string' || !reason.trim()) throw new Error(`"${field}" is left empty without a reason`)
+    }
+  }
+  if (operation === 'update' && !Object.keys(payload).length && !Object.keys(left_empty).length) {
     throw new Error('An update Edit with an empty payload writes nothing')
   }
   if (operation === 'status' && Object.keys(payload).join() !== 'status') {
@@ -435,6 +448,7 @@ async function checked(db, runId, proposed) {
     candidate_id,
     payload,
     sources,
+    left_empty,
     class: editClass,
     confidence,
   })
@@ -538,7 +552,8 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *   candidate_id?: string,             // the Candidate the Edit is about
  *   payload?: Record<string, unknown>, // column -> value, only the fields written
  *   sources?: Record<string, string[] | 'TO VERIFY'>, // see below
- *   class: string,                     // 'identity', 'dates', 'category', 'description'...
+ *   left_empty?: Record<string, string>, // see below
+ *   class: string,                    // 'identity', 'dates', 'category', 'description'...
  *   confidence: number,                // 0 to 1
  * }> }} options
  *   create: with candidate_id (accepted, no row and no create Edit waiting), the payload starts
@@ -552,6 +567,11 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *     read for it, or 'TO VERIFY' for a value recalled from memory. An update
  *     must give them; the other operations may. When given, every payload
  *     field has one, and a 'TO VERIFY' caps confidence at 0.5.
+ *   left_empty: the fields researched and left empty, field -> the reason in
+ *     one sentence (no page gives it, or there is no bound on that side). On
+ *     an update only, for fields enrichment sets that are empty on the row and
+ *     not in the payload. An update may hold nothing else. findProvisions
+ *     stops listing the field as lacking unless the Edit is rejected.
  * @returns the gov_pipeline_edits rows, all pending, in the order given: the
  *   order they will be applied in.
  */
@@ -576,6 +596,7 @@ export async function proposeEdits(db, { runId, edits }) {
           ...record,
           payload: JSON.stringify(record.payload),
           sources: JSON.stringify(record.sources),
+          left_empty: JSON.stringify(record.left_empty),
         })
       )
     }
@@ -729,37 +750,115 @@ const ENRICHED = {
   description: `p.description IS NULL`,
 }
 
+// The nodes of a Category tree, parents before children, each with the key of
+// its parent, its path and its place in display order.
+function flattenTree(tree) {
+  const nodes = []
+  const walk = (children, parent_key, above) => {
+    for (const { key, title, description = null, children: below = [] } of children) {
+      if (!key || !title) throw new Error(`A Category needs a key and a title (under "${above.join(' > ') || 'the root'}")`)
+      if (nodes.some((n) => n.key === key)) throw new Error(`Two Categories have the key "${key}"`)
+      const path = [...above, title]
+      nodes.push({ key, parent_key, title, description, order_index: nodes.length, path: path.join(' > ') })
+      walk(below, key, path)
+    }
+  }
+  walk(tree, null, [])
+  return nodes
+}
+
 /**
- * The Category tree, flattened.
+ * Make tax_categories match a Category tree (categories-tree.mjs), matching
+ * rows to nodes by key: a node with a new key is created; a row whose node
+ * changed is renamed, moved or reordered in place, keeping its id; a row whose
+ * key is not in the tree is deleted. All of it or, if anything throws, none.
  *
- * @param {{ entity?: string, text?: string }} options
- *   entity: id, slug or name; leaves out Categories that do not apply to its type.
- *   text: part of a path, case ignored.
- * @returns {Promise<Array<{ id: string, parent_id: string | null, title: string,
- *   path: string, description: string | null, only_entities_with_types: string[] | null }>>}
+ * Throws, changing nothing, when a row to delete is still pointed at (by a
+ * Provision, an Idea...): move those to another Category first.
+ *
+ * @param {Array} tree  see categories-tree.mjs for a node's fields.
+ * @returns {Promise<{ created: string[], changed: Array<{ path: string, fields: string[] }>,
+ *   deleted: string[], unchanged: number }>}  Categories by path; `fields` are
+ *   the columns that changed.
+ */
+export async function syncCategories(db, tree) {
+  const nodes = flattenTree(tree)
+  return inTransaction(db, async () => {
+    const before = await findCategories(db)
+    const rows = Object.fromEntries(
+      (await all(db, `SELECT * FROM tax_categories`)).map((row) => [row.key, row])
+    )
+    const result = { created: [], changed: [], deleted: [], unchanged: 0 }
+
+    const ids = {}
+    for (const { key, parent_key, path, ...fields } of nodes) {
+      const record = { ...fields, parent_id: parent_key ? ids[parent_key] : null }
+      const row = rows[key]
+      if (!row) {
+        ids[key] = (await insert(db, 'tax_categories', { key, ...record })).id
+        result.created.push(path)
+        continue
+      }
+      ids[key] = row.id
+      const differing = Object.keys(record).filter((f) => JSON.stringify(row[f]) !== JSON.stringify(record[f]))
+      if (!differing.length) {
+        result.unchanged++
+        continue
+      }
+      await update(db, 'tax_categories', row.id, Object.fromEntries(differing.map((f) => [f, record[f]])))
+      result.changed.push({ path, fields: differing })
+    }
+
+    const gone = before.filter((c) => !(c.key in ids))
+    if (gone.length) {
+      const goneIds = gone.map((c) => c.id)
+      const references = await all(
+        db,
+        `SELECT cl.relname AS table, att.attname AS column
+         FROM pg_constraint con
+         JOIN pg_class cl ON cl.oid = con.conrelid
+         JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+         WHERE con.contype = 'f' AND con.confrelid = 'tax_categories'::regclass AND cl.relname <> 'tax_categories'`
+      )
+      const held = []
+      for (const { table, column } of references) {
+        const users = await all(
+          db,
+          `SELECT "${column}" AS id, count(*)::int AS n FROM ${table} WHERE "${column}" = ANY($1::uuid[]) GROUP BY 1`,
+          [goneIds]
+        )
+        for (const { id, n } of users) held.push(`"${gone.find((c) => c.id === id).path}" (${n} in ${table})`)
+      }
+      if (held.length) throw new Error(`Categories to delete are still in use: ${held.join(', ')}`)
+      // Children go with their parent (the foreign key cascades), so a row may
+      // already be gone when its turn comes.
+      await db.query(`DELETE FROM tax_categories WHERE id = ANY($1::uuid[])`, [goneIds])
+      result.deleted = gone.map((c) => c.path)
+    }
+    return result
+  })
+}
+
+/**
+ * The Category tree, flattened. It is the same for every Entity.
+ *
+ * @param {{ text?: string }} options  text: part of a path, case ignored.
+ * @returns {Promise<Array<{ id: string, key: string, parent_id: string | null, title: string,
+ *   path: string, description: string | null }>>}
  *   by path. path is the titles from the root, joined by " > ".
  */
-export async function findCategories(db, { entity, text } = {}) {
-  const values = []
-  const $ = (value) => `$${values.push(value)}`
-  const where = []
-  if (entity) {
-    where.push(
-      `(only_entities_with_types IS NULL OR (SELECT type FROM gov_entities WHERE id = ${$(await entityId(db, entity))}) = ANY(only_entities_with_types))`
-    )
-  }
-  if (text) where.push(`position(lower(${$(text.trim())}) in lower(path)) > 0`)
+export async function findCategories(db, { text } = {}) {
   return all(
     db,
     `WITH RECURSIVE tree AS (
-       SELECT id, parent_id, title, title AS path, description, only_entities_with_types
+       SELECT id, key, parent_id, title, title AS path, description
        FROM tax_categories WHERE parent_id IS NULL
        UNION ALL
-       SELECT c.id, c.parent_id, c.title, tree.path || ' > ' || c.title, c.description, c.only_entities_with_types
+       SELECT c.id, c.key, c.parent_id, c.title, tree.path || ' > ' || c.title, c.description
        FROM tax_categories c JOIN tree ON c.parent_id = tree.id
      )
-     SELECT * FROM tree ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY path`,
-    values
+     SELECT * FROM tree ${text ? `WHERE position(lower($1) in lower(path)) > 0` : ''} ORDER BY path`,
+    text ? [text.trim()] : []
   )
 }
 
@@ -775,7 +874,8 @@ export async function findCategories(db, { entity, text } = {}) {
  *   category?: string,                 // a Category's id, path or title
  * }} options
  *   lacking: fields are starts_on, ends_on, category_id, description. A field
- *     is lacking when it is empty and no pending or approved Edit sets it.
+ *     is lacking when it is empty, no pending or approved Edit sets it, and no
+ *     Edit that was not rejected leaves it empty with a reason.
  *     starts_on is not lacking on a planned Provision; ends_on is lacking only
  *     on an ended one.
  *   category: only Provisions under that Category, and the ones with no
@@ -785,7 +885,8 @@ export async function findCategories(db, { entity, text } = {}) {
  *     description, category_id }      the gov_provisions columns, dates as YYYY-MM-DD
  *   category     the Category's path, or null
  *   lacking      the fields it lacks
- *   candidates   its gov_pipeline_candidates rows, each with `mentions`
+ *   left_empty   the empty fields research left so, field -> the reason
+ *   candidates  its gov_pipeline_candidates rows, each with `mentions`
  */
 export async function findProvisions(db, { entity, key, lacking, category }) {
   const id = await entityId(db, entity)
@@ -811,7 +912,10 @@ export async function findProvisions(db, { entity, key, lacking, category }) {
       `CASE WHEN ${empty} AND NOT EXISTS (
          SELECT 1 FROM gov_pipeline_edits e
          WHERE e.target_table = 'gov_provisions' AND e.target_id = p.id
-           AND e.state IN ('pending', 'approved') AND e.payload ? '${field}'
+           AND (
+             (e.state IN ('pending', 'approved') AND e.payload ? '${field}')
+             OR (e.state <> 'rejected' AND e.left_empty ? '${field}')
+           )
        ) THEN '${field}' END`
   )
   const rows = await all(
@@ -819,6 +923,10 @@ export async function findProvisions(db, { entity, key, lacking, category }) {
     `SELECT p.id, p.entity_id, p.title, p.slug, p.tagline, p.status,
             p.starts_on::text, p.ends_on::text, p.description, p.category_id,
             array_remove(ARRAY[${lacks.join(', ')}], NULL) AS lacking,
+            (SELECT coalesce(jsonb_object_agg(l.key, l.value ORDER BY e.seq), '{}'::jsonb)
+             FROM gov_pipeline_edits e, jsonb_each_text(e.left_empty) l
+             WHERE e.target_table = 'gov_provisions' AND e.target_id = p.id AND e.state <> 'rejected'
+            ) AS left_empty,
             accepted.candidates
      FROM gov_provisions p
      JOIN LATERAL (
@@ -839,10 +947,12 @@ export async function findProvisions(db, { entity, key, lacking, category }) {
   const paths = Object.fromEntries(categories.map((c) => [c.id, c.path]))
   return rows
     .filter((row) => lacking === undefined || row.lacking.some((field) => fields.includes(field)))
-    .map(({ lacking: lacked, candidates, ...row }) => ({
+    .map(({ lacking: lacked, left_empty, candidates, ...row }) => ({
       ...row,
       category: paths[row.category_id] ?? null,
       lacking: lacked,
+      // A reason stops counting once the field has a value.
+      left_empty: Object.fromEntries(Object.entries(left_empty).filter(([field]) => row[field] === null)),
       candidates,
     }))
 }
