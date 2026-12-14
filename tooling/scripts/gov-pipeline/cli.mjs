@@ -18,7 +18,11 @@ import {
   applyEdits,
   findProvisions,
   findCategories,
+  syncCategories,
+  inTransaction,
+  dryRun,
 } from './pipeline.mjs'
+import { categoriesTree } from './categories-tree.mjs'
 import { checkCandidates } from './check.mjs'
 
 export const HELP = `pnpm gov-pipeline <command> [options]
@@ -72,7 +76,8 @@ Commands
       stored (unknown column, bad value, missing row); one bad Edit stores
       none. They are applied in the order given. Input: an array of
         { "operation", "class", "confidence", "payload"?, "sources"?,
-          "candidate_id"?, "target_id"?, "merge_source_id"?, "target_table"? }
+          "left_empty"?, "candidate_id"?, "target_id"?, "merge_source_id"?,
+          "target_table"? }
       operation:
         create  insert a row. With candidate_id the payload starts from the
                 Candidate (entity_id, title, slug = key, tagline, status).
@@ -87,6 +92,12 @@ Commands
           { "starts_on": ["https://…"], "description": "TO VERIFY" }
         An update must give them; the other operations may. When given,
         every payload field has one, and a "TO VERIFY" caps confidence at 0.5.
+      left_empty: the fields researched and left empty, field -> the reason
+        in one sentence (no page gives it, or there is no bound on that side):
+          { "starts_on": "No page read gives the day it opened." }
+        On an update only, for fields "provisions find" can list as lacking
+        that are empty on the row and not in the payload. An update may hold
+        nothing else.
       class: what kind of fact, e.g. identity | dates | category | description.
       confidence: 0 to 1.
       target_table: gov_provisions (default, and the only one for now).
@@ -108,19 +119,28 @@ Commands
   provisions find --entity <id|slug|name> [--key <key>]
                   [--lacking any|<field>,<field>...] [--category <id|path|title>]
       Accepted Provisions of the Entity, to enrich: each with its Category's
-      path, the fields it lacks, and its Candidates with their Mentions.
+      path, the fields it lacks, the empty fields research left so with the
+      reason (left_empty), and its Candidates with their Mentions.
       --key: one Provision, by its slug or a Candidate's key.
       --lacking: only those lacking one of the fields named, or any of them:
         starts_on | ends_on | category_id | description
-        A field is lacking when it is empty and no pending or approved Edit
-        sets it. starts_on is not lacking on a planned Provision; ends_on is
-        lacking only on an ended one.
+        A field is lacking when it is empty, no pending or approved Edit sets
+        it, and no Edit that was not rejected leaves it empty with a reason.
+        starts_on is not lacking on a planned Provision; ends_on is lacking
+        only on an ended one.
       --category: only those under that Category, and those with none yet.
 
-  categories find [--entity <id|slug|name>] [--text <words>]
-      The Category tree, each node with its id and its path from the root.
-      --entity leaves out Categories that do not apply to its type; --text
-      matches part of a path, ignoring case.
+  categories find [--text <words>]
+      The Category tree, the same for every Entity: each node with its id, its
+      path from the root and a line on what belongs there. --text matches part
+      of a path, ignoring case.
+
+  categories sync [--commit]
+      Make the Category tree in the database match the one in git
+      (tooling/scripts/gov-pipeline/categories-tree.mjs), matching by key: new
+      keys are created, changed nodes are renamed or moved in place, keys no
+      longer in the file are deleted. Refused while anything points at a
+      Category to delete. Prints what changes; writes it only with --commit.
 
 Options
 
@@ -145,6 +165,7 @@ Example
 const OPTIONS = {
   prod: { type: 'boolean', default: false },
   help: { type: 'boolean', default: false },
+  commit: { type: 'boolean', default: false },
   json: { type: 'string' },
   file: { type: 'string' },
   by: { type: 'string' },
@@ -193,7 +214,11 @@ const COMMANDS = {
       lacking: o.lacking === 'any' ? 'any' : o.lacking?.split(','),
       category: o.category,
     }),
-  'categories find': (db, o) => findCategories(db, { entity: o.entity, text: o.text }),
+  'categories find': (db, o) => findCategories(db, { text: o.text }),
+  'categories sync': async (db, o) => ({
+    committed: o.commit,
+    ...(await (o.commit ? inTransaction : dryRun)(db, () => syncCategories(db, categoriesTree))),
+  }),
 }
 
 async function main() {

@@ -18,7 +18,7 @@ Describe Provisions that are already accepted: the Enrichment stage (`GLOSSARY.m
 
 - **Edit**, **Run**, **Candidate**, **Mention**: `GLOSSARY.md`, "Pipeline".
 - **Accepted**: a Provision that `provisions find` returns. A Candidate with an accepted Verdict points at it.
-- **Lacking**: a field that is empty and that no pending or approved Edit sets. `provisions find` computes it.
+- **Lacking**: a field that is empty, that no pending or approved Edit sets, and that no earlier Edit left empty with a reason. `provisions find` computes it, and returns those reasons as `left_empty`.
 - **Sourced**: a value read on a page fetched in this run, with that page's URL. Anything else is `TO VERIFY`.
 
 ## The two requests
@@ -44,7 +44,7 @@ The rules a request cannot go around:
 - **Identity belongs to the inventory.** Title, tagline, status, merging, splitting, and any doubt about whether something is one Provision go to `/gov-pipeline-inventory-provisions <entity> review <name>`.
 - **Four fields.** Start date, end date, Category, description. Changes, Events, Documents, Artifacts, analysis and icons belong to other work.
 - **Every fact is sourced.** The scripts refuse an `update` Edit that lacks a source for a field it writes. A value recalled from memory, or stated by the user without a page, is `TO VERIFY`, and the scripts hold that Edit's confidence at 0.5 or less.
-- **The Category comes from the existing tree.** A new Category is a separate change to the tree.
+- **The Category comes from the existing tree.** A new Category is a separate change to the tree, made in `tooling/scripts/gov-pipeline/categories-tree.mjs` and reviewed like code; this skill names the Category it missed and goes on with the nearest ancestor.
 - **The user reviews before anything is applied.** Every run stops at Review.
 - **The scripts are the only write path.** One `update` Edit per Provision, holding only the fields it sets.
 
@@ -94,37 +94,45 @@ Done when you hold the Run's id and, for every Provision in scope, its id, the f
 
 ### 2. Research
 
-For each Provision, read pages until every field in scope is **settled**: a sourced value, a `TO VERIFY` value, or a reason it stays empty.
+For each Provision, read pages until every field in scope is **settled**: a sourced value, a `TO VERIFY` value, or a reason it stays empty. A field stays empty when the pages of all three steps below give no value, or when there is none to give (no bound on that side, a network that grew piece by piece and has no start as a whole); the reason is one sentence saying which, and naming what was not read.
 
 Read in this order, stopping when the fields are settled:
 
-1. the URLs of the Mentions `provisions find` returned: they are pages already known to name this thing;
+1. the URLs of the Mentions `provisions find` returned: they are pages already known to name this thing. Many are a site's root or a catalogue: find the thing's own page from them;
 2. the government's own pages for it, and the act that set it up;
 3. the operator's site, then Wikipedia in the Entity's language, then the press.
 
-Keep, for each field, the value and the URL of every page where you read it. The fields:
+How far to go:
+
+- **A date found only on a secondary source** (Wikipedia, the press): look once for the act or a page of the government that states it. Without one, keep the date and hold the Edit's confidence at 0.7.
+- **A thing the inventory marked minor** (the Candidate's reason says so): its own page on the government's site is enough. A field that page does not give stays empty; do not go looking for the regulation behind it.
+- **The thing's own page, once found**, is recorded as a Mention of its Candidate (`mentions record`, with this Run), so the next run starts from it.
+
+Keep, for each field, the value and the URL of every page where you read it: the page itself, never the site's root. The fields:
 
 - **`starts_on`, `ends_on`**: the period citizens live with the Provision. The start is the day it came into force or opened to the public; the day it was approved, funded or announced, and the years of works, belong to an Initiative. An end is the day it stopped being in place, or a set end already fixed (the last day of a hosted happening). An open side stays empty: that is a fact, with the reason "no bound". When a source gives only a year or a month, take its first day and say so at Review.
-- **`category_id`**: the deepest Category that holds all of the Provision, chosen from `pnpm gov-pipeline categories find --entity <entity>`. Its source is the page that shows what the thing is. When no Category fits, take the nearest ancestor that does and say at Review which Category is missing.
-- **`description`**: written to the rule on the column, in the Entity's language. Every statement in it comes from a page in its sources.
+- **`category_id`**: the deepest Category that holds all of the Provision, chosen from `pnpm gov-pipeline categories find` (one tree for every Entity, whatever its level). Each Category's `description` says what belongs there. Place a Provision by what it is, not by who runs it or what it serves: a stake in a transport company is a holding, not public transport. Its source is the page that shows what the thing is. When no Category fits, take the nearest ancestor that does and say at Review which Category is missing.
+- **`description`**: written to the rule on the column, in the Entity's language, in at most 1000 characters with the markup (the table refuses more: about 120 words). Every statement in it comes from a page in its sources, and says what the page says: nothing inferred from a table's layout or a file's name. A figure worked out from a data file (a sum over its rows) is allowed, with the file as its source; say at Review which figures are worked out, and hold the Edit's confidence at 0.7. Give the year a figure refers to. Leave out facts about the page itself (when it was last updated).
 
 A date that contradicts the stored status (an end in the past on an active Provision, a start in the past on a planned one) is a doubt about status: leave that date out and carry the doubt to Review. Do the same with any other doubt about identity met on the way (two things under one title, another government governing it).
 
-A batch fans out: one subagent per Provision. Give it the Provision's row from `provisions find`, the Category list, the field rules above and the fields in scope; ask for, per field, the value, the URLs read and one line on anything unsure, plus any doubt about identity. Subagents write nothing: the Edits are proposed from this session.
+A batch fans out: one subagent per Provision. Give it the Provision's row from `provisions find`, the Category list with descriptions, the field rules above and the fields in scope; ask for, per field, the value, the URLs read and one line on anything unsure, plus any doubt about identity and the URL of the thing's own page. Subagents write nothing: the Edits are proposed from this session.
 
 ### 3. Propose
 
-One `update` Edit per Provision that has a value to set, all in one call:
+One `update` Edit per Provision that has a field settled, all in one call:
 
 ```bash
 pnpm gov-pipeline edits propose --run <run> --json '[{
   "operation": "update", "target_id": "<provision id>", "class": "enrichment", "confidence": 0.8,
   "payload": { "starts_on": "2012-01-16", "category_id": "<category id>", "description": "…" },
-  "sources": { "starts_on": ["https://…"], "category_id": ["https://…"], "description": ["https://…", "https://…"] }
+  "sources": { "starts_on": ["https://…"], "category_id": ["https://…"], "description": ["https://…", "https://…"] },
+  "left_empty": { "ends_on": "Nessuna pagina letta indica una data di fine." }
 }]'
 ```
 
 - `payload` holds only the fields being set; `sources` has an entry for each of them: the URLs read, or `"TO VERIFY"`.
+- `left_empty` holds the fields in scope that stay empty, each with its reason. A later `missing` run no longer lists them; a `<key>` run researches them again.
 - `confidence` is that of the least sure field: 0.9 and up when the government's own page states every value outright; around 0.7 when a value is worked out from a page or rests on a secondary source alone; 0.5 or less when sources disagree or a field is `TO VERIFY`.
 
 Done when `pnpm gov-pipeline edits pending --run <run>` returns one Edit for each of those Provisions.
@@ -133,7 +141,7 @@ Done when `pnpm gov-pipeline edits pending --run <run>` returns one Edit for eac
 
 Show the user the output of `edits pending --run <run>` as one table, in the order it comes (least confident first): Provision, field, current value, proposed value, URLs, confidence. Show a Category as its path and mark every `TO VERIFY`. Under the table list:
 
-- each Provision in scope with a field left empty, and the reason;
+- each field an Edit leaves empty (`left_empty`), with the Provision and the reason: approving the Edit records it;
 - each doubt about identity, with the `/gov-pipeline-inventory-provisions <entity> review <name>` request that would settle it.
 
 Then wait for the user's answer.

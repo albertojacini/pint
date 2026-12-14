@@ -211,6 +211,13 @@ export const govPipelineEdits = pgTable(
     // Empty when the Edit's Candidate and its Mentions already say where it
     // comes from (a create).
     sources: jsonb('sources').$type<Record<string, string[] | 'TO VERIFY'>>().notNull().default({}),
+    // The fields the Edit researched and leaves empty: field -> the reason, in
+    // one sentence. { "starts_on": "No page read gives a start." }. Either no
+    // page gives the value, or there is none to give (no bound on that side).
+    // update Edits only, for fields that enrichment sets, that are empty on
+    // the row and that the payload does not write. While such an Edit is
+    // pending, approved or applied, the field no longer counts as lacking.
+    leftEmpty: jsonb('left_empty').$type<Record<string, string>>().notNull().default({}),
     // What kind of fact the Edit writes, in free text ('identity', 'dates',
     // 'category', 'description'...). With confidence, the material for future
     // auto-approval rules.

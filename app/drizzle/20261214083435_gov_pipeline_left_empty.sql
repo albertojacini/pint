@@ -1,0 +1,1 @@
+ALTER TABLE "gov_pipeline_edits" ADD COLUMN "left_empty" jsonb DEFAULT '{}'::jsonb NOT NULL;

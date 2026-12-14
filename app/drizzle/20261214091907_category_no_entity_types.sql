@@ -1,0 +1,1 @@
+ALTER TABLE "tax_categories" DROP COLUMN "only_entities_with_types";
