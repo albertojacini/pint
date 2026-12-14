@@ -12,7 +12,7 @@ import {
   check,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import { entities, provisions } from './government'
+import { entities, provisions, initiatives } from './government'
 
 // ============================================================================
 // GOV PIPELINE SUBSYSTEM (gov_pipeline_)
@@ -33,6 +33,7 @@ export const GOV_PIPELINE_VERDICTS = [
   'new',
   'same-as-existing',
   'not-a-provision',
+  'not-an-initiative',
   'other-entity',
   'unresolved',
 ] as const
@@ -47,8 +48,8 @@ export const govPipelineRuns = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     // What was asked. sweep: find everything an Entity has, or everything in
     // one policy area; vet: judge one named thing; review: re-judge existing
-    // Candidates; enrich: describe accepted Provisions (dates, Category,
-    // description); migration: data carried over from somewhere else, as is.
+    // Candidates; enrich: describe accepted Provisions or Initiatives (dates,
+    // Category, description, costs...); migration: data carried over from somewhere else, as is.
     request: text('request', { enum: GOV_PIPELINE_RUN_REQUESTS }).notNull(),
     entityId: uuid('entity_id')
       .notNull()
@@ -80,14 +81,14 @@ export const govPipelineCandidates = pgTable(
     entityId: uuid('entity_id')
       .notNull()
       .references(() => entities.id, { onDelete: 'cascade' }),
-    // What it would be if accepted. Only 'provision' can be written to a
-    // product table for now.
+    // What it would be if accepted: a row of gov_provisions or of
+    // gov_initiatives.
     kind: text('kind', { enum: GOV_PIPELINE_CANDIDATE_KINDS }).notNull(),
     // Short stable handle, unique per Entity and kind, fixed once set: the
     // scripts find a Candidate by it and never change it. Becomes the slug of
-    // the Provision created from the Candidate.
+    // the Provision or Initiative created from the Candidate.
     key: text('key').notNull(),
-    // Follows the rules on gov_provisions.title.
+    // Follows the rules on gov_provisions.title or gov_initiatives.title.
     title: text('title').notNull(),
     // Everything else it answers to: aliases, brand names, and the names of
     // small things that are data about it ("ZTL Isola" on "Zone a traffico
@@ -98,16 +99,21 @@ export const govPipelineCandidates = pgTable(
       .default(sql`'{}'::text[]`),
     // new: accepted, a thing not yet in the product table; same-as-existing:
     // accepted, the product row was already there; not-a-provision: rejected
-    // (a plan, a campaign, a dataset, a private thing); other-entity: rejected,
-    // governed by another Entity; unresolved: waiting for a fact or a decision.
+    // as a Provision (a plan, a campaign, a dataset, a private thing);
+    // not-an-initiative: rejected as an Initiative (a planned Change, an effort
+    // with no end state, a plan, a campaign, a study); other-entity: rejected,
+    // governed or undertaken by another Entity; unresolved: waiting for a fact
+    // or a decision. Each of the two "not" Verdicts goes with its own kind.
     verdict: text('verdict', { enum: GOV_PIPELINE_VERDICTS }).notNull(),
     // One line saying why the verdict.
     reason: text('reason'),
-    // tagline, status: identity of an accepted Provision, copied into the
-    // create Edit. Same meaning and values as on gov_provisions.
+    // tagline, status: identity of an accepted Candidate, copied into the
+    // create Edit. Same meaning and values as on gov_provisions or
+    // gov_initiatives, by kind.
     tagline: text('tagline'),
     status: text('status'),
-    // The key of the Candidate it sits under: same Entity, same kind, itself
+    // Provisions only (an Initiative has no parent). The key of the Candidate
+    // it sits under: same Entity, same kind, itself
     // accepted. A key and not an id, so parent and child can be recorded in
     // any order. When either is created as a Provision, applying the Edit sets
     // gov_provisions.parent_id from it.
@@ -116,9 +122,11 @@ export const govPipelineCandidates = pgTable(
     externalIds: jsonb('external_ids').$type<Record<string, string>>().notNull().default({}),
     // Anything that helps decide the verdict and fits nowhere else.
     notes: text('notes'),
-    // The product row, once there is one: set when a create Edit for this
-    // Candidate is applied, or by hand for same-as-existing.
+    // The product row, once there is one: provision_id on a Candidate of kind
+    // provision, initiative_id on one of kind initiative. Set when a create
+    // Edit for this Candidate is applied, or by hand for same-as-existing.
     provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'set null' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -129,10 +137,11 @@ export const govPipelineCandidates = pgTable(
       table.key
     ),
     index('idx_gov_pipeline_candidates_provision_id').on(table.provisionId),
+    index('idx_gov_pipeline_candidates_initiative_id').on(table.initiativeId),
     check('gov_pipeline_candidates_kind_check', sql`${table.kind} IN ('provision', 'initiative')`),
     check(
       'gov_pipeline_candidates_verdict_check',
-      sql`${table.verdict} IN ('new', 'same-as-existing', 'not-a-provision', 'other-entity', 'unresolved')`
+      sql`${table.verdict} IN ('new', 'same-as-existing', 'not-a-provision', 'not-an-initiative', 'other-entity', 'unresolved')`
     ),
   ]
 ).enableRLS()
@@ -189,7 +198,8 @@ export const govPipelineEdits = pgTable(
     // (everything pointing at the source is re-pointed, then the source is
     // deleted), optionally setting fields on the target.
     operation: text('operation', { enum: GOV_PIPELINE_EDIT_OPERATIONS }).notNull(),
-    // The product table written. Only 'gov_provisions' for now.
+    // The product table written: gov_provisions, gov_initiatives, or
+    // gov_initiative_provisions (the Provisions an Initiative targets).
     targetTable: text('target_table').notNull(),
     // The row written. Empty for a create until it is applied, then the id of
     // the new row. No foreign key: the table varies with target_table.
@@ -215,7 +225,8 @@ export const govPipelineEdits = pgTable(
     // one sentence. { "starts_on": "No page read gives a start." }. Either no
     // page gives the value, or there is none to give (no bound on that side).
     // update Edits only, for fields that enrichment sets, that are empty on
-    // the row and that the payload does not write. While such an Edit is
+    // the row and that the payload does not write. On an Initiative, "targets"
+    // stands for its rows in gov_initiative_provisions. While such an Edit is
     // pending, approved or applied, the field no longer counts as lacking.
     leftEmpty: jsonb('left_empty').$type<Record<string, string>>().notNull().default({}),
     // What kind of fact the Edit writes, in free text ('identity', 'dates',

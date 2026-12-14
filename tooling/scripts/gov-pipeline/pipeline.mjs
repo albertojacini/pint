@@ -18,24 +18,48 @@
  *   applyEdits          write approved Edits to the product table, in the
  *                       order they were proposed
  *
- * For enrichment, which describes Provisions already accepted:
+ * For enrichment, which describes Provisions and Initiatives already accepted:
  *   findProvisions      accepted Provisions, what each lacks, their Mentions
+ *   findInitiatives     the same for Initiatives
  *   findCategories      the Category tree, to choose from
+ *   findAdministrations an Entity's Administrations, and the one in office on a day
  *
- * applyEdits is the only code that writes researched data to gov_provisions.
+ * applyEdits is the only code that writes researched data to the product
+ * tables (TARGETS below).
  * Vocabulary: GLOSSARY.md, "Pipeline".
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// The identity a Candidate gives the row created from it.
+const fromCandidate = (c) => ({
+  entity_id: c.entity_id,
+  title: c.title,
+  slug: c.key,
+  tagline: c.tagline ?? undefined,
+  status: c.status ?? undefined,
+})
+
+// Throws when the Entity already has a row of `table` with this slug.
+const slugFree = (table) => async (db, { entity_id, slug }) => {
+  const taken = await one(db, `SELECT 1 FROM ${table} WHERE entity_id = $1 AND slug = $2`, [entity_id, slug])
+  if (taken) throw new Error(`The Entity already has a row with slug "${slug}" in ${table}`)
+}
+
 /**
- * The product tables an Edit can write. Only Provisions for now.
+ * The product tables an Edit can write: Provisions, Initiatives, and the
+ * Provisions an Initiative targets (one row per Initiative and Provision).
  * - candidateKind / candidateLink: which Candidates describe rows of this
- *   table, and the Candidate column that points at the row.
+ *   table, and the Candidate column that points at the row. A table without
+ *   them has no Candidates: its create Edits give the whole row, with sources.
  * - readOnly: columns no Edit may set.
  * - label: the columns that tell a reviewer which row an Edit is about.
  * - fromCandidate: the payload of a create Edit made from a Candidate.
  * - beforeCreate: a rule a new row must meet that the table does not enforce.
+ * - parent: the column holding the row a row sits under, set from the
+ *   Candidates' parent_key.
+ * - check: a rule on a payload that the table does not enforce; `row` is the
+ *   row written, or undefined for a create. Throws.
  * - polymorphic: references to a row that are not foreign keys, as
  *   [table, type column, id column, type value]. A merge re-points them.
  */
@@ -45,24 +69,44 @@ export const TARGETS = {
     candidateLink: 'provision_id',
     readOnly: ['id', 'created_at', 'updated_at'],
     label: ['id', 'title', 'slug'],
-    fromCandidate: (c) => ({
-      entity_id: c.entity_id,
-      title: c.title,
-      slug: c.key,
-      tagline: c.tagline ?? undefined,
-      status: c.status ?? undefined,
-    }),
-    beforeCreate: async (db, { entity_id, slug }) => {
-      const taken = await one(db, `SELECT 1 FROM gov_provisions WHERE entity_id = $1 AND slug = $2`, [entity_id, slug])
-      if (taken) throw new Error(`The Entity already has a row with slug "${slug}" in gov_provisions`)
-    },
+    fromCandidate,
+    beforeCreate: slugFree('gov_provisions'),
+    parent: 'parent_id',
     polymorphic: [
       ['gov_changes', 'target_type', 'target_id', 'provision'],
       ['tax_taggables', 'taggable_type', 'taggable_id', 'provision'],
       ['disc_posts', 'target_type', 'target_id', 'provision'],
     ],
   },
+  gov_initiatives: {
+    candidateKind: 'initiative',
+    candidateLink: 'initiative_id',
+    readOnly: ['id', 'created_at', 'updated_at'],
+    label: ['id', 'title', 'slug'],
+    fromCandidate,
+    beforeCreate: slugFree('gov_initiatives'),
+    // The two costs are in one currency, and mean nothing without it.
+    check: (payload, row) => {
+      const cost = ['planned_cost', 'actual_cost'].some((field) => payload[field] != null)
+      if (cost && !(payload.currency ?? row?.currency)) {
+        throw new Error('A cost needs its currency (ISO 4217, e.g. "EUR"): in the payload, or already on the row')
+      }
+    },
+    polymorphic: [['gov_changes', 'target_type', 'target_id', 'initiative']],
+  },
+  gov_initiative_provisions: {
+    readOnly: ['id', 'created_at'],
+    label: ['id', 'initiative_id', 'provision_id', 'effect'],
+    polymorphic: [],
+  },
 }
+
+// kind of Candidate -> the product table its rows are in.
+const TABLE_OF_KIND = Object.fromEntries(
+  Object.entries(TARGETS)
+    .filter(([, target]) => target.candidateKind)
+    .map(([table, target]) => [target.candidateKind, table])
+)
 
 // ============================================================================
 // Small SQL helpers
@@ -186,7 +230,7 @@ export async function startRun(db, { entity, request, scope, runBy }) {
 // Candidates and Mentions
 // ============================================================================
 
-const CANDIDATE_FIELDS = ['title', 'names', 'verdict', 'reason', 'tagline', 'status', 'parent_key', 'external_ids', 'notes', 'provision_id']
+const CANDIDATE_FIELDS = ['title', 'names', 'verdict', 'reason', 'tagline', 'status', 'parent_key', 'external_ids', 'notes', 'provision_id', 'initiative_id']
 /** The Verdicts that say a Candidate is a thing of its kind. */
 export const ACCEPTED_VERDICTS = ['new', 'same-as-existing']
 /**
@@ -194,6 +238,10 @@ export const ACCEPTED_VERDICTS = ['new', 'same-as-existing']
  * in app/src/lib/domain/government.ts, which a .mjs script cannot import.
  */
 export const PROVISION_STATUSES = ['planned', 'active', 'suspended', 'ended']
+/** The statuses an Initiative can have: the scripts' copy of INITIATIVE_STATUSES there. */
+export const INITIATIVE_STATUSES = ['planned', 'in_progress', 'delivered', 'dropped']
+/** The Verdict that says a Candidate is not a thing of its kind, by kind. */
+export const NOT_ONE = { provision: 'not-a-provision', initiative: 'not-an-initiative' }
 
 // The Candidate of an Entity with this kind and key, or undefined.
 const candidateByKey = (db, entity_id, kind, key) =>
@@ -222,12 +270,15 @@ const insertMention = (db, runId, candidateId, { wording, url, seen_on = new Dat
  * @param {{ runId: string, candidates: Array<{
  *   kind?: 'provision'|'initiative',   // default 'provision'
  *   key: string, title?: string, names?: string[],
- *   verdict?: 'new'|'same-as-existing'|'not-a-provision'|'other-entity'|'unresolved',
+ *   verdict?: 'new'|'same-as-existing'|'not-a-provision'|'not-an-initiative'|'other-entity'|'unresolved',
  *   reason?: string, tagline?: string, status?: string,
- *   parent_key?: string,               // key of the Candidate it sits under
- *   external_ids?: Record<string, string>, notes?: string, provision_id?: string,
+ *   parent_key?: string,               // key of the Candidate it sits under (Provisions only)
+ *   external_ids?: Record<string, string>, notes?: string,
+ *   provision_id?: string, initiative_id?: string, // the product row, by kind
  *   mentions?: Array<{ wording: string, url: string, seen_on?: string, context?: string }>,
- * }> }} options  title and verdict are required for a new key.
+ * }> }} options  title and verdict are required for a new key. not-a-provision
+ *   is a Verdict on a provision Candidate only, not-an-initiative on an
+ *   initiative Candidate only.
  * @returns the gov_pipeline_candidates rows, in the order given.
  */
 export async function recordCandidates(db, { runId, candidates }) {
@@ -236,6 +287,9 @@ export async function recordCandidates(db, { runId, candidates }) {
     const rows = []
     for (const { kind = 'provision', key, mentions = [], ...rest } of candidates) {
       const fields = defined(Object.fromEntries(CANDIDATE_FIELDS.map((f) => [f, rest[f]])))
+      if (Object.values(NOT_ONE).includes(fields.verdict) && fields.verdict !== NOT_ONE[kind]) {
+        throw new Error(`"${key}" is a ${kind} Candidate: its Verdict cannot be ${fields.verdict} (use ${NOT_ONE[kind]})`)
+      }
       if (fields.external_ids) fields.external_ids = JSON.stringify(fields.external_ids)
       const known = await candidateByKey(db, run.entity_id, kind, key)
       const row = known
@@ -362,27 +416,21 @@ function checkSources(payload, sources, confidence) {
 // Check a proposed Edit and return the gov_pipeline_edits record to store.
 // Throws on anything that could not be applied as asked.
 async function checked(db, runId, proposed) {
-  const {
-    operation,
-    target_table = 'gov_provisions',
-    target_id,
-    merge_source_id,
-    candidate_id,
-    class: editClass,
-    confidence,
-  } = proposed
+  const { operation, target_id, merge_source_id, candidate_id, class: editClass, confidence } = proposed
+  const candidate = candidate_id && (await existing(db, 'gov_pipeline_candidates', candidate_id))
+  const target_table = proposed.target_table ?? (candidate ? TABLE_OF_KIND[candidate.kind] : 'gov_provisions')
   const target = TARGETS[target_table]
   if (!target) {
     throw new Error(`${target_table} is not a table Edits can write (only: ${Object.keys(TARGETS).join(', ')})`)
   }
 
   let payload = proposed.payload ?? {}
+  let row
   if (operation === 'create') {
     if (target_id) throw new Error('A create Edit has no target_id: the row does not exist yet')
-    if (candidate_id) {
-      const candidate = await existing(db, 'gov_pipeline_candidates', candidate_id)
+    if (candidate) {
       if (candidate.kind !== target.candidateKind) {
-        throw new Error(`Candidate "${candidate.key}" is a ${candidate.kind}: it cannot become a row of ${target_table}`)
+        throw new Error(`Candidate "${candidate.key}" is of kind ${candidate.kind}: it cannot become a row of ${target_table}`)
       }
       if (!ACCEPTED_VERDICTS.includes(candidate.verdict) || candidate[target.candidateLink]) {
         throw new Error(
@@ -401,18 +449,20 @@ async function checked(db, runId, proposed) {
     }
   } else {
     if (!target_id) throw new Error(`${operation} needs target_id`)
-    await existing(db, target_table, target_id)
+    row = await existing(db, target_table, target_id)
   }
   const left_empty = proposed.left_empty ?? {}
   if (Object.keys(left_empty).length) {
     if (operation !== 'update') throw new Error('Only an update Edit leaves fields empty')
-    const row = await existing(db, target_table, target_id)
+    const enriched = ENRICHED[target_table] ?? {}
     for (const [field, reason] of Object.entries(left_empty)) {
-      if (!ENRICHED[field]) {
-        throw new Error(`"${field}" cannot be left empty: it is not a field enrichment sets (${Object.keys(ENRICHED).join(', ')})`)
+      if (!enriched[field]) {
+        throw new Error(`"${field}" cannot be left empty: it is not a field enrichment sets (${Object.keys(enriched).join(', ')})`)
       }
       if (field in payload) throw new Error(`"${field}" is both written and left empty`)
-      if (row[field] !== null) throw new Error(`"${field}" is not empty on ${target_id}: it cannot be left empty`)
+      if (!(await isEmpty(db, target_table, row, field))) {
+        throw new Error(`"${field}" is not empty on ${target_id}: it cannot be left empty`)
+      }
       if (typeof reason !== 'string' || !reason.trim()) throw new Error(`"${field}" is left empty without a reason`)
     }
   }
@@ -423,9 +473,12 @@ async function checked(db, runId, proposed) {
     throw new Error('A status Edit writes only "status"')
   }
   // An update writes facts that nothing else vouches for, so it always says
-  // where they were read. A create has its Candidate's Mentions.
+  // where they were read; so does anything written to a table that has no
+  // Candidates. A create from a Candidate has the Candidate's Mentions.
   const sources = proposed.sources ?? {}
-  if (operation === 'update' || Object.keys(sources).length) checkSources(payload, sources, confidence)
+  if (operation === 'update' || !target.candidateKind || Object.keys(sources).length) {
+    checkSources(payload, sources, confidence)
+  }
   if (operation === 'merge') {
     if (!merge_source_id) throw new Error('merge needs merge_source_id')
     if (merge_source_id === target_id) throw new Error('A row cannot be merged into itself')
@@ -438,6 +491,7 @@ async function checked(db, runId, proposed) {
       throw new Error(`Unknown column "${column}" on ${target_table}`)
     }
   }
+  target.check?.(payload, row)
 
   return defined({
     run_id: runId,
@@ -495,20 +549,23 @@ async function repoint(db, table, from, to) {
 // A Candidate's parent_key, carried to the product rows once the Candidate has
 // its row: the row goes under its parent's row, and the rows of its children
 // go under it. Whichever of parent and child is created last makes the link.
-async function linkParents(db, candidateId) {
+// Nothing to do on a table whose rows have no parent.
+async function linkParents(db, table, candidateId) {
+  const { parent, candidateLink: link } = TARGETS[table]
+  if (!parent) return
   const sameSet = `p.entity_id = c.entity_id AND p.kind = c.kind`
   await db.query(
-    `UPDATE gov_provisions SET parent_id = p.provision_id
+    `UPDATE ${table} SET ${parent} = p.${link}
      FROM gov_pipeline_candidates c
      JOIN gov_pipeline_candidates p ON ${sameSet} AND p.key = c.parent_key
-     WHERE c.id = $1 AND gov_provisions.id = c.provision_id AND p.provision_id IS NOT NULL`,
+     WHERE c.id = $1 AND ${table}.id = c.${link} AND p.${link} IS NOT NULL`,
     [candidateId]
   )
   await db.query(
-    `UPDATE gov_provisions SET parent_id = p.provision_id
+    `UPDATE ${table} SET ${parent} = p.${link}
      FROM gov_pipeline_candidates p
      JOIN gov_pipeline_candidates c ON ${sameSet} AND c.parent_key = p.key
-     WHERE p.id = $1 AND gov_provisions.id = c.provision_id`,
+     WHERE p.id = $1 AND ${table}.id = c.${link}`,
     [candidateId]
   )
 }
@@ -524,7 +581,7 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
     ])
   )
   if (operation === 'create') {
-    await TARGETS[target_table].beforeCreate(db, payload)
+    await TARGETS[target_table].beforeCreate?.(db, payload)
     return (await insert(db, target_table, values)).id
   }
   if (operation === 'merge') {
@@ -546,7 +603,8 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *
  * @param {{ runId: string, edits: Array<{
  *   operation: 'create'|'update'|'merge'|'status',
- *   target_table?: 'gov_provisions',   // default, and the only one for now
+ *   target_table?: 'gov_provisions'|'gov_initiatives'|'gov_initiative_provisions',
+ *                                      // default: the table of the Candidate's kind, else gov_provisions
  *   target_id?: string,                // update, status, merge: the row written
  *   merge_source_id?: string,          // merge: the row folded into target_id and deleted
  *   candidate_id?: string,             // the Candidate the Edit is about
@@ -559,19 +617,25 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
  *   create: with candidate_id (accepted, no row and no create Edit waiting), the payload starts
  *     from the Candidate (entity_id, title, slug = key, tagline, status) and
  *     `payload` adds to it or overrides it. Without, the payload is the row.
+ *     A row of gov_initiative_provisions says an Initiative targets a
+ *     Provision: { initiative_id, provision_id, effect: creates|changes|ends },
+ *     with sources.
  *   update: sets the payload's fields on target_id.
  *   status: payload is exactly { status }.
  *   merge: what refers to merge_source_id is re-pointed to target_id, the
  *     source is deleted, and the payload's fields, if any, are set on the target.
  *   sources: where each fact was read, payload field -> the URLs of the pages
  *     read for it, or 'TO VERIFY' for a value recalled from memory. An update
- *     must give them; the other operations may. When given, every payload
- *     field has one, and a 'TO VERIFY' caps confidence at 0.5.
+ *     must give them, and so must any Edit on gov_initiative_provisions; the
+ *     others may. When given, every payload field has one, and a 'TO VERIFY'
+ *     caps confidence at 0.5.
  *   left_empty: the fields researched and left empty, field -> the reason in
  *     one sentence (no page gives it, or there is no bound on that side). On
  *     an update only, for fields enrichment sets that are empty on the row and
  *     not in the payload. An update may hold nothing else. findProvisions
- *     stops listing the field as lacking unless the Edit is rejected.
+ *     and findInitiatives stop listing the field as lacking unless the Edit
+ *     is rejected. On an Initiative, "targets" is such a field: it is empty
+ *     while the Initiative targets no Provision.
  * @returns the gov_pipeline_edits rows, all pending, in the order given: the
  *   order they will be applied in.
  */
@@ -612,7 +676,9 @@ export async function proposeEdits(db, { runId, edits }) {
  *   one Entity (id, slug or name). With neither, every pending Edit.
  * @returns gov_pipeline_edits rows, each with:
  *   candidate     its gov_pipeline_candidates row, or null
- *   target        { id, title, slug } of the row it writes; null for a create
+ *   target        the label of the row it writes ({ id, title, slug }; for a
+ *                 targeted Provision { id, initiative_id, provision_id,
+ *                 effect }); null for a create
  *   merge_source  the same for the row a merge folds in; null otherwise
  *   current       the values the payload's fields have now on the target;
  *                 null for a create
@@ -724,7 +790,7 @@ export async function applyEdits(db, { ids, runId, entity } = {}) {
           await update(db, 'gov_pipeline_candidates', edit.candidate_id, {
             [TARGETS[edit.target_table].candidateLink]: targetId,
           })
-          await linkParents(db, edit.candidate_id)
+          await linkParents(db, edit.target_table, edit.candidate_id)
         }
         return update(db, 'gov_pipeline_edits', id, {
           target_id: targetId,
@@ -741,13 +807,99 @@ export async function applyEdits(db, { ids, runId, entity } = {}) {
 // Enrichment: what there is to describe, and the Categories to choose from
 // ============================================================================
 
-// The fields enrichment sets, and when a Provision lacks each. A null date is
-// a fact on some Provisions (no bound on that side), so the status decides.
+// The fields enrichment sets on each table, and when a row (p) lacks each. A
+// null date is a fact on some rows (no bound on that side, work not started),
+// so the status decides. "targets" is not a column: it stands for the
+// Initiative's rows in gov_initiative_provisions.
 const ENRICHED = {
-  starts_on: `p.starts_on IS NULL AND p.status <> 'planned'`,
-  ends_on: `p.ends_on IS NULL AND p.status = 'ended'`,
-  category_id: `p.category_id IS NULL`,
-  description: `p.description IS NULL`,
+  gov_provisions: {
+    starts_on: `p.starts_on IS NULL AND p.status <> 'planned'`,
+    ends_on: `p.ends_on IS NULL AND p.status = 'ended'`,
+    category_id: `p.category_id IS NULL`,
+    description: `p.description IS NULL`,
+  },
+  gov_initiatives: {
+    administration_id: `p.administration_id IS NULL`,
+    started_on: `p.started_on IS NULL AND p.status <> 'planned'`,
+    target_on: `p.target_on IS NULL`,
+    ended_on: `p.ended_on IS NULL AND p.status IN ('delivered', 'dropped')`,
+    planned_cost: `p.planned_cost IS NULL`,
+    actual_cost: `p.actual_cost IS NULL AND p.status IN ('delivered', 'dropped')`,
+    description: `p.description IS NULL`,
+    targets: `NOT EXISTS (SELECT 1 FROM gov_initiative_provisions ip WHERE ip.initiative_id = p.id)`,
+  },
+}
+
+// Whether a field enrichment sets is empty on a row of `table`.
+async function isEmpty(db, table, row, field) {
+  if (table === 'gov_initiatives' && field === 'targets') {
+    return !(await one(db, `SELECT 1 FROM gov_initiative_provisions WHERE initiative_id = $1`, [row.id]))
+  }
+  return row[field] === null
+}
+
+// The fields of `lacking` asked for, checked against what enrichment sets on `table`.
+function enrichedFields(table, lacking) {
+  const set = Object.keys(ENRICHED[table])
+  const fields = lacking === 'any' || lacking === undefined ? set : lacking
+  for (const field of fields) {
+    if (!set.includes(field)) throw new Error(`"${field}" is not a field enrichment sets (${set.join(', ')})`)
+  }
+  return fields
+}
+
+// SQL for the fields a row p of `table` lacks, as a text[]: the field is empty,
+// no pending or approved Edit sets it, and no Edit that was not rejected
+// leaves it empty with a reason.
+const lackingSql = (table) =>
+  `array_remove(ARRAY[${Object.entries(ENRICHED[table])
+    .map(
+      ([field, empty]) =>
+        `CASE WHEN ${empty} AND NOT EXISTS (
+           SELECT 1 FROM gov_pipeline_edits e
+           WHERE (e.target_table = '${table}' AND e.target_id = p.id
+                  AND (
+                    (e.state IN ('pending', 'approved') AND e.payload ? '${field}')
+                    OR (e.state <> 'rejected' AND e.left_empty ? '${field}')
+                  ))
+              ${
+                field === 'targets'
+                  ? `OR (e.target_table = 'gov_initiative_provisions' AND e.operation = 'create'
+                         AND e.state IN ('pending', 'approved') AND e.payload ->> 'initiative_id' = p.id::text)`
+                  : ''
+              }
+         ) THEN '${field}' END`
+    )
+    .join(', ')}], NULL)`
+
+// SQL for the empty fields research left so on a row p of `table`, field -> reason.
+const leftEmptySql = (table) =>
+  `(SELECT coalesce(jsonb_object_agg(l.key, l.value ORDER BY e.seq), '{}'::jsonb)
+    FROM gov_pipeline_edits e, jsonb_each_text(e.left_empty) l
+    WHERE e.target_table = '${table}' AND e.target_id = p.id AND e.state <> 'rejected')`
+
+// SQL for the accepted Candidates of a row p of `table`, with their Mentions
+// and their keys. $4 is ACCEPTED_VERDICTS. No row when there is none.
+const acceptedSql = (table) =>
+  `SELECT json_agg(to_jsonb(c) || jsonb_build_object('mentions', (
+            SELECT coalesce(jsonb_agg(m ORDER BY m.seen_on, m.wording), '[]'::jsonb)
+            FROM gov_pipeline_mentions m WHERE m.candidate_id = c.id
+          )) ORDER BY c.key) AS candidates,
+          array_agg(c.key) AS keys
+   FROM gov_pipeline_candidates c
+   WHERE c.${TARGETS[table].candidateLink} = p.id AND c.kind = '${TARGETS[table].candidateKind}'
+     AND c.verdict = ANY($4)`
+
+// The ids of a Category and everything under it. `category`: id, path or title.
+function categoriesUnder(categories, category) {
+  const matches = categories.filter(
+    (c) => c.id === category || [c.path, c.title].some((name) => name.toLowerCase() === category.toLowerCase())
+  )
+  if (matches.length !== 1) {
+    throw new Error(`"${category}" names ${matches.length} Categories: ${matches.map((c) => c.path).join('; ') || 'none'}`)
+  }
+  const [{ path }] = matches
+  return categories.filter((c) => c.path === path || c.path.startsWith(`${path} > `)).map((c) => c.id)
 }
 
 // The nodes of a Category tree, parents before children, each with the key of
@@ -890,54 +1042,19 @@ export async function findCategories(db, { text } = {}) {
  */
 export async function findProvisions(db, { entity, key, lacking, category }) {
   const id = await entityId(db, entity)
-  const fields = lacking === 'any' || lacking === undefined ? Object.keys(ENRICHED) : lacking
-  for (const field of fields) {
-    if (!ENRICHED[field]) throw new Error(`"${field}" is not a field enrichment sets (${Object.keys(ENRICHED).join(', ')})`)
-  }
+  const fields = enrichedFields('gov_provisions', lacking)
   const categories = await findCategories(db)
-  let under
-  if (category) {
-    const matches = categories.filter(
-      (c) => c.id === category || [c.path, c.title].some((name) => name.toLowerCase() === category.toLowerCase())
-    )
-    if (matches.length !== 1) {
-      throw new Error(`"${category}" names ${matches.length} Categories: ${matches.map((c) => c.path).join('; ') || 'none'}`)
-    }
-    const [{ path }] = matches
-    under = categories.filter((c) => c.path === path || c.path.startsWith(`${path} > `)).map((c) => c.id)
-  }
+  const under = category && categoriesUnder(categories, category)
 
-  const lacks = Object.entries(ENRICHED).map(
-    ([field, empty]) =>
-      `CASE WHEN ${empty} AND NOT EXISTS (
-         SELECT 1 FROM gov_pipeline_edits e
-         WHERE e.target_table = 'gov_provisions' AND e.target_id = p.id
-           AND (
-             (e.state IN ('pending', 'approved') AND e.payload ? '${field}')
-             OR (e.state <> 'rejected' AND e.left_empty ? '${field}')
-           )
-       ) THEN '${field}' END`
-  )
   const rows = await all(
     db,
     `SELECT p.id, p.entity_id, p.title, p.slug, p.tagline, p.status,
             p.starts_on::text, p.ends_on::text, p.description, p.category_id,
-            array_remove(ARRAY[${lacks.join(', ')}], NULL) AS lacking,
-            (SELECT coalesce(jsonb_object_agg(l.key, l.value ORDER BY e.seq), '{}'::jsonb)
-             FROM gov_pipeline_edits e, jsonb_each_text(e.left_empty) l
-             WHERE e.target_table = 'gov_provisions' AND e.target_id = p.id AND e.state <> 'rejected'
-            ) AS left_empty,
+            ${lackingSql('gov_provisions')} AS lacking,
+            ${leftEmptySql('gov_provisions')} AS left_empty,
             accepted.candidates
      FROM gov_provisions p
-     JOIN LATERAL (
-       SELECT json_agg(to_jsonb(c) || jsonb_build_object('mentions', (
-                SELECT coalesce(jsonb_agg(m ORDER BY m.seen_on, m.wording), '[]'::jsonb)
-                FROM gov_pipeline_mentions m WHERE m.candidate_id = c.id
-              )) ORDER BY c.key) AS candidates,
-              array_agg(c.key) AS keys
-       FROM gov_pipeline_candidates c
-       WHERE c.provision_id = p.id AND c.kind = 'provision' AND c.verdict = ANY($4)
-     ) accepted ON accepted.candidates IS NOT NULL
+     JOIN LATERAL (${acceptedSql('gov_provisions')}) accepted ON accepted.candidates IS NOT NULL
      WHERE p.entity_id = $1
        AND ($2::text IS NULL OR p.slug = $2 OR $2 = ANY(accepted.keys))
        AND ($3::uuid[] IS NULL OR p.category_id IS NULL OR p.category_id = ANY($3))
@@ -955,4 +1072,103 @@ export async function findProvisions(db, { entity, key, lacking, category }) {
       left_empty: Object.fromEntries(Object.entries(left_empty).filter(([field]) => row[field] === null)),
       candidates,
     }))
+}
+
+/**
+ * Accepted Initiatives of an Entity: the ones a Candidate with an accepted
+ * Verdict points at. Each comes with what enrichment needs to start: the
+ * fields it lacks, the Provisions it targets and the Mentions already stored
+ * for it.
+ *
+ * @param {{
+ *   entity: string,                    // id, slug or name
+ *   key?: string,                      // one Initiative: its slug, or the key of a Candidate of it
+ *   lacking?: 'any' | string[],        // only Initiatives lacking one of these fields, or any field
+ *   category?: string,                 // a Category's id, path or title
+ * }} options
+ *   lacking: fields are administration_id, started_on, target_on, ended_on,
+ *     planned_cost, actual_cost, description, targets. A field is lacking when
+ *     it is empty, no pending or approved Edit sets it, and no Edit that was
+ *     not rejected leaves it empty with a reason. started_on is not lacking on
+ *     a planned Initiative; ended_on and actual_cost are lacking only on a
+ *     delivered or dropped one. targets is lacking while the Initiative
+ *     targets no Provision and no Edit waiting gives it one.
+ *   category: only Initiatives that target a Provision under that Category,
+ *     and the ones that target none yet: nothing stored says which policy
+ *     area those are in.
+ * @returns rows by title:
+ *   { id, entity_id, administration_id, title, slug, tagline, status,
+ *     started_on, target_on, ended_on, planned_cost, actual_cost, currency,
+ *     description }                   the gov_initiatives columns, dates as YYYY-MM-DD
+ *   administration  the name of the Administration that launched it, or null
+ *   targets      the Provisions it targets: { id, provision_id, title, slug,
+ *                entity_id, effect }, id being the gov_initiative_provisions row
+ *   lacking      the fields it lacks
+ *   left_empty   the empty fields research left so, field -> the reason
+ *   candidates  its gov_pipeline_candidates rows, each with `mentions`
+ */
+export async function findInitiatives(db, { entity, key, lacking, category }) {
+  const id = await entityId(db, entity)
+  const fields = enrichedFields('gov_initiatives', lacking)
+  const under = category && categoriesUnder(await findCategories(db), category)
+
+  const rows = await all(
+    db,
+    `SELECT p.id, p.entity_id, p.administration_id, p.title, p.slug, p.tagline, p.status,
+            p.started_on::text, p.target_on::text, p.ended_on::text,
+            p.planned_cost::float8, p.actual_cost::float8, p.currency, p.description,
+            (SELECT a.name FROM gov_administrations a WHERE a.id = p.administration_id) AS administration,
+            (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                      'id', ip.id, 'provision_id', t.id, 'title', t.title, 'slug', t.slug,
+                      'entity_id', t.entity_id, 'effect', ip.effect) ORDER BY t.title), '[]'::jsonb)
+             FROM gov_initiative_provisions ip JOIN gov_provisions t ON t.id = ip.provision_id
+             WHERE ip.initiative_id = p.id) AS targets,
+            ${lackingSql('gov_initiatives')} AS lacking,
+            ${leftEmptySql('gov_initiatives')} AS left_empty,
+            accepted.candidates
+     FROM gov_initiatives p
+     JOIN LATERAL (${acceptedSql('gov_initiatives')}) accepted ON accepted.candidates IS NOT NULL
+     WHERE p.entity_id = $1
+       AND ($2::text IS NULL OR p.slug = $2 OR $2 = ANY(accepted.keys))
+       AND ($3::uuid[] IS NULL
+            OR NOT EXISTS (SELECT 1 FROM gov_initiative_provisions ip WHERE ip.initiative_id = p.id)
+            OR EXISTS (SELECT 1 FROM gov_initiative_provisions ip JOIN gov_provisions t ON t.id = ip.provision_id
+                       WHERE ip.initiative_id = p.id AND t.category_id = ANY($3)))
+     ORDER BY p.title, p.slug`,
+    [id, key ?? null, under || null, ACCEPTED_VERDICTS]
+  )
+  const empty = (row, field) => (field === 'targets' ? !row.targets.length : row[field] === null)
+  return rows
+    .filter((row) => lacking === undefined || row.lacking.some((field) => fields.includes(field)))
+    .map(({ lacking: lacked, left_empty, candidates, ...row }) => ({
+      ...row,
+      lacking: lacked,
+      // A reason stops counting once the field has a value.
+      left_empty: Object.fromEntries(Object.entries(left_empty).filter(([field]) => empty(row, field))),
+      candidates,
+    }))
+}
+
+/**
+ * The Administrations of an Entity, to say which one launched an Initiative.
+ *
+ * @param {{ entity: string, on?: string }} options  entity: id, slug or name.
+ *   on: YYYY-MM-DD; only the Administration in office that day. A term
+ *   includes its first day and not its last: on a handover day the incoming
+ *   Administration is in office (as getAdministrationInOffice in
+ *   app/src/lib/domain/initiative-delivery.ts).
+ * @returns {Promise<Array<{ id: string, name: string, term_start: string,
+ *   term_end: string | null, status: string }>>}  oldest first, dates as
+ *   YYYY-MM-DD; with `on`, one row or none.
+ */
+export async function findAdministrations(db, { entity, on }) {
+  return all(
+    db,
+    `SELECT id, name, term_start::date::text AS term_start, term_end::date::text AS term_end, status
+     FROM gov_administrations
+     WHERE entity_id = $1
+       AND ($2::date IS NULL OR (term_start::date <= $2::date AND (term_end IS NULL OR $2::date < term_end::date)))
+     ORDER BY term_start`,
+    [await entityId(db, entity), on ?? null]
+  )
 }

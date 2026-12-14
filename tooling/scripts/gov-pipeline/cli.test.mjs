@@ -27,6 +27,7 @@ after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
+    await db.query(`DELETE FROM gov_initiatives WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM gov_pipeline_runs WHERE run_by = $1`, [BY])
     await db.query(`DELETE FROM gov_pipeline_candidates WHERE key LIKE $1`, [`${TAG}-%`])
   } finally {
@@ -50,6 +51,8 @@ test('--help describes every command without touching a database', () => {
     'edits reject',
     'edits apply',
     'provisions find',
+    'initiatives find',
+    'administrations find',
     'categories find',
     'categories sync',
   ]) {
@@ -181,4 +184,38 @@ test('an accepted Provision is listed for enrichment, and enriched, through the 
     [enriched.category, enriched.description, enriched.lacking],
     [category.path, 'Aree con accesso limitato.', ['starts_on']]
   )
+})
+
+test('an Initiative goes from Candidate to product row, and is listed for enrichment, through the commands', () => {
+  const entity = ['--entity', 'Comune di Milano']
+  const key = `${TAG}-prolungamento-m1`
+  const run = json('run', 'start', ...entity, '--request', 'vet', '--scope', 'Prolungamento M1', '--by', BY)
+  const [candidate] = json(
+    'candidates', 'record', '--run', run.id, '--json',
+    JSON.stringify([
+      {
+        kind: 'initiative',
+        key,
+        title: 'Prolungamento M1 a Baggio',
+        verdict: 'new',
+        reason: 'In the programme of works',
+        tagline: 'Tre nuove stazioni a ovest di Bisceglie',
+        status: 'planned',
+      },
+    ])
+  )
+  assert.deepEqual(json('candidates', 'find', ...entity, '--kind', 'initiative', '--key', key).map((c) => c.id), [candidate.id])
+
+  json('edits', 'propose', '--run', run.id, '--json',
+    JSON.stringify([{ operation: 'create', candidate_id: candidate.id, class: 'identity', confidence: 0.9 }]))
+  json('edits', 'approve', '--run', run.id, '--by', BY)
+  const [applied] = json('edits', 'apply', '--run', run.id)
+  assert.equal(applied.target_table, 'gov_initiatives')
+
+  const [listed] = json('initiatives', 'find', ...entity, '--key', key, '--lacking', 'target_on,targets')
+  assert.equal(listed.id, applied.target_id)
+  assert.deepEqual(listed.lacking, ['administration_id', 'target_on', 'planned_cost', 'description', 'targets'])
+
+  const [inOffice] = json('administrations', 'find', ...entity, '--on', '2022-03-01')
+  assert.equal(inOffice.name, 'Milan City Council 2021-2026')
 })

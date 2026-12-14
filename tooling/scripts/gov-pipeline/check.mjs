@@ -4,7 +4,13 @@
  * verdict cannot be stored at all.)
  */
 
-import { findCandidates, ACCEPTED_VERDICTS, PROVISION_STATUSES } from './pipeline.mjs'
+import { findCandidates, ACCEPTED_VERDICTS, PROVISION_STATUSES, INITIATIVE_STATUSES, NOT_ONE } from './pipeline.mjs'
+
+// What an accepted Candidate of each kind is called, and the statuses it can have.
+const KINDS = {
+  provision: ['Provision', PROVISION_STATUSES],
+  initiative: ['Initiative', INITIATIVE_STATUSES],
+}
 
 /**
  * Check every Candidate of an Entity.
@@ -18,13 +24,17 @@ export async function checkCandidates(db, { entity }) {
 
   for (const c of candidates) {
     if (!c.reason) problems.push(`${c.key}: no reason`)
-    if (c.kind === 'provision' && accepted(c)) {
-      if (!c.tagline) problems.push(`${c.key}: an accepted Provision without a tagline`)
-      if (!PROVISION_STATUSES.includes(c.status)) {
-        problems.push(`${c.key}: an accepted Provision with status "${c.status}"`)
-      }
+    const [name, statuses] = KINDS[c.kind]
+    if (accepted(c)) {
+      if (!c.tagline) problems.push(`${c.key}: an accepted ${name} without a tagline`)
+      if (!statuses.includes(c.status)) problems.push(`${c.key}: an accepted ${name} with status "${c.status}"`)
     }
-    if (c.parent_key) {
+    if (Object.values(NOT_ONE).includes(c.verdict) && c.verdict !== NOT_ONE[c.kind]) {
+      problems.push(`${c.key}: a ${c.kind} Candidate with verdict "${c.verdict}"`)
+    }
+    if (c.parent_key && c.kind === 'initiative') {
+      problems.push(`${c.key}: an Initiative has no parent`)
+    } else if (c.parent_key) {
       const parent = candidates.find((p) => p.kind === c.kind && p.key === c.parent_key)
       if (!parent) problems.push(`${c.key}: parent "${c.parent_key}" does not exist`)
       else if (!accepted(parent)) problems.push(`${c.key}: parent "${c.parent_key}" is not accepted`)

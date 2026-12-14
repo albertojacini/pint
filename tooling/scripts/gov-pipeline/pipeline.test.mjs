@@ -194,7 +194,7 @@ test('an Edit the table would refuse is refused when proposed, not when applied'
   assert.deepEqual(await provisionsWithSlug(candidate.key), [])
 })
 
-test('only Provisions can be written', async () => {
+test('only the product tables the pipeline knows can be written', async () => {
   const { runId } = await acceptedCandidate()
   await assert.rejects(
     proposeEdits(db, {

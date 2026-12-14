@@ -21,7 +21,7 @@ Build and maintain an Entity's inventory of Provisions: every thing considered a
 - **Verdict**: `new`, `same-as-existing`, `not-a-provision`, `other-entity` or `unresolved`, with a one-line reason. The first two are **accepted**: the Candidate is a Provision.
 - **names**: everything else a Candidate answers to, including the small things that are data about it ("ZTL Isola" on "Zone a traffico limitato"). Matching depends on them.
 - **Edit**: one proposed operation on one Provision row. Provisions change only through Edits the user approved.
-- **Effort**: a project, a pilot, something announced. Recorded as an `unresolved` Candidate of kind `initiative`, for the Initiatives inventory.
+- **Effort**: a project, a pilot, something announced. Recorded as an `unresolved` Candidate of kind `initiative` and left for `gov-pipeline-inventory-initiatives`, which gives it its Verdict.
 
 ## The three requests
 
@@ -48,7 +48,7 @@ Then wait. Called with no arguments or with `help`, reply with the guide alone.
 The rules a request cannot go around:
 
 - **The Entity exists.** `run start` fails on an unknown Entity. Adding an Entity is a separate change.
-- **Provisions only.** Initiatives, Changes and Events are not inventoried here; efforts are recorded as `unresolved` initiative Candidates and left.
+- **Provisions only.** Initiatives, Changes and Events are not inventoried here; efforts are recorded as `unresolved` initiative Candidates and left for `/gov-pipeline-inventory-initiatives <entity> review`.
 - **Resolution only.** A fact is collected when it helps decide the Verdict. Dates, Category, descriptions, costs, analysis and icons belong to other work.
 - **Everything is vetted.** A Candidate enters with at least one source read in this run, whoever proposes it.
 - **The user reviews before anything is applied.** Every run stops at Review.
@@ -159,7 +159,7 @@ Wait for their answer. Their corrections are the source of new rules, so when on
 
 On the user's word, and only for the Edits they accepted: `edits approve` (naming them, or `--run` when they accepted all) with `--by <the user's name>`, `edits reject` the ones they refused, then `edits apply --run <run>`.
 
-Then run `candidates check --entity <entity>`. Done when it prints `[]`; fix what it lists by re-recording the Candidates it names.
+Then run `candidates check --entity <entity>`. Done when it prints no line about a provision Candidate; fix what it lists by re-recording the Candidates it names. Lines about initiative Candidates belong to the Initiatives inventory: report them and leave them.
 
 Removing a Provision is a change of Verdict with a reason, and the Candidate stays: that is what keeps a later sweep from proposing it again. A rejected Candidate whose row should go and has no row to merge into has no Edit yet: tell the user at Review, and leave the row.
 
