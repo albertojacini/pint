@@ -280,7 +280,8 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
     tagline: provision.tagline,
     avatarUrl: provision.avatarUrl,
     types: typesByProvision[provisionId] || [],
-    status: provision.status,
+    // Until #42 shows no status: a record without one reads as the old default.
+    status: provision.status ?? 'active',
     relevance: provision.relevance,
     ideaId: provision.ideaId,
     ideaTitle: provision.ideaTitle,
@@ -327,6 +328,8 @@ export async function getProvisionTreeByEntity(entityId: string): Promise<Provis
 
   const nodes: ProvisionTreeNode[] = rows.map(r => ({
     ...r,
+    // Until #42 shows no status: a record without one reads as the old default.
+    status: r.status ?? 'active',
     types: typesByProvision[r.id] || [],
     children: [],
   }))
@@ -533,6 +536,8 @@ export async function getTemporalProvisions(entityId: string): Promise<TemporalP
 
   return rows.map(r => ({
     ...r,
+    // Until #42 shows no status: a record without one reads as the old default.
+    status: r.status ?? 'active',
     score: Number(r.score),
     highlights: r.highlights as { items: Array<{ label: string; value: string }> } | null,
     types: typesByProvision[r.id] || [],

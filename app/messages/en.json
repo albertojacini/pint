@@ -132,6 +132,7 @@
   },
   "initiatives": {
     "title": "Initiatives",
+    "announced": "Announced",
     "planned": "Planned",
     "in_progress": "In progress",
     "delivered": "Delivered",

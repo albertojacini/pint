@@ -432,6 +432,13 @@ export async function recordMentions(db, { sweepId, documentId, mentions }) {
 export const VERDICTS = ['provision', 'initiative', 'neither', 'other-entity']
 export const WAITING_FOR = ['first-look', 'document', 'answer']
 
+// The statuses a record of each kind can have: the scripts' copy of
+// PROVISION_STATUSES and INITIATIVE_STATUSES in app/src/lib/domain/government.ts.
+export const STATUSES = {
+  provision: ['planned', 'active', 'suspended', 'ended'],
+  initiative: ['announced', 'planned', 'in_progress', 'delivered', 'dropped'],
+}
+
 // The fields of a Candidate a caller sets, besides its key, Category and Mentions.
 const CANDIDATE_FIELDS = [
   'title',
@@ -454,10 +461,12 @@ const CANDIDATE = `
          jsonb_build_object('id', k.id, 'key', k.key, 'title', k.title) AS category,
          COALESCE(
            (SELECT jsonb_agg(jsonb_build_object('id', m.id, 'wording', m.wording, 'context', m.context,
-                                                'document_id', d.id, 'url', d.url) ORDER BY m.created_at, m.id)
+                                                'document_id', d.id, 'url', d.url,
+                                                'own', p.entity_id IS NOT DISTINCT FROM c.entity_id) ORDER BY m.created_at, m.id)
             FROM inventory_candidate_mentions cm
             JOIN inventory_mentions m ON m.id = cm.mention_id
             JOIN sou_documents d ON d.id = m.document_id
+            JOIN sou_publishers p ON p.id = d.publisher_id
             WHERE cm.candidate_id = c.id),
            '[]'::jsonb) AS mentions
   FROM inventory_candidates c JOIN tax_categories k ON k.id = c.category_id`
@@ -477,6 +486,31 @@ function checkCandidate(c) {
   if (c.waiting_for === 'document' && !c.waiting_on?.trim()) throw new Error(`${where} waits for a Document: name the place in waiting_on`)
   if (c.waiting_for === 'answer' && !c.waiting_on?.trim()) throw new Error(`${where} waits for an answer: put the question in waiting_on`)
   if (c.parent_key && c.verdict === 'initiative') throw new Error(`${where}: only a Provision has a parent`)
+  const statuses = STATUSES[c.verdict]
+  if (c.status && statuses && !statuses.includes(c.status)) {
+    throw new Error(`${where}: status "${c.status}" is not one a ${c.verdict} can have (${statuses.join(', ')})`)
+  }
+}
+
+// An announced Initiative is recorded only when it is discussed on its own
+// outside the government's pages: one of its Mentions must be in a Document
+// whose Publisher is not the Entity.
+async function checkAnnounced(db, row) {
+  if (row.verdict !== 'initiative' || row.status !== 'announced') return
+  const outside = await one(
+    db,
+    `SELECT 1 FROM inventory_candidate_mentions cm
+     JOIN inventory_mentions m ON m.id = cm.mention_id
+     JOIN sou_documents d ON d.id = m.document_id
+     JOIN sou_publishers p ON p.id = d.publisher_id
+     WHERE cm.candidate_id = $1 AND p.entity_id IS DISTINCT FROM $2 LIMIT 1`,
+    [row.id, row.entity_id]
+  )
+  if (!outside) {
+    throw new Error(
+      `Candidate "${row.key}": an announced Initiative needs a Mention from a Document published outside the Entity's own sites`
+    )
+  }
 }
 
 const candidateById = (db, id) => one(db, `${CANDIDATE} WHERE c.id = $1`, [id])
@@ -496,6 +530,11 @@ const standing = (c) =>
  * A Candidate whose Category is under another root than the Sweep's is kept
  * for that root's Sweep: it can be recorded waiting (first-look), never given
  * a Verdict here.
+ *
+ * An Initiative with status `announced` is refused unless one of its Mentions
+ * is in a Document published outside the Entity's own sites. When a Mention
+ * is attached to a Candidate that already has its record, the Mention's
+ * Document becomes one of the record's sources (linkRecordDocuments).
  * @param {{ sweepId: string, candidates: object[] }} options
  *   Each: { key, title, category, names?, verdict?, reason?, other_entity?,
  *   waiting_for?, waiting_on?, tagline?, status?, first_named_on?,
@@ -507,6 +546,9 @@ const standing = (c) =>
  *   (waiting_on: the question).
  *   external_ids: { scheme: id }, e.g. { "cup": "B41E..." }.
  *   mentions: ids of Mentions behind it, added to those already there.
+ *   status: of a Provision, planned | active | suspended | ended; of an
+ *   Initiative, announced | planned | in_progress | delivered | dropped. Only
+ *   when a Document read states it.
  * @returns the Candidates as stored, in the order given, as `findCandidates`.
  */
 export async function recordCandidates(db, { sweepId, candidates }) {
@@ -541,6 +583,7 @@ export async function recordCandidates(db, { sweepId, candidates }) {
         )
         if (added) linked.push(mentionId)
       }
+      await checkAnnounced(db, row)
       if (!before || changed.length || linked.length) {
         await log(db, sweepId, before ? 'candidate.changed' : 'candidate.recorded', `${row.title} (${row.key}): ${standing(row)}`, {
           candidate_id: row.id,
@@ -549,10 +592,44 @@ export async function recordCandidates(db, { sweepId, candidates }) {
           mentions: linked,
         })
       }
+      // An accepted Candidate with a record: its new Mentions' Documents are the record's sources.
+      if (linked.length) await linkRecordDocuments(db, row.id, sweepId)
       stored.push(await candidateById(db, row.id))
     }
     return stored
   })
+}
+
+/**
+ * Link an accepted Candidate's record to every Document its Mentions are in:
+ * the record's sources (gov_record_documents). Evidence, not a claim, so
+ * written here directly and not through an Edit. A Candidate with no record
+ * links nothing; a link already there is left as it is.
+ * @param {string} candidateId
+ * @param {string} [sweepId]  the Sweep to log the new links in, when one asks.
+ * @returns the number of links added.
+ */
+export async function linkRecordDocuments(db, candidateId, sweepId) {
+  const c = await one(db, `SELECT id, key, title, verdict, provision_id, initiative_id FROM inventory_candidates WHERE id = $1`, [candidateId])
+  const [column, recordId] =
+    c.verdict === 'provision' ? ['provision_id', c.provision_id] : c.verdict === 'initiative' ? ['initiative_id', c.initiative_id] : []
+  if (!recordId) return 0
+  const added = await all(
+    db,
+    `INSERT INTO gov_record_documents (${column}, document_id)
+     SELECT DISTINCT $1::uuid, m.document_id FROM inventory_candidate_mentions cm
+     JOIN inventory_mentions m ON m.id = cm.mention_id WHERE cm.candidate_id = $2
+     ON CONFLICT DO NOTHING RETURNING document_id`,
+    [recordId, candidateId]
+  )
+  if (sweepId && added.length) {
+    await log(db, sweepId, 'record.sources', `${c.title} (${c.key}): ${added.length} Document${added.length === 1 ? '' : 's'} linked as sources`, {
+      candidate_id: c.id,
+      [column]: recordId,
+      documents: added.map((d) => d.document_id),
+    })
+  }
+  return added.length
 }
 
 // A stored or given value, comparable: a day as YYYY-MM-DD (pg reads a date
@@ -576,7 +653,7 @@ const pick = (record, keys) => Object.fromEntries(keys.map((k) => [k, record[k]]
  *   beneath it, whichever Sweep recorded them). waitingFor: first-look |
  *   document | answer.
  * @returns each with its `category` and its `mentions` (wording, context,
- *   document_id, url), by title.
+ *   document_id, url, and `own`: whether its Document is the Entity's own), by title.
  */
 export async function findCandidates(db, { entity, key, text, externalId, category, waitingFor }) {
   const e = await findEntity(db, entity)

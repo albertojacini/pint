@@ -19,6 +19,7 @@ export {
   provisionArtifacts,
   initiatives,
   initiativeProvisions,
+  recordDocuments,
   changes,
 } from './government'
 

@@ -1,3 +1,4 @@
+import type { InitiativeStatus } from '@/lib/domain/government'
 import { cn } from '@/lib/cn'
 import { getStorageUrl } from '@/lib/storage'
 
@@ -6,7 +7,7 @@ import { getStorageUrl } from '@/lib/storage'
 export interface InitiativeCardData {
   title: string
   avatarUrl?: string | null
-  status: 'planned' | 'in_progress' | 'delivered' | 'dropped'
+  status: InitiativeStatus
   statusLabel: string // e.g. "In progress"
   // Shown only when true, with the labels below
   late?: boolean
@@ -19,6 +20,7 @@ interface VerdictLabels {
 }
 
 const STATUS_DOT: Record<InitiativeCardData['status'], string> = {
+  announced: 'border border-dashed border-muted-foreground/60',
   planned: 'border border-muted-foreground/60',
   in_progress: 'bg-blue-500',
   delivered: 'bg-green-500',

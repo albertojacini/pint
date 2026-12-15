@@ -9,11 +9,14 @@ import {
   uniqueIndex,
   index,
   jsonb,
+  check,
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 import { ideas } from './policies'
 import { categories } from './taxonomy'
 import { events } from './events'
 import { artifacts } from './knowledge'
+import { documents } from './sources'
 import {
   PROVISION_STATUSES,
   INITIATIVE_STATUSES,
@@ -352,7 +355,8 @@ export const provisions = pgTable('gov_provisions', {
   // a sold stake, a finished happening).
   // Must agree with starts_on / ends_on: planned means starts_on is null or in
   // the future, ended means ends_on is in the past. Seeding checks this.
-  status: text('status', { enum: PROVISION_STATUSES }).notNull().default('active'),
+  // Null when no Document read states it: nothing is assumed.
+  status: text('status', { enum: PROVISION_STATUSES }),
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
   // The Provision's place in the tree of policy areas: the deepest Category
@@ -481,10 +485,18 @@ export const initiatives = pgTable(
     // the provision. Whether it is late or over budget is computed, never written.
     description: text('description'),
     avatarUrl: text('avatar_url'),
-    // planned: committed to, work not started; in_progress: under way;
-    // delivered: end state reached; dropped: abandoned before delivery.
-    status: text('status', { enum: INITIATIVE_STATUSES }).notNull().default('planned'),
+    // announced: the Administration named the end state, no act commits the
+    // entity to it yet; planned: committed to, work not started; in_progress:
+    // under way; delivered: end state reached; dropped: abandoned before
+    // delivery. Null when no Document read states it: nothing is assumed.
+    status: text('status', { enum: INITIATIVE_STATUSES }),
     relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
+    // The Initiative's own place in the tree of policy areas, as on
+    // gov_provisions.category_id. Null when not known.
+    categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
+    // The day the Administration itself first named the end state (GLOSSARY.md,
+    // "Initiative"), when a Document read states it. Null when unknown.
+    firstNamedOn: date('first_named_on'),
     // started_on: when work began: the first day of works on site or, for an
     // effort with no works (a tender, a sale, a regulation), the day its
     // procedure opened. Null while planned.
@@ -510,6 +522,7 @@ export const initiatives = pgTable(
   (table) => [
     uniqueIndex('gov_initiatives_entity_slug_unique').on(table.entityId, table.slug),
     index('idx_gov_initiatives_administration_id').on(table.administrationId),
+    index('idx_gov_initiatives_category_id').on(table.categoryId),
   ]
 )
 
@@ -535,6 +548,34 @@ export const initiativeProvisions = pgTable(
   (table) => [
     uniqueIndex('gov_initiative_provisions_unique').on(table.initiativeId, table.provisionId),
     index('idx_gov_initiative_provisions_provision_id').on(table.provisionId),
+  ]
+)
+
+// Record-Document junction: the Documents a Provision or an Initiative was
+// found in, shown as its sources. Evidence, not a claim: written directly by
+// the Inventory's store (tooling/scripts/inventory/store.mjs) whenever a
+// Mention is attached to an accepted Candidate that has a record, never
+// through an Edit. Each row is for one record, a Provision or an Initiative.
+export const recordDocuments = pgTable(
+  'gov_record_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('gov_record_documents_provision_unique')
+      .on(table.provisionId, table.documentId)
+      .where(sql`${table.provisionId} IS NOT NULL`),
+    uniqueIndex('gov_record_documents_initiative_unique')
+      .on(table.initiativeId, table.documentId)
+      .where(sql`${table.initiativeId} IS NOT NULL`),
+    index('idx_gov_record_documents_document_id').on(table.documentId),
+    check('gov_record_documents_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
   ]
 )
 

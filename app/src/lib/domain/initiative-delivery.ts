@@ -9,7 +9,7 @@
 // This file has no imports so it can run under `node --test` as is.
 
 export type InitiativeDeliveryInput = {
-  status: 'planned' | 'in_progress' | 'delivered' | 'dropped'
+  status: 'announced' | 'planned' | 'in_progress' | 'delivered' | 'dropped'
   // Target end date promised at launch. Never overwritten: a later delay is a
   // change on the initiative.
   targetOn: string | null
