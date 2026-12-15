@@ -25,9 +25,11 @@ export const researchEdits = pgTable(
     // The order Edits were proposed in, filled by the database. Apply writes
     // them in it: a later Edit can depend on an earlier one.
     seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
-    // create: insert a row; update: set fields on a row; status: set only the
-    // status of a row; merge: fold the row merge_source_id into target_id;
-    // remove: delete a row that was never right.
+    // create: insert a row; update: set title, tagline, Category or parent
+    // on a row; status: set only the status of a row (it ended or was dropped
+    // in the world; the row stays); merge: fold the row merge_source_id into
+    // target_id, re-pointing everything that pointed at it; remove: delete a
+    // row that was never right (its Candidate keeps a rejecting Verdict).
     operation: text('operation', { enum: RESEARCH_EDIT_OPERATIONS }).notNull(),
     // The table written: gov_provisions or gov_initiatives.
     targetTable: text('target_table').notNull(),
@@ -38,6 +40,11 @@ export const researchEdits = pgTable(
     mergeSourceId: uuid('merge_source_id'),
     // Column name -> value. On a create, set over what comes from the Candidate.
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    // The Documents (sou_documents) that show what the Edit changes: required
+    // on update and status, which change a record already made. Applied, they
+    // become sources of the record (gov_record_documents). No foreign key on
+    // an array: checked when the Edit is proposed.
+    documentIds: uuid('document_ids').array().notNull().default(sql`'{}'::uuid[]`),
     // How sure the proposer is, 0 to 1. Approval lists the least sure first.
     confidence: real('confidence').notNull(),
     // pending: waiting for the user; approved: to be applied; applied:

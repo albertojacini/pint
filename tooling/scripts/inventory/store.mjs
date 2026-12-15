@@ -613,25 +613,33 @@ function checkCandidate(c) {
   }
 }
 
-// An announced Initiative is recorded only when it is discussed on its own
-// outside the government's pages: one of its Mentions must be in a Document
-// whose Publisher is not the Entity.
-async function checkAnnounced(db, row) {
-  if (row.verdict !== 'initiative' || row.status !== 'announced') return
+/**
+ * Whether one of the Candidates' Mentions is in a Document whose Publisher is
+ * not the Entity: the test an announced Initiative must pass, here and when
+ * an Edit gives a record that status (research/edits.mjs).
+ * @param {string[]} candidateIds  @param {string} entityId
+ */
+export async function mentionedOutside(db, candidateIds, entityId) {
   const outside = await one(
     db,
     `SELECT 1 FROM inventory_candidate_mentions cm
      JOIN inventory_mentions m ON m.id = cm.mention_id
      JOIN sou_documents d ON d.id = m.document_id
      JOIN sou_publishers p ON p.id = d.publisher_id
-     WHERE cm.candidate_id = $1 AND p.entity_id IS DISTINCT FROM $2 LIMIT 1`,
-    [row.id, row.entity_id]
+     WHERE cm.candidate_id = ANY($1::uuid[]) AND p.entity_id IS DISTINCT FROM $2 LIMIT 1`,
+    [candidateIds, entityId]
   )
-  if (!outside) {
-    throw new Error(
-      `Candidate "${row.key}": an announced Initiative needs a Mention from a Document published outside the Entity's own sites`
-    )
-  }
+  return Boolean(outside)
+}
+
+export const ANNOUNCED_NEEDS_OUTSIDE = 'an announced Initiative needs a Mention from a Document published outside the Entity\'s own sites'
+
+// An announced Initiative is recorded only when it is discussed on its own
+// outside the government's pages: one of its Mentions must be in a Document
+// whose Publisher is not the Entity.
+async function checkAnnounced(db, row) {
+  if (row.verdict !== 'initiative' || row.status !== 'announced') return
+  if (!(await mentionedOutside(db, [row.id], row.entity_id))) throw new Error(`Candidate "${row.key}": ${ANNOUNCED_NEEDS_OUTSIDE}`)
 }
 
 const candidateById = (db, id) => one(db, `${CANDIDATE} WHERE c.id = $1`, [id])
