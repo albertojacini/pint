@@ -53,6 +53,16 @@ export function entityPath(entity: { id: string; slug: string }): string {
 }
 
 /**
+ * Build initiative URL path
+ */
+export function initiativePath(
+  entity: { id: string; slug: string },
+  initiative: { id: string; slug: string }
+): string {
+  return `/entities/${entity.id.substring(0, 4)}-${entity.slug}/initiatives/${initiative.id.substring(0, 4)}-${initiative.slug}`
+}
+
+/**
  * Build provision URL path
  */
 export function provisionPath(

@@ -144,7 +144,17 @@
     "overBudget": "oltre il budget",
     "promisedFor": "Prevista per il {date}",
     "endedOn": "Conclusa il {date}",
-    "via": "tramite {initiative}"
+    "via": "tramite {initiative}",
+    "description": "Descrizione",
+    "targets": "Disposizioni su cui interviene",
+    "launchedBy": "Avviata da {administration}",
+    "startedOn": "Avviata il {date}"
+  },
+  "recordSources": {
+    "title": "Fonti",
+    "empty": "Nessuna fonte registrata",
+    "untitled": "Documento senza titolo",
+    "fetchedOn": "Consultato il"
   },
   "discussions": {
     "title": "Discussioni",

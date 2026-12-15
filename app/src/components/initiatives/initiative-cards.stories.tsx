@@ -50,6 +50,19 @@ export const ExtraSmall: StoryObj = {
         labels={labels}
         initiative={{ title: 'Riapertura dei Navigli', status: 'dropped', statusLabel: 'Dropped' }}
       />
+      <InitiativeCardExtraSmall
+        labels={labels}
+        initiative={{
+          title: 'Copertura della Circonvallazione',
+          status: 'announced',
+          statusLabel: 'Announced',
+        }}
+      />
+      <InitiativeCardExtraSmall
+        labels={labels}
+        // No Document read states its status: nothing is shown in its place
+        initiative={{ title: 'Nuova linea tranviaria Niguarda', status: null, statusLabel: null }}
+      />
     </div>
   ),
 }
@@ -80,6 +93,18 @@ export const Rows: StoryObj = {
           entityName: 'Regione Lombardia',
           targetLabel: 'Promised for 31 Dec 2025',
           late: true,
+        }}
+      />
+      <InitiativeRow
+        labels={labels}
+        // No known status
+        initiative={{
+          title: 'Riqualificazione di Piazzale Loreto',
+          tagline: 'Nuova piazza pedonale al posto della rotatoria',
+          status: null,
+          statusLabel: null,
+          effectLabel: 'Changes this provision',
+          entityName: 'Comune di Milano',
         }}
       />
     </div>
