@@ -101,11 +101,11 @@ The pipeline that establishes which Provisions and Initiatives an Entity has and
 _Avoid_: Search, discovery, scouting
 
 **Sweep**:
-One pass of the Inventory over one Entity and one root Category, covering everything beneath it. An Entity's full Inventory is one Sweep per root Category. Repeating a Sweep with nothing changed in the world changes nothing; otherwise it reports what changed since the last one.
+One pass of the Inventory over one Entity and one root Category, covering everything beneath it. An Entity's full Inventory is one Sweep per root Category. A Sweep is open from its start until the user has approved what it proposes, and an Entity has at most one open Sweep per root Category. Repeating a Sweep with nothing changed in the world changes nothing; otherwise it reports what changed since the last one.
 _Avoid_: Run, search, job, session
 
 **Checklist**:
-The places a Sweep sets out to look for Documents (the service catalogue, the list of owned companies, the programme of public works), drawn up at its start and added to as it goes. The Sweep accounts for every entry: read, unavailable or not applicable. It belongs to the Sweep: there is no fixed Checklist for a type of Entity, only advice on where to look.
+The places a Sweep sets out to look (the service catalogue, the list of owned companies, the programme of public works), drawn up at its start and added to as it goes. The Sweep accounts for every entry: read, unavailable or not applicable, and each Document it collects is collected under one entry. It belongs to the Sweep: there is no fixed Checklist for a type of Entity, only advice on where to look.
 _Avoid_: Source list, source table
 
 **Mention**:
@@ -121,7 +121,7 @@ The judgement on what a Candidate is, with a one-line reason: a Provision, an In
 _Avoid_: Resolution (that is the step a Verdict is reached in), decision, status, unresolved
 
 **Resolution**:
-The Inventory's judging step: deciding which Mentions name one thing, and giving each Candidate its Category and its Verdict. It names the step, never its outcome. It records a status only when a Document already states it and never researches one, nor a date.
+The Inventory's judging step: deciding which Mentions name one thing, and giving each Candidate its Category and its Verdict. It names the step, never its outcome. It records a status, or the day an Initiative was first named, only when a Document already states it, and never researches either.
 _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 
 **Enrichment**:
