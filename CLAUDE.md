@@ -9,10 +9,10 @@
 - **Database**: Migrations at `/supabase/migrations`
 - **ORM**: Schema at `app/src/lib/db/schema/*.ts` (one file per area, re-exported by `schema.ts`; `inventory.ts` and `research.ts` are not: the app never touches those tables)
 - **Database Seeding**: Scripts at `/tooling/scripts/seed/`, data at `tooling/scripts/seed/data/base/`
-- **Researched data** (Provisions, Initiatives) reaches product tables only by applying approved Edits (`docs/adr/0001-prod-is-the-source-of-truth.md`). Two pipelines write it until the old one is removed (#45):
-  - **Inventory**: `pnpm inventory --help`, store at `tooling/scripts/inventory/`, run by the `inventory-sweep` skill. Its Edits: `pnpm research edits` (`tooling/scripts/research/`). Scoring against a gold file: `pnpm evaluation`.
-  - **gov-pipeline** (old): `pnpm gov-pipeline --help`, `tooling/scripts/gov-pipeline/`, with Edits of its own.
-  - Their tests (`pnpm test:inventory`, `test:research`, `test:gov-pipeline`) need the local database, seeded.
+- **Researched data** (Provisions, Initiatives) reaches product tables only by applying approved Edits; Documents and record-to-Document links are written by the Inventory's store directly (`docs/adr/0001-prod-is-the-source-of-truth.md`).
+  - **Inventory**: `pnpm inventory --help`, store at `tooling/scripts/inventory/`, run by the `inventory-sweep` skill. Scoring against a gold file: `pnpm evaluation`.
+  - **Edits**: `pnpm research edits --help` (`tooling/scripts/research/`).
+  - Their tests (`pnpm test:inventory`, `test:research`) need the local database, seeded.
 - **Category tree**: `tooling/scripts/categories/tree.mjs` is the tree. Change the file, then `pnpm categories sync` (dry run; `--commit` writes, `--prod` targets production). Never edit `tax_categories` rows directly. Its tests (`pnpm test:categories`) need the local database, seeded.
 
 ## Development Philosophy
