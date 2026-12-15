@@ -55,16 +55,29 @@ export async function pdfToText(bytes) {
     .join('\n\n')
 }
 
+// An address as a page: host without www, path without its trailing slash,
+// and the query. Scheme and fragment do not make another page.
+const pageOf = (address) => {
+  const u = new URL(address)
+  return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${u.search}`
+}
+
 /**
  * Fetch one address as a browser would and give its text.
  * Throws when the address does not answer with a page (any status but 2xx),
  * naming the status: the caller leaves the Checklist entry unavailable, or
- * gets the page another way.
+ * gets the page another way. Throws too when it redirects to another page
+ * (a moved or removed page often leads to the home page), naming where it
+ * led: that text is not this address's. A redirect that only changes the
+ * scheme, a leading www or a trailing slash is followed.
  * @returns {Promise<{ type: 'html'|'pdf'|'other', title?: string, text: string }>}
  */
 export async function fetchText(url) {
   const response = await fetch(url, { headers: BROWSER_HEADERS, redirect: 'follow' })
   if (!response.ok) throw new Error(`${url} answered ${response.status} ${response.statusText}`)
+  if (response.redirected && pageOf(response.url) !== pageOf(url)) {
+    throw new Error(`${url} redirects to ${response.url}: collect that address if it is the place, or leave the entry unavailable`)
+  }
   const contentType = response.headers.get('content-type') ?? ''
   if (/pdf/i.test(contentType) || /\.pdf($|\?)/i.test(url)) {
     return { type: 'pdf', text: await pdfToText(Buffer.from(await response.arrayBuffer())) }
