@@ -8,75 +8,9 @@
  * they do not write it.
  */
 
-const one = async (db, text, values) => (await db.query(text, values)).rows[0]
-const all = async (db, text, values) => (await db.query(text, values)).rows
-const quoted = (columns) => columns.map((c) => `"${c}"`).join(', ')
+import { one, all, insert, update, inTransaction, dryRun } from '../db/sql.mjs'
 
-async function insert(db, table, record) {
-  const columns = Object.keys(record)
-  return one(
-    db,
-    `INSERT INTO ${table} (${quoted(columns)})
-     VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
-    Object.values(record)
-  )
-}
-
-async function update(db, table, id, record) {
-  const columns = Object.keys(record)
-  const row = await one(
-    db,
-    `UPDATE ${table} SET ${columns.map((c, i) => `"${c}" = $${i + 2}`).join(', ')}
-     WHERE id = $1 RETURNING *`,
-    [id, ...Object.values(record)]
-  )
-  if (!row) throw new Error(`No row ${id} in ${table}`)
-  return row
-}
-
-// How many transactions deep each connection is. Inside one, a transaction is
-// a savepoint, so a sync can run inside a caller's dry run.
-const depths = new WeakMap()
-
-async function transaction(db, fn, { keep }) {
-  const depth = depths.get(db) ?? 0
-  const savepoint = `categories_${depth}`
-  const [begin, commit, rollback] = depth
-    ? [
-        `SAVEPOINT ${savepoint}`,
-        `RELEASE SAVEPOINT ${savepoint}`,
-        `ROLLBACK TO SAVEPOINT ${savepoint}; RELEASE SAVEPOINT ${savepoint}`,
-      ]
-    : ['BEGIN', 'COMMIT', 'ROLLBACK']
-  await db.query(begin)
-  depths.set(db, depth + 1)
-  let done = false
-  try {
-    const result = await fn()
-    if (keep) {
-      await db.query(commit)
-      done = true
-    }
-    return result
-  } finally {
-    depths.set(db, depth)
-    if (!done) await db.query(rollback)
-  }
-}
-
-/**
- * Run `fn` as one piece of work on the connection: all of what it writes is
- * kept, or, if it throws, none of it. They nest.
- * @returns what `fn` returns.
- */
-export const inTransaction = (db, fn) => transaction(db, fn, { keep: true })
-
-/**
- * Run `fn` and undo everything it wrote, whether it throws or not: what would
- * happen, without it happening.
- * @returns what `fn` returns.
- */
-export const dryRun = (db, fn) => transaction(db, fn, { keep: false })
+export { inTransaction, dryRun }
 
 // The nodes of a Category tree, parents before children, each with the key of
 // its parent, its path and its place in display order.
