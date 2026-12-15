@@ -51,11 +51,20 @@ GLOSSARY.md: a correction you make at approval can become a line there.
 | Step | Its input, still to do | File |
 |---|---|---|
 | Find | No Checklist yet, or entries with no outcome and no Documents | [find.md](find.md) |
-| Read | Documents marked `not read`, or entries with Documents and no outcome | [read.md](read.md) |
+| Read | `documents unread --sweep <id>` lists Documents, or entries with Documents and no outcome | [read.md](read.md) |
 | Resolve | `mentions open` lists Mentions, or Candidates under the root wait for a first-look | [resolve.md](resolve.md) |
 | Approval | Everything above done | [approval.md](approval.md) |
 
 Read each step's file when you reach it and follow it to its "Done when". Read and Resolve can send you back: a place discovered while reading goes through Find, a missing Document found while resolving goes through Find and Read.
+
+## A repeated Sweep
+
+A Sweep of a root that was swept before runs the same four steps; the store makes it cheap and quiet. With nothing changed in the world it writes nothing and ends at an approval table with nothing to decide.
+
+- **Find** collects again every place the last Sweep of this root had, under the same names (`checklist earlier`), so the comparison holds. An unchanged page stores nothing.
+- **Read** gets only new Documents and changed pages (a changed page is a new Document): `documents unread`.
+- **Resolve** matches the new Mentions to the Candidates already there. A Verdict is reopened only when a changed Document shows the facts changed, or the user says so. What is out of date on a record becomes an `update`, `status`, `merge` or `remove` Edit (resolve.md, step 8).
+- **Approval** opens with what changed since the last Sweep of the Entity and root, and lists the records no current Document names ("no longer seen"). Those get no Edit: silence in a source deletes nothing.
 
 ## Subagents
 
