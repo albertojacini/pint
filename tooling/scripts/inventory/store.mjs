@@ -116,15 +116,20 @@ export async function startSweep(db, { entity, category, by }) {
 }
 
 /**
- * Close a Sweep: the user has decided on what it proposed. An approved Sweep
- * takes no more work; asking for its Entity and root Category again starts a
- * new one.
+ * Close a Sweep: the user has decided on what it proposed. Refused while an
+ * entry of its Checklist has no outcome or one of its Edits is pending. An
+ * approved Sweep takes no more work; asking for its Entity and root Category
+ * again starts a new one.
  * @param {{ sweepId: string, by: string }} options  by: who approved.
  * @returns the Sweep, no longer open.
  */
 export async function approveSweep(db, { sweepId, by }) {
   const sweep = await sweepById(db, sweepId)
   if (!sweep.open) throw new Error(`Sweep ${sweepId} is already approved, by ${sweep.approved_by}`)
+  const notDone = await all(db, `SELECT place FROM inventory_checklist_entries WHERE sweep_id = $1 AND outcome IS NULL ORDER BY created_at`, [sweepId])
+  if (notDone.length) throw new Error(`Sweep ${sweepId} has Checklist entries with no outcome: ${notDone.map((e) => e.place).join('; ')}`)
+  const { pending } = await one(db, `SELECT count(*)::int AS pending FROM research_edits WHERE sweep_id = $1 AND state = 'pending'`, [sweepId])
+  if (pending) throw new Error(`Sweep ${sweepId} has ${pending} pending Edit${pending === 1 ? '' : 's'}: approve or reject them first`)
   return inTransaction(db, async () => {
     await update(db, 'inventory_sweeps', sweepId, { approved_by: by, approved_at: new Date() })
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
@@ -186,11 +191,25 @@ export async function closeChecklistEntry(db, { sweepId, place, outcome, reason 
   })
 }
 
+// How much of Document d has been read for the root of Sweep s, by any Sweep:
+// 'whole' (by a Sweep of any root), 'category' (by a Sweep of this root, for
+// it only), or null: still to read. Read from the log (document.read).
+const READ = `
+  CASE WHEN EXISTS (SELECT 1 FROM inventory_sweep_log r
+                    WHERE r.action = 'document.read' AND r.detail->>'document_id' = d.id::text AND r.detail->>'scope' = 'whole')
+       THEN 'whole'
+       WHEN EXISTS (SELECT 1 FROM inventory_sweep_log r JOIN inventory_sweeps rs ON rs.id = r.sweep_id
+                    WHERE r.action = 'document.read' AND r.detail->>'document_id' = d.id::text AND r.detail->>'scope' = 'category'
+                      AND rs.category_id = s.category_id)
+       THEN 'category' END`
+
 /**
  * A Sweep's Checklist, in the order the entries were added, each with the
  * Documents collected under it in the order collected, without their text:
  * what collecting found (`change`), how each was obtained, its Publisher and
- * whether that is the Sweep's Entity itself (`own`).
+ * whether that is the Sweep's Entity itself (`own`), and how much of it has
+ * been read for the Sweep's root (`read`: whole, category, or null; see
+ * markDocumentRead).
  */
 export function sweepChecklist(db, sweepId) {
   return all(
@@ -200,7 +219,8 @@ export function sweepChecklist(db, sweepId) {
               (SELECT jsonb_agg(jsonb_build_object(
                         'id', d.id, 'url', d.url, 'title', d.title, 'type', d.document_type, 'obtained', d.obtained,
                         'fetched_at', d.fetched_at, 'change', l.change,
-                        'publisher', p.name, 'own', p.entity_id IS NOT DISTINCT FROM s.entity_id)
+                        'publisher', p.name, 'own', p.entity_id IS NOT DISTINCT FROM s.entity_id,
+                        'read', ${READ})
                       ORDER BY l.created_at)
                FROM inventory_checklist_entry_documents l
                JOIN sou_documents d ON d.id = l.document_id
@@ -211,6 +231,39 @@ export function sweepChecklist(db, sweepId) {
      WHERE e.sweep_id = $1 ORDER BY e.created_at, e.id`,
     [sweepId]
   )
+}
+
+/**
+ * Where earlier Sweeps of an Entity looked, of every root Category: what a
+ * new Sweep's Checklist starts from, besides the advice for its type of
+ * Entity. One row per place name, by name.
+ * @param {{ entity: string }} options  entity: id, slug or name.
+ * @returns {{ place, url,
+ *   sweeps: { sweep_id, category, outcome, reason, at }[]  each Sweep that had
+ *     it on its Checklist, latest first; category: the Sweep's root key;
+ *   documents: string[]  the addresses collected under it, by any of them }[]}
+ *   url: the latest address given for the place.
+ */
+export async function earlierPlaces(db, { entity }) {
+  const e = await findEntity(db, entity)
+  return all(
+      db,
+      `SELECT e.place,
+              (array_agg(e.url ORDER BY e.created_at DESC) FILTER (WHERE e.url IS NOT NULL))[1] AS url,
+              jsonb_agg(jsonb_build_object('sweep_id', s.id, 'category', c.key, 'outcome', e.outcome,
+                                           'reason', e.reason, 'at', e.created_at) ORDER BY e.created_at DESC) AS sweeps,
+              COALESCE((SELECT jsonb_agg(DISTINCT d.url) FROM inventory_checklist_entry_documents l
+                        JOIN inventory_checklist_entries e2 ON e2.id = l.checklist_entry_id
+                        JOIN inventory_sweeps s2 ON s2.id = e2.sweep_id
+                        JOIN sou_documents d ON d.id = l.document_id
+                        WHERE s2.entity_id = $1 AND e2.place = e.place), '[]'::jsonb) AS documents
+       FROM inventory_checklist_entries e
+       JOIN inventory_sweeps s ON s.id = e.sweep_id
+       JOIN tax_categories c ON c.id = s.category_id
+       WHERE s.entity_id = $1
+       GROUP BY e.place ORDER BY e.place`,
+      [e.id]
+    )
 }
 
 // ============================================================================
@@ -380,6 +433,49 @@ export async function documentText(db, documentId) {
 // Mentions
 // ============================================================================
 
+// A Document the Sweep collected under its Checklist, refused otherwise.
+async function collectedBy(db, sweepId, documentId) {
+  const document = await one(
+    db,
+    `SELECT d.id, d.url FROM inventory_checklist_entry_documents l
+     JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id
+     JOIN sou_documents d ON d.id = l.document_id
+     WHERE e.sweep_id = $1 AND l.document_id = $2 LIMIT 1`,
+    [sweepId, documentId]
+  )
+  if (!document) throw new Error(`Document ${documentId} was not collected by Sweep ${sweepId}: collect it under a Checklist entry first`)
+  return document
+}
+
+export const READ_SCOPES = ['whole', 'category']
+
+/**
+ * Say that a Document the Sweep collected has been read for Mentions, and how
+ * much of it: `whole`, so no later Sweep of any root reads it again, or
+ * `category`, a large Document read for the Sweep's root only, so only later
+ * Sweeps of that root skip it. A changed page is a new Document, read afresh.
+ * Saying it again changes nothing.
+ * @param {{ sweepId: string, documentId: string, scope: 'whole'|'category' }} options
+ * @returns {{ document_id, url, read }}  read: as sweepChecklist gives it.
+ */
+export async function markDocumentRead(db, { sweepId, documentId, scope }) {
+  const sweep = await openSweep(db, sweepId)
+  if (!READ_SCOPES.includes(scope)) throw new Error(`Read "${scope}": whole or category`)
+  const document = await collectedBy(db, sweepId, documentId)
+  const said = await one(
+    db,
+    `SELECT 1 FROM inventory_sweep_log WHERE sweep_id = $1 AND action = 'document.read'
+     AND detail->>'document_id' = $2 AND detail->>'scope' = $3`,
+    [sweepId, documentId, scope]
+  )
+  if (!said) {
+    const how = scope === 'whole' ? 'whole' : `for ${sweep.category.title} only`
+    await log(db, sweepId, 'document.read', `Read ${document.url} ${how}`, { document_id: documentId, url: document.url, scope })
+  }
+  const read = (await sweepChecklist(db, sweepId)).flatMap((e) => e.documents).find((d) => d.id === documentId).read
+  return { document_id: documentId, url: document.url, read }
+}
+
 const MENTIONS = `SELECT id, document_id, wording, context FROM inventory_mentions WHERE document_id = $1 ORDER BY created_at, id`
 
 /**
@@ -395,13 +491,7 @@ const MENTIONS = `SELECT id, document_id, wording, context FROM inventory_mentio
  */
 export async function recordMentions(db, { sweepId, documentId, mentions }) {
   await openSweep(db, sweepId)
-  const collectedHere = await one(
-    db,
-    `SELECT 1 FROM inventory_checklist_entry_documents l JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id
-     WHERE e.sweep_id = $1 AND l.document_id = $2`,
-    [sweepId, documentId]
-  )
-  if (!collectedHere) throw new Error(`Document ${documentId} was not collected by Sweep ${sweepId}: collect it under a Checklist entry first`)
+  await collectedBy(db, sweepId, documentId)
   return inTransaction(db, async () => {
     const added = []
     for (const { wording, context } of mentions) {
@@ -423,6 +513,26 @@ export async function recordMentions(db, { sweepId, documentId, mentions }) {
     }
     return all(db, MENTIONS, [documentId])
   })
+}
+
+/**
+ * What Resolution has left to do in a Sweep: the Mentions in the Documents
+ * the Sweep collected that no Candidate holds yet. Every Mention ends on a
+ * Candidate, rejected ones included.
+ * @returns {{ id, wording, context, document_id, url }[]}  by Document, in the
+ *   order recorded.
+ */
+export function openMentions(db, sweepId) {
+  return all(
+    db,
+    `SELECT m.id, m.wording, m.context, m.document_id, d.url FROM inventory_mentions m
+     JOIN sou_documents d ON d.id = m.document_id
+     WHERE m.document_id IN (SELECT l.document_id FROM inventory_checklist_entry_documents l
+                             JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id WHERE e.sweep_id = $1)
+       AND NOT EXISTS (SELECT 1 FROM inventory_candidate_mentions cm WHERE cm.mention_id = m.id)
+     ORDER BY d.url, m.created_at, m.id`,
+    [sweepId]
+  )
 }
 
 // ============================================================================
