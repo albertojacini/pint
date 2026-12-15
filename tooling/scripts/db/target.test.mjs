@@ -34,7 +34,7 @@ test('a DATABASE_URL on another machine is refused: without --prod the target is
 })
 
 test('--prod reads the pooler URL from .env.prod and ignores DATABASE_URL', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'gov-pipeline-'))
+  const dir = mkdtempSync(join(tmpdir(), 'db-target-'))
   const envFile = join(dir, '.env.prod')
   writeFileSync(
     envFile,

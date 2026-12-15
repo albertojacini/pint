@@ -1,5 +1,5 @@
 /**
- * Which database the scripts in tooling/scripts talk to (gov-pipeline, categories).
+ * Which database the scripts in tooling/scripts talk to (categories, inventory, research, evaluation).
  *
  * Local by default. Production only when asked with --prod: the connection is
  * then read from .env.prod at the repo root (DATABASE_CONNECTION_POOLER_URL),

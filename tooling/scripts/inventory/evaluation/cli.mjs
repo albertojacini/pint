@@ -4,21 +4,13 @@
  * Reads only: every query runs in a read-only transaction.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { resolveTarget, describeTarget, connect } from '../../db/target.mjs'
 import { score } from './score.mjs'
-import { goldEntries } from './gold.mjs'
 
 const HELP = `pnpm evaluation <command> [--prod]
-
-  export-gold <entity slug> <root Category key>
-      Write gold/<entity>--<root>.json from the old pipeline's Candidates
-      (gov_pipeline_candidates), rejected and unresolved ones included. Run
-      with --prod: prod holds the only reviewed ones. The Category is the
-      record's when it has one, else empty for the maintainer to fill; a
-      Candidate whose record is under another root is left out.
 
   score <entity slug> <root Category key>
       Print the five lists (missing, extra, split, merged, wrong kind) for the
@@ -28,30 +20,6 @@ const HELP = `pnpm evaluation <command> [--prod]
 
 const goldPath = (entity, root) =>
   fileURLToPath(new URL(`./gold/${entity}--${root}.json`, import.meta.url))
-
-async function exportGold(client, entity, root) {
-  const { rows } = await client.query(
-    `SELECT c.key, c.title, c.names, c.kind, c.verdict, c.reason, c.notes, cat.key AS category
-       FROM gov_pipeline_candidates c
-       JOIN gov_entities e ON e.id = c.entity_id
-       LEFT JOIN gov_provisions p ON p.id = c.provision_id
-       LEFT JOIN gov_initiatives i ON i.id = c.initiative_id
-       LEFT JOIN tax_categories cat ON cat.id = COALESCE(p.category_id, i.category_id)
-      WHERE e.slug = $1
-      ORDER BY c.kind, c.key`,
-    [entity]
-  )
-  if (rows.length === 0) throw new Error(`No old Candidates for Entity ${entity}`)
-  const gold = {
-    entity,
-    rootCategory: root,
-    note: 'Draft exported from the old pipeline (gov_pipeline_candidates). verdict null: unresolved there, to settle. category null: unknown, to fill.',
-    entries: goldEntries(rows, await loadCategoriesUnder(client, root)),
-  }
-  const path = goldPath(entity, root)
-  writeFileSync(path, JSON.stringify(gold, null, 2) + '\n')
-  console.log(`${gold.entries.length} gold entries written to ${path}`)
-}
 
 /**
  * The Candidates to score: the Inventory's, of one Entity, with their
@@ -107,7 +75,7 @@ async function scoreCommand(client, entity, root) {
   print(score(gold, candidates, under))
 }
 
-const COMMANDS = { 'export-gold': exportGold, score: scoreCommand }
+const COMMANDS = { score: scoreCommand }
 
 const { values, positionals } = parseArgs({
   options: { prod: { type: 'boolean', default: false }, help: { type: 'boolean', default: false } },
