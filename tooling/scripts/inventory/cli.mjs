@@ -55,7 +55,7 @@ Commands
   sweep approve <sweep id>
       Close the Sweep: the user has decided on what it proposed. Refused
       while a Checklist entry has no outcome or an Edit of the Sweep is
-      pending.
+      pending, or approved and not applied.
 
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each
@@ -141,6 +141,7 @@ Commands
       both. A Verdict given alone ends the wait.
       A Candidate under another root Category than the Sweep's is recorded
       waiting for a first-look; its Verdict is that root's Sweep's.
+      tagline: one line, at most 100 characters.
       status: only when a Document read states it. Of a Provision, planned |
       active | suspended | ended; of an Initiative, announced | planned |
       in_progress | delivered | dropped. An announced Initiative needs a

@@ -147,3 +147,22 @@ test("the command line prints a Document's text alone, to search a large one lin
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'Missione 5\nTeatro alla Scala\nMissione 6\n')
 })
+
+test('a tagline longer than a record takes is refused when the Candidate is recorded, not when its Edit is applied', async () => {
+  const sweep = await sweepOn('culture-sport-and-leisure')
+  const candidate = { key: `${TAG}-biblioteche`, title: 'Biblioteche civiche', category: 'libraries', verdict: 'provision', reason: 'Libraries the Comune runs' }
+  await assert.rejects(recordCandidates(db, { sweepId: sweep.id, candidates: [{ ...candidate, tagline: 'x'.repeat(101) }] }), /tagline.*100/)
+  const [stored] = await recordCandidates(db, { sweepId: sweep.id, candidates: [{ ...candidate, tagline: 'x'.repeat(100) }] })
+  assert.equal(stored.tagline.length, 100)
+})
+
+test('a Sweep stays open while an approved Edit of it is not applied', async () => {
+  const sweep = await startSweep(db, { entity: 'regione-lombardia', category: 'government-and-administration', by: BY })
+  const [candidate] = await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [{ key: `${TAG}-urp`, title: 'Ufficio relazioni con il pubblico', category: 'transparency-and-integrity', verdict: 'provision', reason: 'An office citizens use' }],
+  })
+  const [edit] = await proposeEdits(db, { by: BY, sweepId: sweep.id, edits: [{ operation: 'create', candidate_id: candidate.id, confidence: 0.9 }] })
+  await decideEdits(db, { ids: [edit.id], decision: 'approved', by: BY })
+  await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }), /1 approved Edit not applied/)
+})

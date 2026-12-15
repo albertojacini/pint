@@ -41,7 +41,7 @@ Provisions first, then Initiatives: "what is left once the work is done?" needs 
    - One dated modification with no steps between deciding and doing (a fare rise, a ban from a date, the same service under a new operator): a planned Change, so `neither`, naming the Provision it changes in the reason.
    - A study with no end state named by the Administration, a working group, a dataset: `neither`. Writing or revising a plan or a regulation is an effort, classified on.
    - A brand or campaign of an effort, or a lot, phase, site or contract of one: a name on that Candidate.
-   - Everything else: `initiative`. It exists from the first time the Administration itself names a specific end state. When the Documents read show no act committing the Entity to it (a resolution, a line in the programme of works, a call for tenders), it is announced: `status: "announced"`, which the store accepts only with a Mention from a Document published outside the Entity's own sites. With no such Mention, it waits: `waiting_for: "document"`, `waiting_on`: "an act committing the Entity, or discussion of it on its own outside its pages".
+   - Everything else: `initiative`. It exists from the first time the Administration itself names a specific end state. When the Documents read show no act committing the Entity to it (a resolution, a line in the programme of works, a call for tenders), it is announced: `status: "announced"`, which the store accepts only with a Mention from a Document published outside the Entity's own sites. With no such Mention it gets no Verdict yet and waits: `waiting_for: "document"`, `waiting_on`: "an act committing the Entity, or discussion of it on its own outside its pages".
 5. **Big or small, whole or part.**
    - A small thing is its own Provision only with its own lifecycle and its own public debate, shown by a Mention from outside the Entity's pages (press about that thing, its own Wikipedia article, a council vote on it alone). Otherwise it is a name on the thing it is part of. Promoting later loses nothing.
    - A part of an effort is its own Initiative only when the Entity promised it on its own, with its own end date or cost in a Document of the Entity. Otherwise it is a name. Splitting later loses nothing.
@@ -51,7 +51,7 @@ Provisions first, then Initiatives: "what is left once the work is done?" needs 
    - `title` by the title rules; `names`: every other wording it answers to, the small things inside it included.
    - `category`: always, as deep as one fits.
    - `verdict` with a one-line `reason`, or `waiting_for` with `waiting_on`: `document` naming the place to read, `answer` with the question for the user, in one line.
-   - `tagline`: one line in the Entity's language, every fact in it from a Document the Candidate's Mentions are in.
+   - `tagline`: one line in the Entity's language, at most 100 characters, every fact in it from a Document the Candidate's Mentions are in.
    - `status`, and for an Initiative `first_named_on`: only when a Document read states them. Otherwise leave them out: Enrichment researches status later.
    - `external_ids`: identifiers a Document gives (`cup`, `wikidata`).
    - `mentions`: the ids of the Mentions behind it.

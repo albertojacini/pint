@@ -117,7 +117,8 @@ export async function startSweep(db, { entity, category, by }) {
 
 /**
  * Close a Sweep: the user has decided on what it proposed. Refused while an
- * entry of its Checklist has no outcome or one of its Edits is pending. An
+ * entry of its Checklist has no outcome, or one of its Edits is pending or
+ * approved and not applied. An
  * approved Sweep takes no more work; asking for its Entity and root Category
  * again starts a new one.
  * @param {{ sweepId: string, by: string }} options  by: who approved.
@@ -128,8 +129,14 @@ export async function approveSweep(db, { sweepId, by }) {
   if (!sweep.open) throw new Error(`Sweep ${sweepId} is already approved, by ${sweep.approved_by}`)
   const notDone = await all(db, `SELECT place FROM inventory_checklist_entries WHERE sweep_id = $1 AND outcome IS NULL ORDER BY created_at`, [sweepId])
   if (notDone.length) throw new Error(`Sweep ${sweepId} has Checklist entries with no outcome: ${notDone.map((e) => e.place).join('; ')}`)
-  const { pending } = await one(db, `SELECT count(*)::int AS pending FROM research_edits WHERE sweep_id = $1 AND state = 'pending'`, [sweepId])
+  const { pending, unapplied } = await one(
+    db,
+    `SELECT count(*) FILTER (WHERE state = 'pending')::int AS pending, count(*) FILTER (WHERE state = 'approved')::int AS unapplied
+     FROM research_edits WHERE sweep_id = $1`,
+    [sweepId]
+  )
   if (pending) throw new Error(`Sweep ${sweepId} has ${pending} pending Edit${pending === 1 ? '' : 's'}: approve or reject them first`)
+  if (unapplied) throw new Error(`Sweep ${sweepId} has ${unapplied} approved Edit${unapplied === 1 ? '' : 's'} not applied: apply them first`)
   return inTransaction(db, async () => {
     await update(db, 'inventory_sweeps', sweepId, { approved_by: by, approved_at: new Date() })
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
@@ -581,6 +588,8 @@ const CANDIDATE = `
            '[]'::jsonb) AS mentions
   FROM inventory_candidates c JOIN tax_categories k ON k.id = c.category_id`
 
+const TAGLINE_MAX = 100
+
 // What a Candidate must say for itself, beyond what the table checks.
 function checkCandidate(c) {
   const where = `Candidate "${c.key}"`
@@ -595,6 +604,8 @@ function checkCandidate(c) {
   if (c.verdict === 'other-entity' && !c.other_entity?.trim()) throw new Error(`${where}: another Entity's, so name it in other_entity`)
   if (c.waiting_for === 'document' && !c.waiting_on?.trim()) throw new Error(`${where} waits for a Document: name the place in waiting_on`)
   if (c.waiting_for === 'answer' && !c.waiting_on?.trim()) throw new Error(`${where} waits for an answer: put the question in waiting_on`)
+  // gov_provisions.tagline takes at most 100 characters; an Initiative's is held to the same line.
+  if (c.tagline && c.tagline.length > TAGLINE_MAX) throw new Error(`${where}: tagline of ${c.tagline.length} characters, over ${TAGLINE_MAX}`)
   if (c.parent_key && c.verdict === 'initiative') throw new Error(`${where}: only a Provision has a parent`)
   const statuses = STATUSES[c.verdict]
   if (c.status && statuses && !statuses.includes(c.status)) {

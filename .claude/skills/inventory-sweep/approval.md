@@ -17,10 +17,10 @@ The last step of a Sweep of the Inventory (`GLOSSARY.md`, "Pipeline": Verdict, E
 
 1. **Show the table**, as the command prints it, with the least sure rows first. Say in a line or two what the Sweep found and anything it could not reach (entries left unavailable). Ask the questions it holds, one line each.
 2. **Wait for the user's answer.** "Approve everything above this line" is one answer; so is a list of rows.
-3. **Corrections go back through Resolve** ([resolve.md](resolve.md)): an overturned Verdict, a merge, a split, a new title. Re-record the Candidate with its new Verdict and the user's reason, `edits reject` the Edit it replaces, propose the new one, and show the table again. An answered question is the same: re-record the Candidate with what the answer settles.
+3. **Corrections go back through Resolve** ([resolve.md](resolve.md)): an overturned Verdict, a refused create (ask why when the answer does not say), a merge, a split, a new title. Re-record the Candidate with its new Verdict and the user's reason, `edits reject` the Edit it replaces, propose the new one, and show the table again. An answered question is the same: re-record the Candidate with what the answer settles.
 4. **A rule revealed.** When a correction shows a rule the glossary lacks or states wrongly, propose the line for `GLOSSARY.md` (or the schema comment), quoted, and edit it only on the user's word.
 5. **Approve and apply** only what the user accepted: `edits approve` the accepted Edits by id, `edits reject` the refused ones, then `edits apply --sweep <id>`. Applied records are shown to citizens at once, linked to their Documents.
-6. **Close the Sweep**: `sweep approve <id>`. The store refuses while a Checklist entry has no outcome or an Edit is pending: decide each first.
+6. **Close the Sweep**: `sweep approve <id>`. The store refuses while a Checklist entry has no outcome, or an Edit is pending or approved and not applied: decide and apply each first. An apply the store refuses (a field it does not take) goes back through Resolve in a new Sweep of the same root.
 7. **The report.** `pnpm -s inventory sweep report <id>` prints the Sweep's story from its log; give it to the user.
 
 ## Rules
