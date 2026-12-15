@@ -15,7 +15,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { UUID, one, all, update, insert, inTransaction } from '../db/sql.mjs'
+import { UUID, one, all, update, insert, defined, inTransaction } from '../db/sql.mjs'
 import { fetchText, textOfFile } from './fetch.mjs'
 
 // ============================================================================
@@ -377,6 +377,231 @@ export async function documentText(db, documentId) {
 }
 
 // ============================================================================
+// Mentions
+// ============================================================================
+
+const MENTIONS = `SELECT id, document_id, wording, context FROM inventory_mentions WHERE document_id = $1 ORDER BY created_at, id`
+
+/**
+ * Record what a Document names: one Mention per wording, kept as found. A
+ * Mention has no kind: what the thing is, is decided on its Candidates. A
+ * wording already recorded for the Document is left as it was, context
+ * included; a Mention is never changed.
+ * @param {{ sweepId: string, documentId: string, mentions: { wording: string, context?: string }[] }} options
+ *   documentId: a Document the Sweep collected under its Checklist.
+ *   wording: the exact words the Document uses for the thing.
+ *   context: where it stands, at most one sentence around it.
+ * @returns all the Document's Mentions, in the order recorded.
+ */
+export async function recordMentions(db, { sweepId, documentId, mentions }) {
+  await openSweep(db, sweepId)
+  const collectedHere = await one(
+    db,
+    `SELECT 1 FROM inventory_checklist_entry_documents l JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id
+     WHERE e.sweep_id = $1 AND l.document_id = $2`,
+    [sweepId, documentId]
+  )
+  if (!collectedHere) throw new Error(`Document ${documentId} was not collected by Sweep ${sweepId}: collect it under a Checklist entry first`)
+  return inTransaction(db, async () => {
+    const added = []
+    for (const { wording, context } of mentions) {
+      if (!wording?.trim()) throw new Error('A Mention needs its wording')
+      const row = await one(
+        db,
+        `INSERT INTO inventory_mentions (document_id, wording, context) VALUES ($1, $2, $3)
+         ON CONFLICT (document_id, wording) DO NOTHING RETURNING id`,
+        [documentId, wording, context ?? null]
+      )
+      if (row) added.push(wording)
+    }
+    if (added.length) {
+      const { url } = await one(db, `SELECT url FROM sou_documents WHERE id = $1`, [documentId])
+      await log(db, sweepId, 'mentions.recorded', `${added.length} Mention${added.length === 1 ? '' : 's'} in ${url}: ${added.join('; ')}`, {
+        document_id: documentId,
+        count: added.length,
+      })
+    }
+    return all(db, MENTIONS, [documentId])
+  })
+}
+
+// ============================================================================
+// Candidates
+// ============================================================================
+
+export const VERDICTS = ['provision', 'initiative', 'neither', 'other-entity']
+export const WAITING_FOR = ['first-look', 'document', 'answer']
+
+// The fields of a Candidate a caller sets, besides its key, Category and Mentions.
+const CANDIDATE_FIELDS = [
+  'title',
+  'names',
+  'verdict',
+  'reason',
+  'other_entity',
+  'waiting_for',
+  'waiting_on',
+  'tagline',
+  'status',
+  'first_named_on',
+  'parent_key',
+  'external_ids',
+]
+
+const CANDIDATE = `
+  SELECT c.id, c.key, c.title, c.names, c.verdict, c.reason, c.other_entity, c.waiting_for, c.waiting_on,
+         c.tagline, c.status, c.first_named_on, c.parent_key, c.external_ids, c.provision_id, c.initiative_id,
+         jsonb_build_object('id', k.id, 'key', k.key, 'title', k.title) AS category,
+         COALESCE(
+           (SELECT jsonb_agg(jsonb_build_object('id', m.id, 'wording', m.wording, 'context', m.context,
+                                                'document_id', d.id, 'url', d.url) ORDER BY m.created_at, m.id)
+            FROM inventory_candidate_mentions cm
+            JOIN inventory_mentions m ON m.id = cm.mention_id
+            JOIN sou_documents d ON d.id = m.document_id
+            WHERE cm.candidate_id = c.id),
+           '[]'::jsonb) AS mentions
+  FROM inventory_candidates c JOIN tax_categories k ON k.id = c.category_id`
+
+// What a Candidate must say for itself, beyond what the table checks.
+function checkCandidate(c) {
+  const where = `Candidate "${c.key}"`
+  if (c.verdict && !VERDICTS.includes(c.verdict)) throw new Error(`${where}: verdict "${c.verdict}" is not one of ${VERDICTS.join(', ')}`)
+  if (c.waiting_for && !WAITING_FOR.includes(c.waiting_for)) {
+    throw new Error(`${where}: waiting_for "${c.waiting_for}" is not one of ${WAITING_FOR.join(', ')}`)
+  }
+  if (!c.verdict && !c.waiting_for) {
+    throw new Error(`${where} has no Verdict and does not say what it waits for (waiting_for: ${WAITING_FOR.join(', ')})`)
+  }
+  if (c.verdict && !c.reason?.trim()) throw new Error(`${where}: a Verdict needs its reason, in one line`)
+  if (c.verdict === 'other-entity' && !c.other_entity?.trim()) throw new Error(`${where}: another Entity's, so name it in other_entity`)
+  if (c.waiting_for === 'document' && !c.waiting_on?.trim()) throw new Error(`${where} waits for a Document: name the place in waiting_on`)
+  if (c.waiting_for === 'answer' && !c.waiting_on?.trim()) throw new Error(`${where} waits for an answer: put the question in waiting_on`)
+  if (c.parent_key && c.verdict === 'initiative') throw new Error(`${where}: only a Provision has a parent`)
+}
+
+const candidateById = (db, id) => one(db, `${CANDIDATE} WHERE c.id = $1`, [id])
+
+// One line for the log: where a Candidate stands.
+const standing = (c) =>
+  [c.verdict && `${c.verdict}: ${c.reason}`, c.waiting_for && `waiting for ${c.waiting_for}${c.waiting_on ? `: ${c.waiting_on}` : ''}`]
+    .filter(Boolean)
+    .join('; ')
+
+/**
+ * Create or update Candidates of the Sweep's Entity, matched by key. A field
+ * left out keeps its stored value; the key never changes. A Verdict given
+ * without saying what the Candidate waits for ends the wait. Recording a
+ * Candidate exactly as stored writes nothing.
+ *
+ * A Candidate whose Category is under another root than the Sweep's is kept
+ * for that root's Sweep: it can be recorded waiting (first-look), never given
+ * a Verdict here.
+ * @param {{ sweepId: string, candidates: object[] }} options
+ *   Each: { key, title, category, names?, verdict?, reason?, other_entity?,
+ *   waiting_for?, waiting_on?, tagline?, status?, first_named_on?,
+ *   parent_key?, external_ids?, mentions? }
+ *   category: id, key or title, down to the leaf; with title, required on a new Candidate.
+ *   verdict: provision | initiative | neither | other-entity, with reason in
+ *   one line; other-entity names the Entity in other_entity.
+ *   waiting_for: first-look | document (waiting_on: the place) | answer
+ *   (waiting_on: the question).
+ *   external_ids: { scheme: id }, e.g. { "cup": "B41E..." }.
+ *   mentions: ids of Mentions behind it, added to those already there.
+ * @returns the Candidates as stored, in the order given, as `findCandidates`.
+ */
+export async function recordCandidates(db, { sweepId, candidates }) {
+  const sweep = await openSweep(db, sweepId)
+  return inTransaction(db, async () => {
+    const stored = []
+    for (const input of candidates) {
+      if (!input.key?.trim()) throw new Error('A Candidate needs a key')
+      const before = await one(db, `SELECT * FROM inventory_candidates WHERE entity_id = $1 AND key = $2`, [sweep.entity.id, input.key])
+      if (!before && (!input.title || !input.category)) throw new Error(`Candidate "${input.key}" is new: it needs a title and a category`)
+      const fields = defined(Object.fromEntries(CANDIDATE_FIELDS.map((f) => [f, input[f]])))
+      if (fields.verdict && input.waiting_for === undefined) Object.assign(fields, { waiting_for: null, waiting_on: null })
+      const category = await findCategory(db, input.category ?? before.category_id)
+      fields.category_id = category.id
+      checkCandidate({ ...before, ...fields, key: input.key })
+      if (fields.verdict && category.root_id !== sweep.category.id) {
+        const root = await findCategory(db, category.root_id)
+        throw new Error(
+          `Candidate "${input.key}" is under ${root.title}, not ${sweep.category.title}: record it waiting for a first-look and leave its Verdict to the Sweep of ${root.title}`
+        )
+      }
+      const changed = before && Object.keys(fields).filter((f) => JSON.stringify(normal(before[f])) !== JSON.stringify(normal(fields[f])))
+      let row = before
+      if (!before) row = await insert(db, 'inventory_candidates', { ...fields, entity_id: sweep.entity.id, key: input.key })
+      else if (changed.length) row = await update(db, 'inventory_candidates', before.id, { ...pick(fields, changed), updated_at: new Date() })
+      const linked = []
+      for (const mentionId of input.mentions ?? []) {
+        const added = await one(
+          db,
+          `INSERT INTO inventory_candidate_mentions (candidate_id, mention_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING mention_id`,
+          [row.id, mentionId]
+        )
+        if (added) linked.push(mentionId)
+      }
+      if (!before || changed.length || linked.length) {
+        await log(db, sweepId, before ? 'candidate.changed' : 'candidate.recorded', `${row.title} (${row.key}): ${standing(row)}`, {
+          candidate_id: row.id,
+          key: row.key,
+          changed: before ? changed : null,
+          mentions: linked,
+        })
+      }
+      stored.push(await candidateById(db, row.id))
+    }
+    return stored
+  })
+}
+
+// A stored or given value, comparable: a day as YYYY-MM-DD (pg reads a date
+// as local midnight), an object with its keys sorted, absent as null.
+function normal(v) {
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`
+  if (v && typeof v === 'object' && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+  return v ?? null
+}
+const pick = (record, keys) => Object.fromEntries(keys.map((k) => [k, record[k]]))
+
+/**
+ * Candidates of an Entity, rejected ones included: what a new Mention is
+ * matched against, what a Sweep of a root resolves, and what is waiting.
+ * Filters add up.
+ * @param {{ entity: string, key?: string, text?: string, externalId?: string,
+ *           category?: string, waitingFor?: string }} options
+ *   key: the one with that key. text: those whose title or one of whose
+ *   names is that wording, ignoring case. externalId: those carrying that id,
+ *   under any scheme. category: those under that Category (a root takes all
+ *   beneath it, whichever Sweep recorded them). waitingFor: first-look |
+ *   document | answer.
+ * @returns each with its `category` and its `mentions` (wording, context,
+ *   document_id, url), by title.
+ */
+export async function findCandidates(db, { entity, key, text, externalId, category, waitingFor }) {
+  const e = await findEntity(db, entity)
+  const where = ['c.entity_id = $1']
+  const values = [e.id]
+  // Adds a condition; every ? in it stands for the one value.
+  const add = (sql, value) => where.push(sql.replaceAll('?', `$${values.push(value)}`))
+  if (key) add('c.key = ?', key)
+  if (text) add('(lower(c.title) = lower(?) OR EXISTS (SELECT 1 FROM unnest(c.names) name WHERE lower(name) = lower(?)))', text)
+  if (externalId) add('EXISTS (SELECT 1 FROM jsonb_each_text(c.external_ids) x WHERE x.value = ?)', externalId)
+  if (waitingFor) {
+    if (!WAITING_FOR.includes(waitingFor)) throw new Error(`Waiting for "${waitingFor}": one of ${WAITING_FOR.join(', ')}`)
+    add('c.waiting_for = ?', waitingFor)
+  }
+  if (category) {
+    add(
+      `c.category_id IN (WITH RECURSIVE down AS (SELECT id FROM tax_categories WHERE id = ?
+                         UNION ALL SELECT t.id FROM tax_categories t JOIN down ON t.parent_id = down.id) SELECT id FROM down)`,
+      (await findCategory(db, category)).id
+    )
+  }
+  return all(db, `${CANDIDATE} WHERE ${where.join(' AND ')} ORDER BY c.title, c.key`, values)
+}
+
+// ============================================================================
 // Report
 // ============================================================================
 
@@ -384,23 +609,52 @@ export async function documentText(db, documentId) {
  * The story of a Sweep, read from its rows and its log: which Entity and root
  * Category, who started it, whether it is open or who approved it; its
  * Checklist, each entry with its outcome and the Documents collected under it;
- * how many of those were new, changed or unchanged; and every line the store
- * logged, oldest first. It reads the same after an interruption: the log stops
- * where the Sweep stopped.
+ * how many of those were new, changed or unchanged; how many Mentions each
+ * Document has; the Candidates the Sweep recorded or changed, judged or
+ * waiting and why, with their counts; and every line the store logged, oldest
+ * first. It reads the same after an interruption: the log stops where the
+ * Sweep stopped.
  * @returns {{ sweep, checklist, documents: { new, changed, unchanged },
+ *   mentions: { document_id, url, title, mentions }[],
+ *   candidates: object[] (as findCandidates),
+ *   counts: { judged: { [verdict]: n }, waiting: { [waiting_for]: n } },
  *   log: { at, action, message, detail }[] }}
  */
 export async function sweepReport(db, sweepId) {
-  const counts = await all(
+  const changes = await all(
     db,
     `SELECT l.change, count(*)::int AS count FROM inventory_checklist_entry_documents l
      JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id WHERE e.sweep_id = $1 GROUP BY 1`,
     [sweepId]
   )
+  // Each Document the Sweep collected, in the order first collected, with all its Mentions.
+  const mentions = await all(
+    db,
+    `SELECT d.id AS document_id, d.url, d.title,
+            (SELECT count(*)::int FROM inventory_mentions m WHERE m.document_id = d.id) AS mentions
+     FROM sou_documents d JOIN (
+       SELECT l.document_id, min(l.created_at) AS first FROM inventory_checklist_entry_documents l
+       JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id WHERE e.sweep_id = $1 GROUP BY 1
+     ) c ON c.document_id = d.id
+     ORDER BY c.first, d.id`,
+    [sweepId]
+  )
+  // The Candidates the Sweep recorded or changed, as its log names them.
+  const candidates = await all(
+    db,
+    `${CANDIDATE} WHERE c.id IN (SELECT (detail->>'candidate_id')::uuid FROM inventory_sweep_log
+                                 WHERE sweep_id = $1 AND action LIKE 'candidate.%')
+     ORDER BY c.title, c.key`,
+    [sweepId]
+  )
+  const tally = (values, field) => Object.fromEntries(values.map((v) => [v, candidates.filter((c) => c[field] === v).length]))
   return {
     sweep: await sweepById(db, sweepId),
     checklist: await sweepChecklist(db, sweepId),
-    documents: Object.fromEntries(DOCUMENT_CHANGES.map((c) => [c, counts.find((r) => r.change === c)?.count ?? 0])),
+    documents: Object.fromEntries(DOCUMENT_CHANGES.map((c) => [c, changes.find((r) => r.change === c)?.count ?? 0])),
+    mentions,
+    candidates,
+    counts: { judged: tally(VERDICTS, 'verdict'), waiting: tally(WAITING_FOR, 'waiting_for') },
     log: await all(db, `SELECT at, action, message, detail FROM inventory_sweep_log WHERE sweep_id = $1 ORDER BY seq`, [sweepId]),
   }
 }
