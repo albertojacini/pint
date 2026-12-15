@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { Link } from '@/i18n/navigation'
-import { getTranslations, getFormatter } from 'next-intl/server'
+import { getTranslations, getFormatter, getLocale } from 'next-intl/server'
 import { db } from '@/lib/db/client'
 import {
   entities,
@@ -19,7 +19,7 @@ import { ProvisionClassificationBadge } from '@/components/custom-ui/classificat
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL1 } from '@/components/custom-ui/section'
 import { PageTitle } from '@/components/custom-ui/typography'
-import { parseUrlSlug, entityPath, idStartsWith } from '@/lib/utils'
+import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/utils'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { getStorageUrl } from '@/lib/storage'
 import { ProvisionTimeline } from '@/components/provisions/provision-timeline'
@@ -35,6 +35,8 @@ import { parseCsv } from '@/lib/csv'
 import { TimeSeriesChart } from '@/components/charts/time-series-chart'
 import { BreakdownChart } from '@/components/charts/breakdown-chart'
 import { getPosts } from '@/lib/actions/discussions'
+import { getRecordSources } from '@/lib/actions/sources'
+import { RecordSources } from '@/components/sources/record-sources'
 
 interface PageProps {
   params: Promise<{
@@ -54,7 +56,9 @@ function getArtifactTypeLabel(type: string): string {
   return labels[type] || type
 }
 
-function getArtifactOriginIndicator(origin: string): { label: string; color: string; icon: string } | null {
+function getArtifactOriginIndicator(
+  origin: string
+): { label: string; color: string; icon: string } | null {
   // 'extracted' is the default (source-backed), no indicator needed
   // 'curated' may contain gaps/estimates, show indicator
   if (origin === 'curated') {
@@ -299,7 +303,9 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const te = await getTranslations('entities')
   const td = await getTranslations('discussions')
   const ti = await getTranslations('initiatives')
+  const ts = await getTranslations('recordSources')
   const format = await getFormatter()
+  const locale = await getLocale()
   const { slug: entityUrlSlug, provisionSlug: provisionUrlSlug } = await params
   const { idPrefix: entityIdPrefix } = parseUrlSlug(entityUrlSlug)
   const { idPrefix: provisionIdPrefix } = parseUrlSlug(provisionUrlSlug)
@@ -368,19 +374,20 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
 
   // Fetch sources for each artifact
   const artifactIds = artifactsData.map((a) => a.id)
-  const sourcesData = artifactIds.length > 0
-    ? await db
-        .select({
-          artifactId: artifactSources.artifactId,
-          documentId: documents.id,
-          title: documents.title,
-          url: documents.url,
-          documentType: documents.documentType,
-        })
-        .from(artifactSources)
-        .innerJoin(documents, eq(artifactSources.documentId, documents.id))
-        .where(inArray(artifactSources.artifactId, artifactIds))
-    : []
+  const sourcesData =
+    artifactIds.length > 0
+      ? await db
+          .select({
+            artifactId: artifactSources.artifactId,
+            documentId: documents.id,
+            title: documents.title,
+            url: documents.url,
+            documentType: documents.documentType,
+          })
+          .from(artifactSources)
+          .innerJoin(documents, eq(artifactSources.documentId, documents.id))
+          .where(inArray(artifactSources.artifactId, artifactIds))
+      : []
 
   // Group sources by artifact
   const sourcesByArtifact = sourcesData.reduce(
@@ -403,6 +410,8 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   }))
 
   const recentPosts = await getPosts('provision', provisionResult.id, 'recent')
+  // The Documents the provision was found in
+  const sources = await getRecordSources({ provisionId: provisionResult.id })
 
   const provision = {
     ...provisionResult,
@@ -458,7 +467,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             </p>
           </div>
         </div>
-
       </div>
 
       {/* Evaluation Console */}
@@ -472,25 +480,30 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
               const effect = initiative.provisions.find((p) => p.id === provisionResult.id)!.effect
               const date = initiative.endedOn ?? initiative.targetOn
               return (
-                <InitiativeRow
+                <Link
                   key={initiative.id}
-                  labels={{ late: ti('late'), overBudget: ti('overBudget') }}
-                  initiative={{
-                    title: initiative.title,
-                    tagline: initiative.tagline,
-                    status: initiative.status,
-                    statusLabel: ti(initiative.status),
-                    effectLabel: ti(effect),
-                    entityName: initiative.entity.name,
-                    targetLabel:
-                      date &&
-                      ti(initiative.endedOn ? 'endedOn' : 'promisedFor', {
-                        date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
-                      }),
-                    late: initiative.verdict.timing === 'late',
-                    overBudget: initiative.verdict.budget === 'over',
-                  }}
-                />
+                  href={initiativePath(initiative.entity, initiative)}
+                  className="block hover:bg-muted/30 transition-colors"
+                >
+                  <InitiativeRow
+                    labels={{ late: ti('late'), overBudget: ti('overBudget') }}
+                    initiative={{
+                      title: initiative.title,
+                      tagline: initiative.tagline,
+                      status: initiative.status,
+                      statusLabel: initiative.status && ti(initiative.status),
+                      effectLabel: ti(effect),
+                      entityName: initiative.entity.name,
+                      targetLabel:
+                        date &&
+                        ti(initiative.endedOn ? 'endedOn' : 'promisedFor', {
+                          date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
+                        }),
+                      late: initiative.verdict.timing === 'late',
+                      overBudget: initiative.verdict.budget === 'over',
+                    }}
+                  />
+                </Link>
               )
             })}
           </div>
@@ -526,12 +539,11 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       )}
 
       {/* Change Proposals */}
-      {provision.console?.proposals &&
-        provision.console.proposals.items.length > 0 && (
-          <SectionL1 title={t('changeProposals')}>
-            <ChangeProposals data={provision.console.proposals} />
-          </SectionL1>
-        )}
+      {provision.console?.proposals && provision.console.proposals.items.length > 0 && (
+        <SectionL1 title={t('changeProposals')}>
+          <ChangeProposals data={provision.console.proposals} />
+        </SectionL1>
+      )}
 
       {/* Changes Heatmap + Timeline */}
       {provisionChanges.length > 0 && (
@@ -558,6 +570,15 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
         </SectionL1>
       )}
 
+      {/* Sources: the Documents the provision was found in */}
+      <SectionL1 title={ts('title')}>
+        <RecordSources
+          sources={sources}
+          locale={locale}
+          labels={{ empty: ts('empty'), untitled: ts('untitled'), fetchedOn: ts('fetchedOn') }}
+        />
+      </SectionL1>
+
       {/* Performance & Comparison - Coming Soon */}
       <SectionL1 title={t('performanceComparison')}>
         <div className="space-y-6">
@@ -566,9 +587,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
               <span>🎯</span> {t('goalsAchievements')}
             </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t('goalsDescription')}
-            </p>
+            <p className="text-xs text-muted-foreground mb-3">{t('goalsDescription')}</p>
             <div className="grid grid-cols-3 gap-3 opacity-50">
               <div className="bg-background rounded p-2 text-center">
                 <div className="text-xs text-muted-foreground">{t('target')}</div>
@@ -590,9 +609,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
               <span>⚖️</span> {t('theoryVsImplementation')}
             </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t('theoryDescription')}
-            </p>
+            <p className="text-xs text-muted-foreground mb-3">{t('theoryDescription')}</p>
             <div className="overflow-x-auto opacity-50">
               <table className="text-xs w-full border-collapse">
                 <thead>
@@ -638,9 +655,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
               <span>👥</span> {t('stakeholderImpact')}
             </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t('stakeholderDescription')}
-            </p>
+            <p className="text-xs text-muted-foreground mb-3">{t('stakeholderDescription')}</p>
             <div className="flex gap-4 opacity-50">
               <div className="flex-1 bg-green-50 rounded p-2 text-center">
                 <div className="text-xs text-green-700">{t('benefits')}</div>
@@ -658,9 +673,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
               <span>💰</span> {t('financialImpact')}
             </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t('financialDescription')}
-            </p>
+            <p className="text-xs text-muted-foreground mb-3">{t('financialDescription')}</p>
             <div className="grid grid-cols-2 gap-3 opacity-50">
               <div className="bg-background rounded p-2">
                 <div className="text-xs text-muted-foreground">{t('annualBudget')}</div>
@@ -678,9 +691,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
               <span>🌍</span> {t('comparativeBenchmarking')}
             </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t('benchmarkDescription')}
-            </p>
+            <p className="text-xs text-muted-foreground mb-3">{t('benchmarkDescription')}</p>
             <div className="flex flex-wrap gap-2 opacity-50">
               <span className="text-xs bg-background px-2 py-1 rounded">London</span>
               <span className="text-xs bg-background px-2 py-1 rounded">Stockholm</span>
@@ -705,9 +716,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       >
         {recentPosts.length === 0 ? (
           <div className="border border-dashed border-border rounded-lg p-6 bg-muted/20 text-center">
-            <p className="text-sm text-muted-foreground mb-3">
-              {td('noDiscussions')}
-            </p>
+            <p className="text-sm text-muted-foreground mb-3">{td('noDiscussions')}</p>
             <Link
               href={`/entities/${entityUrlSlug}/provisions/${provisionUrlSlug}/discussions/new`}
               className="text-sm text-primary hover:underline"
@@ -727,7 +736,9 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                   <span className="text-xs font-medium text-muted-foreground uppercase">
                     {post.postType}
                   </span>
-                  {post.isPinned && <span className="text-xs text-muted-foreground">{td('pinned')}</span>}
+                  {post.isPinned && (
+                    <span className="text-xs text-muted-foreground">{td('pinned')}</span>
+                  )}
                 </div>
                 <h4 className="text-sm font-medium">{post.title}</h4>
                 <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
@@ -740,7 +751,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
           </div>
         )}
       </SectionL1>
-
     </div>
   )
 }

@@ -34,6 +34,20 @@ test('open and past its target date is late', () => {
   assert.equal(verdict.timing, 'late')
 })
 
+test('no known status and past its target date is not called late', () => {
+  // Without a status nobody knows whether it was delivered, so no verdict.
+  const verdict = getDeliveryVerdict(initiative({ status: null, targetOn: '2025-12-31' }), TODAY)
+  assert.equal(verdict.timing, 'unknown')
+})
+
+test('no known status is still judged on cost', () => {
+  const verdict = getDeliveryVerdict(
+    initiative({ status: null, plannedCost: 100, actualCost: 150 }),
+    TODAY
+  )
+  assert.equal(verdict.budget, 'over')
+})
+
 test('planned and past its target date is late', () => {
   const verdict = getDeliveryVerdict(
     initiative({ status: 'planned', targetOn: '2025-12-31' }),

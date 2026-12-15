@@ -1,7 +1,9 @@
 import { defineConfig } from 'drizzle-kit'
 
 export default defineConfig({
-  schema: './src/lib/db/schema.ts',
+  // schema.ts is what the app's client knows; the Inventory's and research's
+  // tables are not in it (see schema/index.ts), so drizzle-kit is given them here.
+  schema: ['./src/lib/db/schema.ts', './src/lib/db/schema/inventory.ts', './src/lib/db/schema/research.ts'],
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: {

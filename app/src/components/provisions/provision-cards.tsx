@@ -32,7 +32,8 @@ interface ProvisionCardProps {
     tagline: string | null
     avatarUrl: string | null
     types: ProvisionType[]
-    status: string
+    // Null when no Document read states it: no icon is shown
+    status: string | null
     relevance: number | null
     startsOn?: string | null
     endsOn?: string | null
@@ -191,8 +192,8 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
             </Link>
           )}
 
-          {/* Status icon */}
-          {provision.status === 'active' ? (
+          {/* Status icon: none when the status is not known */}
+          {provision.status === null ? null : provision.status === 'active' ? (
             <svg
               className="w-3.5 h-3.5 text-green-500"
               fill="none"

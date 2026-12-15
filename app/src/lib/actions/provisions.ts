@@ -3,6 +3,7 @@
 import { db } from '@/lib/db/client'
 import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
 import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
+import type { ProvisionStatus } from '@/lib/domain/government'
 
 // Tag type definition
 export type Tag = {
@@ -31,7 +32,8 @@ export type ProvisionWithTags = {
   tagline: string | null
   avatarUrl: string | null
   types: ProvisionType[]
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   ideaId: string | null
   ideaTitle: string | null
@@ -302,7 +304,8 @@ export type ProvisionTreeNode = {
   slug: string
   title: string
   parentId: string | null
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   types: ProvisionType[]
   children: ProvisionTreeNode[]
@@ -480,7 +483,8 @@ export type TemporalProvision = {
   title: string
   tagline: string | null
   avatarUrl: string | null
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   startsOn: string | null
   endsOn: string | null

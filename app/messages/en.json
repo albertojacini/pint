@@ -132,6 +132,7 @@
   },
   "initiatives": {
     "title": "Initiatives",
+    "announced": "Announced",
     "planned": "Planned",
     "in_progress": "In progress",
     "delivered": "Delivered",
@@ -143,7 +144,17 @@
     "overBudget": "over budget",
     "promisedFor": "Promised for {date}",
     "endedOn": "Ended {date}",
-    "via": "via {initiative}"
+    "via": "via {initiative}",
+    "description": "Description",
+    "targets": "Provisions it targets",
+    "launchedBy": "Launched by {administration}",
+    "startedOn": "Started {date}"
+  },
+  "recordSources": {
+    "title": "Sources",
+    "empty": "No sources recorded yet",
+    "untitled": "Untitled document",
+    "fetchedOn": "Fetched"
   },
   "discussions": {
     "title": "Discussions",

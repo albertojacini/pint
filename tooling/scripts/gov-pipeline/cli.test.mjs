@@ -54,7 +54,6 @@ test('--help describes every command without touching a database', () => {
     'initiatives find',
     'administrations find',
     'categories find',
-    'categories sync',
   ]) {
     assert.match(result.stdout, new RegExp(`^  ${command} `, 'm'))
   }
@@ -116,13 +115,6 @@ test('a Provision goes from Candidate to product row through the commands', () =
   const [linked] = json('candidates', 'find', '--entity', 'Comune di Milano', '--key', key)
   assert.equal(linked.provision_id, applied.target_id)
   assert.deepEqual(json('edits', 'pending', '--run', run.id), [])
-})
-
-test('categories sync says what it would change and writes nothing without --commit', () => {
-  const result = json('categories', 'sync')
-  assert.equal(result.committed, false)
-  assert.deepEqual([result.created, result.changed, result.deleted], [[], [], []])
-  assert.ok(result.unchanged > 0)
 })
 
 test('a refused Edit fails the command and says why', () => {

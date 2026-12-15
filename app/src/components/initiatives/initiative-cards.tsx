@@ -1,3 +1,4 @@
+import type { InitiativeStatus } from '@/lib/domain/government'
 import { cn } from '@/lib/cn'
 import { getStorageUrl } from '@/lib/storage'
 
@@ -6,8 +7,9 @@ import { getStorageUrl } from '@/lib/storage'
 export interface InitiativeCardData {
   title: string
   avatarUrl?: string | null
-  status: 'planned' | 'in_progress' | 'delivered' | 'dropped'
-  statusLabel: string // e.g. "In progress"
+  // Null when no Document read states it: nothing is shown in its place.
+  status: InitiativeStatus | null
+  statusLabel: string | null // e.g. "In progress"
   // Shown only when true, with the labels below
   late?: boolean
   overBudget?: boolean
@@ -18,14 +20,31 @@ interface VerdictLabels {
   overBudget: string // e.g. "over budget"
 }
 
-const STATUS_DOT: Record<InitiativeCardData['status'], string> = {
+const STATUS_DOT: Record<InitiativeStatus, string> = {
+  announced: 'border border-dashed border-muted-foreground/60',
   planned: 'border border-muted-foreground/60',
   in_progress: 'bg-blue-500',
   delivered: 'bg-green-500',
   dropped: 'bg-muted-foreground/40',
 }
 
-function Verdict({ initiative, labels }: { initiative: InitiativeCardData; labels: VerdictLabels }) {
+// The status dot; with no status an empty space of the same size, so rows
+// stay aligned and nothing is shown.
+function StatusDot({ status, className }: { status: InitiativeStatus | null; className?: string }) {
+  return (
+    <span
+      className={cn('w-2 h-2 rounded-full shrink-0', status && STATUS_DOT[status], className)}
+    />
+  )
+}
+
+function Verdict({
+  initiative,
+  labels,
+}: {
+  initiative: InitiativeCardData
+  labels: VerdictLabels
+}) {
   const marks = [initiative.late && labels.late, initiative.overBudget && labels.overBudget].filter(
     Boolean
   )
@@ -53,7 +72,7 @@ export function InitiativeCardExtraSmall({
 
   return (
     <div className={cn('flex items-center gap-1.5 py-0.5', className)}>
-      <span className={cn('w-2 h-2 rounded-full shrink-0', STATUS_DOT[initiative.status])} />
+      <StatusDot status={initiative.status} />
       {mediaUrl ? (
         <img src={mediaUrl} alt="" className="w-4 h-4 rounded object-cover shrink-0" />
       ) : (
@@ -62,7 +81,7 @@ export function InitiativeCardExtraSmall({
       <span className="text-xs truncate">{initiative.title}</span>
       <span className="text-xs text-muted-foreground whitespace-nowrap ml-auto">
         {initiative.statusLabel}
-        {(initiative.late || initiative.overBudget) && ' · '}
+        {initiative.statusLabel && (initiative.late || initiative.overBudget) && ' · '}
         <Verdict initiative={initiative} labels={labels} />
       </span>
     </div>
@@ -85,11 +104,12 @@ interface InitiativeRowProps {
 }
 
 export function InitiativeRow({ initiative, labels, className }: InitiativeRowProps) {
+  const facts = [initiative.effectLabel, initiative.statusLabel, initiative.targetLabel]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div className={cn('flex items-start gap-2 py-2', className)}>
-      <span
-        className={cn('w-2 h-2 rounded-full shrink-0 mt-1.5', STATUS_DOT[initiative.status])}
-      />
+      <StatusDot status={initiative.status} className="mt-1.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-medium truncate">{initiative.title}</span>
@@ -101,10 +121,8 @@ export function InitiativeRow({ initiative, labels, className }: InitiativeRowPr
           <p className="text-xs text-muted-foreground">{initiative.tagline}</p>
         )}
         <p className="text-xs text-muted-foreground mt-0.5">
-          {[initiative.effectLabel, initiative.statusLabel, initiative.targetLabel]
-            .filter(Boolean)
-            .join(' · ')}
-          {(initiative.late || initiative.overBudget) && ' · '}
+          {facts}
+          {facts && (initiative.late || initiative.overBudget) && ' · '}
           <Verdict initiative={initiative} labels={labels} />
         </p>
       </div>
