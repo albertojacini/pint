@@ -7,9 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-// The old pipeline's target. Same interface as the Inventory's own
-// (tooling/scripts/research/target.mjs): switch to it when the old pipeline goes (#45).
-import { resolveTarget, describeTarget, connect } from '../../gov-pipeline/target.mjs'
+import { resolveTarget, describeTarget, connect } from '../../db/target.mjs'
 import { score } from './score.mjs'
 
 const HELP = `pnpm evaluation <command> [--prod]
