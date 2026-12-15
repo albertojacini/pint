@@ -44,6 +44,8 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           'update_frequency',
           'access_method',
           'is_active',
+          'entity_id',
+          'hosts',
         ],
         values: [
           id,
@@ -56,6 +58,8 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           publisher.update_frequency || null,
           publisher.access_method || null,
           publisher.is_active !== undefined ? publisher.is_active : true,
+          publisher.entity ? idMaps.lookup('entities', publisher.entity) : null,
+          publisher.hosts ?? [],
         ],
       })
 
@@ -95,8 +99,6 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           'title',
           'url',
           'document_type',
-          'language',
-          'published_at',
         ],
         values: [
           id,
@@ -104,8 +106,6 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           doc.title,
           doc.url || null,
           doc.document_type || null,
-          doc.language || null,
-          doc.published_at || null,
         ],
       })
 
