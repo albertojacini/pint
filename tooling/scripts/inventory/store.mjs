@@ -117,8 +117,11 @@ export async function startSweep(db, { entity, category, by }) {
 
 /**
  * Close a Sweep: the user has decided on what it proposed. Refused while an
- * entry of its Checklist has no outcome, or one of its Edits is pending or
- * approved and not applied. An
+ * entry of its Checklist has no outcome, one of its Edits is pending or
+ * approved and not applied, or a Candidate it recorded or changed is judged
+ * a Provision or an Initiative, has no record and waits for nothing (as after
+ * a refused create whose Verdict was not re-recorded: a later Sweep would
+ * propose it again). An
  * approved Sweep takes no more work; asking for its Entity and root Category
  * again starts a new one.
  * @param {{ sweepId: string, by: string }} options  by: who approved.
@@ -137,6 +140,22 @@ export async function approveSweep(db, { sweepId, by }) {
   )
   if (pending) throw new Error(`Sweep ${sweepId} has ${pending} pending Edit${pending === 1 ? '' : 's'}: approve or reject them first`)
   if (unapplied) throw new Error(`Sweep ${sweepId} has ${unapplied} approved Edit${unapplied === 1 ? '' : 's'} not applied: apply them first`)
+  const unmade = await all(
+    db,
+    `SELECT c.key, c.verdict FROM inventory_candidates c
+     WHERE c.id IN (SELECT (detail->>'candidate_id')::uuid FROM inventory_sweep_log WHERE sweep_id = $1 AND action LIKE 'candidate.%')
+       AND ((c.verdict = 'provision' AND c.provision_id IS NULL) OR (c.verdict = 'initiative' AND c.initiative_id IS NULL))
+       AND c.waiting_for IS NULL
+     ORDER BY c.key`,
+    [sweepId]
+  )
+  if (unmade.length) {
+    throw new Error(
+      `Sweep ${sweepId} judged ${unmade.map((c) => `"${c.key}" ${c.verdict === 'provision' ? 'a Provision' : 'an Initiative'}`).join(', ')} and left ${
+        unmade.length === 1 ? 'it' : 'them'
+      } with no record: propose the create, re-record the Verdict the user gave (a refused create is a correction), or record what it waits for`
+    )
+  }
   return inTransaction(db, async () => {
     await update(db, 'inventory_sweeps', sweepId, { approved_by: by, approved_at: new Date() })
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
