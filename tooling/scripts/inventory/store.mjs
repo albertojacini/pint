@@ -502,6 +502,20 @@ export async function markDocumentRead(db, { sweepId, documentId, scope }) {
   return { document_id: documentId, url: document.url, read }
 }
 
+/**
+ * The Documents a Sweep collected that are still to read for its root: new
+ * ones, and changed pages (a new Document each). One read before, whole by
+ * any Sweep or for this root by a Sweep of it, is not offered again: its
+ * Mentions are stored. What the Read step works through.
+ * @returns {{ id, url, title, type, change, place }[]}  in the order collected.
+ */
+export async function unreadDocuments(db, sweepId) {
+  return (await sweepChecklist(db, sweepId))
+    .flatMap((e) => e.documents.map((d) => ({ ...d, place: e.place })))
+    .filter((d, i, all) => d.read === null && all.findIndex((o) => o.id === d.id) === i)
+    .map(({ id, url, title, type, change, place }) => ({ id, url, title, type, change, place }))
+}
+
 const MENTIONS = `SELECT id, document_id, wording, context FROM inventory_mentions WHERE document_id = $1 ORDER BY created_at, id`
 
 /**
@@ -835,17 +849,21 @@ export async function findCandidates(db, { entity, key, text, externalId, catego
  * Category, who started it, whether it is open or who approved it; its
  * Checklist, each entry with its outcome and the Documents collected under it;
  * how many of those were new, changed or unchanged; how many Mentions each
- * Document has; the Candidates the Sweep recorded or changed, judged or
- * waiting and why, with their counts; and every line the store logged, oldest
- * first. It reads the same after an interruption: the log stops where the
- * Sweep stopped.
- * @returns {{ sweep, checklist, documents: { new, changed, unchanged },
+ * Document has; the Candidates under its root the Sweep recorded or changed,
+ * judged or waiting and why, with their counts, and how many it left for
+ * each other root's Sweep; what changed since the last Sweep of the root;
+ * and every line the store logged, oldest first. It reads the same after an
+ * interruption: the log stops where the Sweep stopped.
+ * @returns {{ sweep, since (as sinceLastSweep), checklist,
+ *   documents: { new, changed, unchanged },
  *   mentions: { document_id, url, title, mentions }[],
- *   candidates: object[] (as findCandidates),
+ *   candidates: object[] (as findCandidates, with `root`),
+ *   first_look: { [root key]: n }  Candidates under other roots, left waiting,
  *   counts: { judged: { [verdict]: n }, waiting: { [waiting_for]: n } },
  *   log: { at, action, message, detail }[] }}
  */
 export async function sweepReport(db, sweepId) {
+  const sweep = await sweepById(db, sweepId)
   const changes = await all(
     db,
     `SELECT l.change, count(*)::int AS count FROM inventory_checklist_entry_documents l
@@ -864,24 +882,154 @@ export async function sweepReport(db, sweepId) {
      ORDER BY c.first, d.id`,
     [sweepId]
   )
-  // The Candidates the Sweep recorded or changed, as its log names them.
-  const candidates = await all(
-    db,
-    `${CANDIDATE} WHERE c.id IN (SELECT (detail->>'candidate_id')::uuid FROM inventory_sweep_log
-                                 WHERE sweep_id = $1 AND action LIKE 'candidate.%')
-     ORDER BY c.title, c.key`,
-    [sweepId]
-  )
+  // The Candidates the Sweep recorded or changed, as its log names them: those
+  // under its root, and how many it left for each other root's Sweep.
+  const recorded = await sweepCandidates(db, sweepId)
+  const candidates = recorded.filter((c) => c.root === sweep.category.key)
+  const firstLook = {}
+  for (const c of recorded.filter((c) => c.root !== sweep.category.key)) firstLook[c.root] = (firstLook[c.root] ?? 0) + 1
   const tally = (values, field) => Object.fromEntries(values.map((v) => [v, candidates.filter((c) => c[field] === v).length]))
   return {
-    sweep: await sweepById(db, sweepId),
+    sweep,
+    since: await sinceLastSweep(db, sweepId),
     checklist: await sweepChecklist(db, sweepId),
     documents: Object.fromEntries(DOCUMENT_CHANGES.map((c) => [c, changes.find((r) => r.change === c)?.count ?? 0])),
     mentions,
     candidates,
+    first_look: firstLook,
     counts: { judged: tally(VERDICTS, 'verdict'), waiting: tally(WAITING_FOR, 'waiting_for') },
     log: await all(db, `SELECT at, action, message, detail FROM inventory_sweep_log WHERE sweep_id = $1 ORDER BY seq`, [sweepId]),
   }
+}
+
+// The Candidates a Sweep recorded or changed, as findCandidates, each with
+// `root`: the key of the root Category it is under.
+const sweepCandidates = (db, sweepId) =>
+  all(
+    db,
+    `WITH RECURSIVE up AS (
+       SELECT id AS start, id, parent_id FROM tax_categories
+       UNION ALL SELECT up.start, t.id, t.parent_id FROM tax_categories t JOIN up ON t.id = up.parent_id
+     ),
+     roots AS (SELECT up.start, t.key FROM up JOIN tax_categories t ON t.id = up.id WHERE up.parent_id IS NULL),
+     listed AS (${CANDIDATE})
+     SELECT listed.*, roots.key AS root FROM listed JOIN roots ON roots.start = (listed.category->>'id')::uuid
+     WHERE listed.id IN (SELECT (detail->>'candidate_id')::uuid FROM inventory_sweep_log WHERE sweep_id = $1 AND action LIKE 'candidate.%')
+     ORDER BY listed.title, listed.key`,
+    [sweepId]
+  )
+
+/**
+ * What changed since the last Sweep of the same Entity and root, approved
+ * before this one began. A Sweep writes only what changed in the world, so
+ * this is what it wrote, set against the previous one, plus the records that
+ * no current Document names. With no previous Sweep, everything is new.
+ * @returns {{ previous: { id, approved_at } | null,
+ *   places: { added: string[], dropped: string[] }  Checklist places this
+ *     Sweep has that the previous had not, and the other way round (a place
+ *     renamed shows in both);
+ *   documents: { new, changed: { id, url, place }[], not_collected: string[] }
+ *     not_collected: addresses the previous Sweep collected and this one did not;
+ *   candidates: { recorded: object[], changed: { key, title, changed: string[] }[] }
+ *     under the root; changed: fields of a Candidate this Sweep changed
+ *     (a Mention added alone is not a change);
+ *   edits: { id, operation, state, title }[]  this Sweep's, as proposed;
+ *   no_longer_seen: as noLongerSeen }}
+ */
+export async function sinceLastSweep(db, sweepId) {
+  const sweep = await sweepById(db, sweepId)
+  const previous = await one(
+    db,
+    `SELECT id, approved_at FROM inventory_sweeps p
+     WHERE p.entity_id = $1 AND p.category_id = $2 AND p.id <> $3 AND p.approved_at IS NOT NULL AND p.approved_at <= $4
+     ORDER BY p.approved_at DESC LIMIT 1`,
+    [sweep.entity.id, sweep.category.id, sweepId, sweep.created_at]
+  )
+  const placesOf = async (id) => (await all(db, `SELECT place FROM inventory_checklist_entries WHERE sweep_id = $1 ORDER BY place`, [id])).map((e) => e.place)
+  const [now, then] = [await placesOf(sweepId), previous ? await placesOf(previous.id) : []]
+  const collected = (id) =>
+    all(
+      db,
+      `SELECT DISTINCT ON (d.id) d.id, d.url, l.change, e.place FROM inventory_checklist_entry_documents l
+       JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id JOIN sou_documents d ON d.id = l.document_id
+       WHERE e.sweep_id = $1 ORDER BY d.id, l.created_at`,
+      [id]
+    )
+  const documents = await collected(sweepId)
+  const urls = new Set(documents.map((d) => d.url))
+  const ofChange = (change) => documents.filter((d) => d.change === change).map(({ id, url, place }) => ({ id, url, place }))
+  const recorded = (await sweepCandidates(db, sweepId)).filter((c) => c.root === sweep.category.key)
+  const lines = await all(
+    db,
+    `SELECT action, detail FROM inventory_sweep_log WHERE sweep_id = $1 AND action IN ('candidate.recorded', 'candidate.changed') ORDER BY seq`,
+    [sweepId]
+  )
+  const fieldsChanged = new Map()
+  for (const { detail } of lines.filter((l) => l.action === 'candidate.changed' && l.detail.changed?.length)) {
+    fieldsChanged.set(detail.candidate_id, [...new Set([...(fieldsChanged.get(detail.candidate_id) ?? []), ...detail.changed])])
+  }
+  const isNew = new Set(lines.filter((l) => l.action === 'candidate.recorded').map((l) => l.detail.candidate_id))
+  return {
+    previous: previous ?? null,
+    places: { added: now.filter((p) => !then.includes(p)), dropped: then.filter((p) => !now.includes(p)) },
+    documents: {
+      new: ofChange('new'),
+      changed: ofChange('changed'),
+      not_collected: previous ? [...new Set((await collected(previous.id)).map((d) => d.url))].filter((u) => !urls.has(u)).sort() : [],
+    },
+    candidates: {
+      recorded: recorded.filter((c) => isNew.has(c.id)),
+      changed: recorded.filter((c) => !isNew.has(c.id) && fieldsChanged.has(c.id)).map((c) => ({ key: c.key, title: c.title, changed: fieldsChanged.get(c.id) })),
+    },
+    edits: (
+      await all(
+        db,
+        `SELECT e.id, e.operation, e.state, COALESCE(c.title, p.title, i.title, e.target_id::text) AS title FROM research_edits e
+         LEFT JOIN inventory_candidates c ON c.id = e.candidate_id
+         LEFT JOIN gov_provisions p ON p.id = e.target_id LEFT JOIN gov_initiatives i ON i.id = e.target_id
+         WHERE e.sweep_id = $1 ORDER BY e.seq`,
+        [sweepId]
+      )
+    ),
+    no_longer_seen: await noLongerSeen(db, sweepId),
+  }
+}
+
+/**
+ * The records of the Sweep's Entity under its root that no current Document
+ * names: no Mention of their Candidates is in the latest Document of its
+ * address. Listed at approval, never an Edit: silence in a source deletes
+ * nothing. An address not collected again keeps its last Document current,
+ * so a place left unavailable silences nothing either.
+ * @returns {{ table, id, title, slug, candidate: { key, title } }[]}  by title.
+ */
+export async function noLongerSeen(db, sweepId) {
+  const sweep = await sweepById(db, sweepId)
+  return all(
+    db,
+    `WITH RECURSIVE down AS (SELECT id FROM tax_categories WHERE id = $2
+                             UNION ALL SELECT t.id FROM tax_categories t JOIN down ON t.parent_id = down.id),
+     records AS (
+       SELECT 'gov_provisions' AS "table", r.id, r.title, r.slug, c.id AS candidate_id, c.key, c.title AS candidate_title
+       FROM inventory_candidates c JOIN gov_provisions r ON r.id = c.provision_id
+       WHERE c.entity_id = $1 AND c.category_id IN (SELECT id FROM down)
+       UNION ALL
+       SELECT 'gov_initiatives', r.id, r.title, r.slug, c.id, c.key, c.title
+       FROM inventory_candidates c JOIN gov_initiatives r ON r.id = c.initiative_id
+       WHERE c.entity_id = $1 AND c.category_id IN (SELECT id FROM down)
+     )
+     SELECT "table", id, title, slug, jsonb_build_object('key', key, 'title', candidate_title) AS candidate FROM records r
+     WHERE NOT EXISTS (
+       SELECT 1 FROM inventory_candidates c2
+       JOIN inventory_candidate_mentions cm ON cm.candidate_id = c2.id
+       JOIN inventory_mentions m ON m.id = cm.mention_id
+       JOIN sou_documents d ON d.id = m.document_id
+       WHERE (c2.provision_id = r.id OR c2.initiative_id = r.id)
+         AND d.id = (SELECT l.id FROM sou_documents l WHERE l.url = d.url AND l.content_hash IS NOT NULL
+                     ORDER BY l.fetched_at DESC, l.created_at DESC LIMIT 1))
+     ORDER BY title, key`,
+    [sweep.entity.id, sweep.category.id]
+  )
 }
 
 /**

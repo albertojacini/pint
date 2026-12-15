@@ -249,14 +249,15 @@ test('the report shows Mentions per Document and the Candidates the Sweep judged
   assert.deepEqual(
     report.candidates.map((c) => [c.key, c.category.key, c.verdict, c.reason, c.waiting_for, c.waiting_on]),
     [
-      [stake, 'public-holdings', null, null, 'first-look', null],
       [pianoNeve, 'civil-protection', 'provision', 'A standing plan', null, null],
       [polizia, 'policing', null, null, 'answer', 'A service or the body itself?'],
     ]
   )
+  // The stake is under Finance: counted for that root's Sweep, not listed here.
+  assert.deepEqual(report.first_look, { finance: 1 })
   assert.deepEqual(report.counts, {
     judged: { provision: 1, initiative: 0, neither: 0, 'other-entity': 0 },
-    waiting: { 'first-look': 1, document: 0, answer: 1 },
+    waiting: { 'first-look': 0, document: 0, answer: 1 },
   })
   assert.deepEqual(
     report.log.map((l) => l.action).filter((a) => !a.startsWith('checklist') && !a.startsWith('document')),

@@ -20,6 +20,7 @@ import {
   supplyDocument,
   documentText,
   markDocumentRead,
+  unreadDocuments,
   recordMentions,
   openMentions,
   recordCandidates,
@@ -46,23 +47,28 @@ Commands
       its id is what the commands below take.
 
   sweep approval <sweep id> [--full]
-      The approval table, where every Sweep ends: every Verdict the Sweep
-      gave, rejections included; its pending Edits, least sure first; the
-      questions waiting for the user; how many Candidates of the Entity under
-      the root are open, by what they wait for. Decide the Edits with
+      The approval table, where every Sweep ends: what changed since the last
+      Sweep of the Entity and root; every Verdict the Sweep gave, rejections
+      included; its pending Edits, least sure first; the records under the
+      root no current Document names ("no longer seen", listed with no Edit);
+      the questions waiting for the user; how many Candidates of the Entity
+      under the root are open, by what they wait for. Decide the Edits with
       \`pnpm research edits\`, then approve the Sweep. --full: as JSON.
 
   sweep approve <sweep id>
       Close the Sweep: the user has decided on what it proposed. Refused
-      while a Checklist entry has no outcome or an Edit of the Sweep is
-      pending, or approved and not applied.
+      while a Checklist entry has no outcome, an Edit of the Sweep is
+      pending, or approved and not applied, or a Candidate the Sweep judged a
+      Provision or an Initiative has no record and waits for nothing (after
+      a refused create, re-record the Verdict the user gave).
 
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each
       entry with its outcome and its Documents (new, changed or unchanged, how
       obtained, own or outside), the Mentions of each Document, the Candidates
-      the Sweep recorded or changed, judged or waiting and why, and the log.
-      --full: as JSON.
+      under the root the Sweep recorded or changed, judged or waiting and why
+      (and how many it left waiting for each other root's Sweep), what changed
+      since the last Sweep of the root, and the log. --full: as JSON.
 
   sweep coverage --entity <id|slug|name> [--full]
       Each root Category of the Entity with its last approved Sweep and the
@@ -93,8 +99,9 @@ Commands
       as a Document under that Checklist entry. A text unchanged since the
       address's last Document stores nothing ("change": "unchanged"); a changed
       text is a new Document and the old one stays. Fails saying how the
-      address answered: then supply the page (below) or close the entry as
-      unavailable. Prints the Document without its text, with its Publisher
+      address answered, or where it redirects to when that is another page:
+      then supply the page (below), collect the address it led to, or close
+      the entry as unavailable. Prints the Document without its text, with its Publisher
       and whether it is the Entity's own.
 
   documents add --sweep <id> --place <place> --url <url> --from <path>
@@ -107,6 +114,11 @@ Commands
   documents text <document id> [--plain]
       A stored Document with its text, to read it for Mentions. --plain: the
       text alone, to save and search a large Document.
+
+  documents unread --sweep <id>
+      The Documents the Sweep collected that are still to read for its root:
+      new ones and changed pages. An unchanged Document read before is not
+      listed: its Mentions are stored. The Read step's work.
 
   documents read --sweep <id> --document <id> --scope whole|category
       Say that a Document the Sweep collected has been read for Mentions:
@@ -196,7 +208,29 @@ const tallyAsText = (tally) =>
     .join(', ')
 
 // A Sweep's report for a person: the same facts as --full, as lines.
-function reportAsText({ sweep, checklist, documents, mentions, candidates, counts, log }) {
+// What changed since the last Sweep of the root, for a person.
+function sinceAsText({ previous, places, documents, candidates, edits, no_longer_seen }) {
+  const list = (title, items) => (items.length ? [`  ${title} (${items.length})`, ...items.map((i) => `    ${i}`)] : [])
+  return [
+    previous ? `Since the last Sweep of this root (${previous.id}, approved ${stamp(previous.approved_at)})` : 'Since the last Sweep of this root: none, this is the first',
+    ...list('Places added', places.added),
+    ...list('Places dropped', places.dropped),
+    ...list('Documents new', documents.new.map((d) => `${d.url} (${d.place})`)),
+    ...list('Documents changed', documents.changed.map((d) => `${d.url} (${d.place})`)),
+    ...list('Addresses not collected again', documents.not_collected),
+    ...list('Candidates recorded', candidates.recorded.map((c) => `${c.title} (${c.key}): ${standingAsText(c)}`)),
+    ...list('Candidates changed', candidates.changed.map((c) => `${c.title} (${c.key}): ${c.changed.join(', ')}`)),
+    ...list('Edits', edits.map((e) => `${e.state.padEnd(8)} ${e.operation} ${e.title}`)),
+    ...list('No longer seen (no Edit)', no_longer_seen.map(noLongerSeenAsText)),
+    ...(previous && ![places.added, places.dropped, documents.new, documents.changed, documents.not_collected, candidates.recorded, candidates.changed, edits, no_longer_seen].some((l) => l.length)
+      ? ['  Nothing.']
+      : []),
+  ]
+}
+
+const noLongerSeenAsText = (r) => `${r.title} (${r.table === 'gov_provisions' ? 'Provision' : 'Initiative'} ${r.slug}; Candidate ${r.candidate.key})`
+
+function reportAsText({ sweep, since, checklist, documents, mentions, candidates, first_look, counts, log }) {
   return [
     `Sweep ${sweep.id}`,
     `${sweep.entity.name}, ${sweep.category.title}. Started by ${sweep.started_by} on ${stamp(sweep.created_at)}. ${
@@ -211,8 +245,11 @@ function reportAsText({ sweep, checklist, documents, mentions, candidates, count
     'Mentions',
     ...mentions.map((d) => `  ${String(d.mentions).padStart(4)}  ${d.url}`),
     '',
-    `Candidates: judged ${tallyAsText(counts.judged)}; waiting ${tallyAsText(counts.waiting)}.`,
+    ...sinceAsText(since),
+    '',
+    `Candidates under ${sweep.category.title}: judged ${tallyAsText(counts.judged)}; waiting ${tallyAsText(counts.waiting)}.`,
     ...candidates.map((c) => `  ${c.title} (${c.key}, ${c.category.key}): ${standingAsText(c)}`),
+    ...(Object.keys(first_look).length ? [`Left waiting for a first-look by other roots' Sweeps: ${tallyAsText(first_look)}.`] : []),
     '',
     'Log',
     ...log.map((l) => `  ${stamp(l.at)}  ${l.action.padEnd(22)} ${l.message}`),
@@ -220,21 +257,39 @@ function reportAsText({ sweep, checklist, documents, mentions, candidates, count
 }
 
 // The approval table for a person: the same facts as --full, as lines.
-function approvalAsText({ sweep, verdicts, edits, questions, open }) {
+function approvalAsText({ sweep, verdicts, edits, questions, open, since, no_longer_seen }) {
   return [
     `Approval of Sweep ${sweep.id}: ${sweep.entity.name}, ${sweep.category.title}${sweep.open ? '' : ' (approved)'}`,
+    '',
+    ...sinceAsText({ ...since, no_longer_seen: [] }),
     '',
     `Verdicts (${verdicts.length})`,
     ...verdicts.map((c) => `  ${c.verdict.padEnd(12)} ${c.title} (${c.key}, ${c.category.key}): ${c.reason}`),
     '',
     `Pending Edits, least sure first (${edits.length})`,
-    ...edits.map((e) => `  ${e.confidence.toFixed(2)}  ${e.id}  ${e.operation} ${e.candidate?.title ?? e.target_id} in ${e.target_table}`),
+    ...edits.map((e) => `  ${e.confidence.toFixed(2)}  ${e.id}  ${editAsText(e)}`),
+    '',
+    `No longer seen: records under the root no current Document names, with no Edit (${no_longer_seen.length})`,
+    ...no_longer_seen.map((r) => `  ${noLongerSeenAsText(r)}`),
     '',
     `Questions (${questions.length})`,
     ...questions.map((c) => `  ${c.title} (${c.key}): ${c.waiting_on}`),
     '',
     `Open: ${tallyAsText(open)}.`,
   ].join('\n')
+}
+
+// One pending Edit, for a person: what it does to which record.
+function editAsText(e) {
+  const record = e.target?.title ?? e.candidate?.title ?? e.target_id
+  const what = {
+    create: () => `create ${e.candidate.title}`,
+    update: () => `update ${record}: ${Object.entries(e.payload).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}`,
+    status: () => `status of ${record}: ${e.payload.status}`,
+    merge: () => `merge ${e.merge_source?.title ?? e.merge_source_id} into ${record}`,
+    remove: () => `remove ${record}`,
+  }[e.operation]()
+  return `${what} in ${e.target_table}${e.document_ids?.length ? `, shown by ${e.document_ids.length} Document${e.document_ids.length === 1 ? '' : 's'}` : ''}`
 }
 
 // The coverage table for a person: one line per root Category.
@@ -288,6 +343,7 @@ const commands = {
     const document = await documentText(db, positionals[0])
     return values.plain ? document.text : document
   },
+  'documents unread': (db, { values }) => unreadDocuments(db, values.sweep),
   'documents read': (db, { values }) => markDocumentRead(db, { sweepId: values.sweep, documentId: values.document, scope: values.scope }),
   'mentions open': (db, { values }) => openMentions(db, values.sweep),
   'mentions record': (db, { values, input }) => recordMentions(db, { sweepId: values.sweep, documentId: values.document, mentions: input() }),
