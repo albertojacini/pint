@@ -38,7 +38,8 @@ after(async () => {
   try {
     await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [BY])
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${site.url}/%`])
-    await db.query(`DELETE FROM sou_publishers WHERE $1 = ANY(hosts)`, ['127.0.0.1'])
+    // The test site's Publisher, once no other file's Documents are on it (repeat.test.mjs uses the site too).
+    await db.query(`DELETE FROM sou_publishers p WHERE $1 = ANY(hosts) AND NOT EXISTS (SELECT 1 FROM sou_documents d WHERE d.publisher_id = p.id)`, ['127.0.0.1'])
   } finally {
     site.close()
     await db.end()

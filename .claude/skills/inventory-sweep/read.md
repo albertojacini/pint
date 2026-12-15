@@ -4,7 +4,8 @@ One step of a Sweep of the Inventory (`GLOSSARY.md`, "Pipeline": Document, Menti
 
 ## Input
 
-- The Sweep id. `pnpm -s inventory checklist show --sweep <id>`: each entry with its Documents; each Document says how much of it has been read for this Sweep's root (`read`: `whole`, `category`, or `null`). The Documents with `read: null` are this step's work. One read before, by any Sweep, is not read again: its Mentions are already stored.
+- The Sweep id. `pnpm -s inventory documents unread --sweep <id>`: the Documents this step reads, new ones and changed pages. One read before (whole by any Sweep, or for this root by a Sweep of it) is not listed: its Mentions are already stored, so an unchanged page in a repeated Sweep costs nothing here. `checklist show --sweep <id>` gives the same with every entry and Document (`read`: `whole`, `category`, or `null`).
+- A changed page is a new Document, read in full like a new one: record every wording it has, including those its old version had. Its Mentions are matched to the existing Candidates in Resolve.
 - The root Category and what belongs under it: `pnpm -s categories find --text "<root title>"`.
 - A Document's text: `pnpm -s inventory documents text <document id>`.
 
@@ -16,7 +17,7 @@ One step of a Sweep of the Inventory (`GLOSSARY.md`, "Pipeline": Document, Menti
 
 ## Steps
 
-For each Document with `read: null`:
+For each Document `documents unread` lists:
 
 1. **Whole or in part.** A Document you can read through is read **whole**, for every root: its Mentions serve every later Sweep, which will not read it again. A large one (a DUP, a budget, a programme of hundreds of lines in many policy areas) is read **for this root only**: save its text with `documents text <id> --plain > <scratchpad file>`, read the sections of the root (its mission, its chapter), then search the whole text for the root's subjects and read around each hit.
 2. **Extract every Mention.** A Mention is the exact wording under which the Document names one thing that could be an Entity's Provision or Initiative: a service, an instrument, a permit, an asset, a network, a zone, an ownership stake, a plan, a programme, a work, a project, a pilot, a campaign. Record each wording as it stands, the same thing under three wordings as three Mentions, and the names of small things (each zone, each line, each lot) as Mentions of their own. `context` is at most one sentence from the Document around the wording, kept when it carries what judging needs: who runs it, since when, where it stands, an identifier such as a CUP.
@@ -32,4 +33,4 @@ For each Document with `read: null`:
 
 ## Done when
 
-`checklist show` has no Document with `read: null` and no entry without an outcome. That is the bar Resolve starts from: every Checklist entry accounted for.
+`documents unread` prints `[]` and `checklist show` has no entry without an outcome. That is the bar Resolve starts from: every Checklist entry accounted for.

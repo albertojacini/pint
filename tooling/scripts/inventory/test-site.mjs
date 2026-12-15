@@ -36,15 +36,18 @@ export function pdfOf(line) {
 
 /**
  * Start the site on a free port. Routes: /area-c (PAGE), /bilancio.pdf, /missing
- * (404), and any path given to `serve`.
+ * (404), any path given to `serve`, and any path given to `redirect` (301).
  * @returns {Promise<{ url: string, page: string, pdf: Buffer,
- *   serve: (path: string, html: string) => void, close: () => void }>}
+ *   serve: (path: string, html: string) => void,
+ *   redirect: (from: string, to: string) => void, close: () => void }>}
  */
 export async function startSite() {
   const pdf = pdfOf('Programma triennale delle opere pubbliche 2025-2027')
   const pages = new Map([['/area-c', PAGE]])
+  const redirects = new Map()
   const server = createServer((request, response) => {
     if (!/Mozilla/.test(request.headers['user-agent'] ?? '')) return response.writeHead(403).end('Forbidden')
+    if (redirects.has(request.url)) return response.writeHead(301, { location: redirects.get(request.url) }).end()
     if (request.url === '/bilancio.pdf') return response.writeHead(200, { 'content-type': 'application/pdf' }).end(pdf)
     const page = pages.get(request.url)
     if (!page) return response.writeHead(404).end('Not found')
@@ -56,6 +59,7 @@ export async function startSite() {
     page: PAGE,
     pdf,
     serve: (path, html) => pages.set(path, html),
+    redirect: (from, to) => redirects.set(from, to),
     close: () => server.close(),
   }
 }

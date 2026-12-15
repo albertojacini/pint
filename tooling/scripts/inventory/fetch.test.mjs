@@ -39,6 +39,18 @@ test('an address that does not answer with a page fails, saying how it answered'
   await assert.rejects(fetchText(`${site.url}/missing`), /404/)
 })
 
+test('an address that redirects to another page fails, naming where it led', async () => {
+  // An old address that now leads to the home page is not that address's text.
+  site.redirect('/celav', '/area-c')
+  await assert.rejects(fetchText(`${site.url}/celav`), new RegExp(`redirects to ${site.url}/area-c`))
+})
+
+test('an address that redirects to itself, spelled otherwise, is read', async () => {
+  site.redirect('/area-c/', '/area-c')
+  const { text } = await fetchText(`${site.url}/area-c/`)
+  assert.equal(text, PAGE_TEXT)
+})
+
 test('a file read from disk gets its text the same way, by its kind', async () => {
   const html = await textOfFile('page.html', Buffer.from(site.page))
   assert.deepEqual(html, { type: 'html', title: 'Area C – Comune', text: PAGE_TEXT })

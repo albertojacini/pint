@@ -136,6 +136,22 @@ test('a Sweep closes only once every Checklist entry is accounted for and every 
   const [edit] = await proposeEdits(db, { by: BY, sweepId: sweep.id, edits: [{ operation: 'create', candidate_id: candidate.id, confidence: 0.9 }] })
   await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }), /1 pending Edit/)
   await decideEdits(db, { ids: [edit.id], decision: 'rejected', by: BY })
+  // A refused create is a correction: the Candidate says what it is instead,
+  // or a later Sweep would propose it again.
+  await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }), new RegExp(`${TAG}-custodi.*no record`))
+  await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [{ key: `${TAG}-custodi`, verdict: 'other-entity', other_entity: 'Comune di Milano', reason: 'The user: the Comune runs it' }],
+  })
+  assert.equal((await approveSweep(db, { sweepId: sweep.id, by: BY })).open, false)
+})
+
+test('an accepted Candidate left with no record may close the Sweep only while it waits for something', async () => {
+  const sweep = await startSweep(db, { entity: 'regione-lombardia', category: 'public-safety-and-justice', by: BY })
+  const accepted = { key: `${TAG}-protezione-civile`, title: 'Protezione civile regionale', category: 'policing', verdict: 'provision', reason: 'A service' }
+  await recordCandidates(db, { sweepId: sweep.id, candidates: [accepted] })
+  await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }), /protezione-civile.*no record/)
+  await recordCandidates(db, { sweepId: sweep.id, candidates: [{ key: accepted.key, waiting_for: 'answer', waiting_on: 'Create it now?' }] })
   assert.equal((await approveSweep(db, { sweepId: sweep.id, by: BY })).open, false)
 })
 
