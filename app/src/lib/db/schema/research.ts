@@ -1,0 +1,68 @@
+import { pgTable, text, uuid, timestamp, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { inventorySweeps, inventoryCandidates } from './inventory'
+
+// ============================================================================
+// RESEARCH (research_)
+//
+// Edits: the only way researched data is written to the tables Pint shows,
+// whichever pipeline proposes it. Meaning of Edit: GLOSSARY.md, "Pipeline".
+// Why: docs/adr/0001-prod-is-the-source-of-truth.md.
+//
+// The app never reads or writes this table: RLS is on with no policy, so only
+// the database owner (the scripts in tooling/scripts/research/) gets in.
+// ============================================================================
+
+export const RESEARCH_EDIT_OPERATIONS = ['create', 'update', 'merge', 'status', 'remove'] as const
+export const RESEARCH_EDIT_STATES = ['pending', 'approved', 'applied', 'rejected'] as const
+
+// One proposed operation on one record Pint shows. Applied Edits are kept:
+// they are the record of where each row came from.
+export const researchEdits = pgTable(
+  'research_edits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // The order Edits were proposed in, filled by the database. Apply writes
+    // them in it: a later Edit can depend on an earlier one.
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
+    // create: insert a row; update: set fields on a row; status: set only the
+    // status of a row; merge: fold the row merge_source_id into target_id;
+    // remove: delete a row that was never right.
+    operation: text('operation', { enum: RESEARCH_EDIT_OPERATIONS }).notNull(),
+    // The table written: gov_provisions or gov_initiatives.
+    targetTable: text('target_table').notNull(),
+    // The row written. Empty for a create until it is applied, then the id of
+    // the new row. No foreign key: the table varies with target_table.
+    targetId: uuid('target_id'),
+    // merge only: the row that disappears into target_id.
+    mergeSourceId: uuid('merge_source_id'),
+    // Column name -> value. On a create, set over what comes from the Candidate.
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    // How sure the proposer is, 0 to 1. Approval lists the least sure first.
+    confidence: real('confidence').notNull(),
+    // pending: waiting for the user; approved: to be applied; applied:
+    // written; rejected: never written.
+    state: text('state', { enum: RESEARCH_EDIT_STATES }).notNull().default('pending'),
+    // Who proposed it: a person's name, or the name of the skill or agent.
+    proposedBy: text('proposed_by').notNull(),
+    // Where the Edit comes from, when the Inventory proposed it: the Sweep,
+    // and the Candidate it is about. Another pipeline leaves these empty and
+    // adds its own.
+    sweepId: uuid('sweep_id').references(() => inventorySweeps.id, { onDelete: 'set null' }),
+    candidateId: uuid('candidate_id').references(() => inventoryCandidates.id, { onDelete: 'set null' }),
+    // Who approved or rejected it, and when.
+    decidedBy: text('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_research_edits_state').on(table.state),
+    index('idx_research_edits_target').on(table.targetTable, table.targetId),
+    index('idx_research_edits_sweep_id').on(table.sweepId),
+    index('idx_research_edits_candidate_id').on(table.candidateId),
+    check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove')`),
+    check('research_edits_state_check', sql`${table.state} IN ('pending', 'approved', 'applied', 'rejected')`),
+    check('research_edits_confidence_check', sql`${table.confidence} >= 0 AND ${table.confidence} <= 1`),
+  ]
+).enableRLS()

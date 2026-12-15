@@ -30,6 +30,20 @@ export {
   govPipelineEdits,
 } from './gov-pipeline'
 
+// inventory
+export {
+  inventorySweeps,
+  inventoryChecklistEntries,
+  inventoryChecklistEntryDocuments,
+  inventoryMentions,
+  inventoryCandidates,
+  inventoryCandidateMentions,
+  inventorySweepLog,
+} from './inventory'
+
+// research
+export { researchEdits } from './research'
+
 // taxonomy
 export { categories, tags, taggables } from './taxonomy'
 
