@@ -18,6 +18,9 @@ import {
   collectDocument,
   supplyDocument,
   documentText,
+  recordMentions,
+  recordCandidates,
+  findCandidates,
 } from './store.mjs'
 
 export const HELP = `pnpm inventory <command> [options]
@@ -44,7 +47,9 @@ Commands
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each
       entry with its outcome and its Documents (new, changed or unchanged, how
-      obtained, own or outside), and the log. --full: as JSON.
+      obtained, own or outside), the Mentions of each Document, the Candidates
+      the Sweep recorded or changed, judged or waiting and why, and the log.
+      --full: as JSON.
 
   sweep coverage --entity <id|slug|name> [--full]
       Each root Category of the Entity with its last approved Sweep and the
@@ -81,6 +86,39 @@ Commands
   documents text <document id>
       A stored Document with its text, to read it for Mentions.
 
+  mentions record --sweep <id> --document <id>                  (JSON input)
+      Record what a Document the Sweep collected names: one Mention per
+      wording, with no kind. A wording already recorded for the Document is
+      left as it was. Input: an array of { "wording", "context"? }
+      wording: the exact words. context: where it stands, one sentence.
+      Prints all the Document's Mentions, with their ids.
+
+  candidates record --sweep <id>                                (JSON input)
+      Create or update Candidates of the Sweep's Entity, matched by key; the
+      key never changes, a field left out keeps its value. Input: an array of
+        { "key", "title", "category", "names"?, "verdict"?, "reason"?,
+          "other_entity"?, "waiting_for"?, "waiting_on"?, "tagline"?,
+          "status"?, "first_named_on"?, "parent_key"?, "external_ids"?,
+          "mentions"? }
+      title and category (id, key or title, down to the leaf): required on a
+      new Candidate.
+      verdict: provision | initiative | neither | other-entity, with its
+      reason in one line; other-entity names the Entity in other_entity.
+      waiting_for: first-look | document (waiting_on: the place) | answer
+      (waiting_on: the question). A Candidate has a Verdict, a wait, or
+      both. A Verdict given alone ends the wait.
+      A Candidate under another root Category than the Sweep's is recorded
+      waiting for a first-look; its Verdict is that root's Sweep's.
+      parent_key: a Provision's parent. external_ids: { "<scheme>": "<id>" }.
+      mentions: ids of the Mentions behind it, added to those already there.
+
+  candidates find --entity <id|slug|name> [--key <key>] [--text <wording>]
+                  [--external-id <id>] [--category <id|key|title>]
+                  [--waiting-for first-look|document|answer]
+      Candidates of the Entity, rejected ones included, each with its
+      Mentions. --text: title or one of the names, ignoring case.
+      --category: that Category and all beneath it. Filters add up.
+
 Options
 
   --offline       Fetch nothing: serve only stored Documents (the address's
@@ -103,8 +141,22 @@ const checklistAsText = (checklist) =>
     ),
   ])
 
+// Where a Candidate stands, for a person.
+const standingAsText = (c) =>
+  [
+    c.verdict && `${c.verdict}${c.verdict === 'other-entity' ? ` (${c.other_entity})` : ''}: ${c.reason}`,
+    c.waiting_for && `waits for ${c.waiting_for}${c.waiting_on ? `: ${c.waiting_on}` : ''}`,
+  ]
+    .filter(Boolean)
+    .join('; ')
+
+const tallyAsText = (tally) =>
+  Object.entries(tally)
+    .map(([k, n]) => `${n} ${k}`)
+    .join(', ')
+
 // A Sweep's report for a person: the same facts as --full, as lines.
-function reportAsText({ sweep, checklist, documents, log }) {
+function reportAsText({ sweep, checklist, documents, mentions, candidates, counts, log }) {
   return [
     `Sweep ${sweep.id}`,
     `${sweep.entity.name}, ${sweep.category.title}. Started by ${sweep.started_by} on ${stamp(sweep.created_at)}. ${
@@ -115,6 +167,12 @@ function reportAsText({ sweep, checklist, documents, log }) {
     ...checklistAsText(checklist),
     '',
     `Documents: ${documents.new} new, ${documents.changed} changed, ${documents.unchanged} unchanged.`,
+    '',
+    'Mentions',
+    ...mentions.map((d) => `  ${String(d.mentions).padStart(4)}  ${d.url}`),
+    '',
+    `Candidates: judged ${tallyAsText(counts.judged)}; waiting ${tallyAsText(counts.waiting)}.`,
+    ...candidates.map((c) => `  ${c.title} (${c.key}, ${c.category.key}): ${standingAsText(c)}`),
     '',
     'Log',
     ...log.map((l) => `  ${stamp(l.at)}  ${l.action.padEnd(22)} ${l.message}`),
@@ -164,6 +222,17 @@ const commands = {
       offline: offline(values),
     }),
   'documents text': (db, { positionals }) => documentText(db, positionals[0]),
+  'mentions record': (db, { values, input }) => recordMentions(db, { sweepId: values.sweep, documentId: values.document, mentions: input() }),
+  'candidates record': (db, { values, input }) => recordCandidates(db, { sweepId: values.sweep, candidates: input() }),
+  'candidates find': (db, { values }) =>
+    findCandidates(db, {
+      entity: values.entity,
+      key: values.key,
+      text: values.text,
+      externalId: values['external-id'],
+      category: values.category,
+      waitingFor: values['waiting-for'],
+    }),
 }
 
 const offline = (values) => values.offline || process.env.INVENTORY_OFFLINE === '1'
@@ -181,6 +250,11 @@ const options = {
   obtained: { type: 'string' },
   title: { type: 'string' },
   offline: { type: 'boolean' },
+  document: { type: 'string' },
+  key: { type: 'string' },
+  text: { type: 'string' },
+  'external-id': { type: 'string' },
+  'waiting-for': { type: 'string' },
 }
 
 await run({ argv: process.argv.slice(2), help: HELP, options, commands })
