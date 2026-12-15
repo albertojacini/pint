@@ -6,7 +6,7 @@
 export const PROVISION_STATUSES = ['planned', 'active', 'suspended', 'ended'] as const
 export type ProvisionStatus = (typeof PROVISION_STATUSES)[number]
 
-export const INITIATIVE_STATUSES = ['planned', 'in_progress', 'delivered', 'dropped'] as const
+export const INITIATIVE_STATUSES = ['announced', 'planned', 'in_progress', 'delivered', 'dropped'] as const
 export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number]
 
 // What an initiative does to a provision it targets.

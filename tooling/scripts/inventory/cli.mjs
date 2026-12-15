@@ -22,6 +22,7 @@ import {
   recordCandidates,
   findCandidates,
 } from './store.mjs'
+import { approvalTable } from './approval.mjs'
 
 export const HELP = `pnpm inventory <command> [options]
 
@@ -40,6 +41,13 @@ Commands
       (an interrupted Sweep is resumed this way), or a new one once the last
       is approved. A Category below the root is refused. Prints the Sweep;
       its id is what the commands below take.
+
+  sweep approval <sweep id> [--full]
+      The approval table, where every Sweep ends: every Verdict the Sweep
+      gave, rejections included; its pending Edits, least sure first; the
+      questions waiting for the user; how many Candidates of the Entity under
+      the root are open, by what they wait for. Decide the Edits with
+      \`pnpm research edits\`, then approve the Sweep. --full: as JSON.
 
   sweep approve <sweep id>
       Close the Sweep: the user has decided on what it proposed.
@@ -109,8 +117,14 @@ Commands
       both. A Verdict given alone ends the wait.
       A Candidate under another root Category than the Sweep's is recorded
       waiting for a first-look; its Verdict is that root's Sweep's.
+      status: only when a Document read states it. Of a Provision, planned |
+      active | suspended | ended; of an Initiative, announced | planned |
+      in_progress | delivered | dropped. An announced Initiative needs a
+      Mention from a Document published outside the Entity's own sites.
       parent_key: a Provision's parent. external_ids: { "<scheme>": "<id>" }.
       mentions: ids of the Mentions behind it, added to those already there.
+      A Mention added to a Candidate that has its record makes its Document
+      one of the record's sources.
 
   candidates find --entity <id|slug|name> [--key <key>] [--text <wording>]
                   [--external-id <id>] [--category <id|key|title>]
@@ -179,6 +193,24 @@ function reportAsText({ sweep, checklist, documents, mentions, candidates, count
   ].join('\n')
 }
 
+// The approval table for a person: the same facts as --full, as lines.
+function approvalAsText({ sweep, verdicts, edits, questions, open }) {
+  return [
+    `Approval of Sweep ${sweep.id}: ${sweep.entity.name}, ${sweep.category.title}${sweep.open ? '' : ' (approved)'}`,
+    '',
+    `Verdicts (${verdicts.length})`,
+    ...verdicts.map((c) => `  ${c.verdict.padEnd(12)} ${c.title} (${c.key}, ${c.category.key}): ${c.reason}`),
+    '',
+    `Pending Edits, least sure first (${edits.length})`,
+    ...edits.map((e) => `  ${e.confidence.toFixed(2)}  ${e.id}  ${e.operation} ${e.candidate?.title ?? e.target_id} in ${e.target_table}`),
+    '',
+    `Questions (${questions.length})`,
+    ...questions.map((c) => `  ${c.title} (${c.key}): ${c.waiting_on}`),
+    '',
+    `Open: ${tallyAsText(open)}.`,
+  ].join('\n')
+}
+
 // The coverage table for a person: one line per root Category.
 function coverageAsText(rows) {
   const width = Math.max(...rows.map((r) => r.category.title.length))
@@ -195,6 +227,10 @@ function coverageAsText(rows) {
 
 const commands = {
   'sweep start': (db, { values, by }) => startSweep(db, { entity: values.entity, category: values.category, by }),
+  'sweep approval': async (db, { values, positionals }) => {
+    const table = await approvalTable(db, positionals[0])
+    return values.full ? table : approvalAsText(table)
+  },
   'sweep approve': (db, { positionals, by }) => approveSweep(db, { sweepId: positionals[0], by }),
   'sweep report': async (db, { values, positionals }) => {
     const report = await sweepReport(db, positionals[0])

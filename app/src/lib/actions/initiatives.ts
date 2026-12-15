@@ -146,7 +146,8 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       title: row.title,
       tagline: row.tagline,
       avatarUrl: row.avatarUrl,
-      status: row.status,
+      // Until #42 shows no status: a record without one reads as the old default.
+      status: row.status ?? 'planned',
       relevance: row.relevance,
       startedOn: row.startedOn,
       targetOn: row.targetOn,
@@ -160,7 +161,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       provisions: targets
         .filter((t) => t.initiativeId === row.id)
         .map((t) => ({ id: t.id, title: t.title, slug: t.slug, effect: t.effect })),
-      verdict: getDeliveryVerdict(row, today),
+      verdict: getDeliveryVerdict({ ...row, status: row.status ?? 'planned' }, today),
     }
   })
 }
