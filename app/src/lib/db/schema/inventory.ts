@@ -21,6 +21,7 @@ import { documents } from './sources'
 // ============================================================================
 
 export const INVENTORY_CHECKLIST_OUTCOMES = ['read', 'unavailable', 'not-applicable'] as const
+export const INVENTORY_DOCUMENT_CHANGES = ['new', 'changed', 'unchanged'] as const
 export const INVENTORY_VERDICTS = ['provision', 'initiative', 'neither', 'other-entity'] as const
 export const INVENTORY_WAITING_FOR = ['first-look', 'document', 'answer'] as const
 
@@ -99,6 +100,11 @@ export const inventoryChecklistEntryDocuments = pgTable(
     documentId: uuid('document_id')
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
+    // What collecting the address found. new: its first Document; changed: its
+    // text differs from its last Document, so this is a new one and the last
+    // stays; unchanged: same text as its last Document, which is the one
+    // linked, and nothing was stored.
+    change: text('change', { enum: INVENTORY_DOCUMENT_CHANGES }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .default(sql`clock_timestamp()`)
       .notNull(),

@@ -4,8 +4,21 @@
  * shell over store.mjs; `--help` prints the text below.
  */
 
+import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { run } from '../db/command-line.mjs'
-import { startSweep, approveSweep, sweepReport, sweepCoverage } from './store.mjs'
+import {
+  startSweep,
+  approveSweep,
+  sweepReport,
+  sweepCoverage,
+  addChecklistEntries,
+  closeChecklistEntry,
+  sweepChecklist,
+  collectDocument,
+  supplyDocument,
+  documentText,
+} from './store.mjs'
 
 export const HELP = `pnpm inventory <command> [options]
 
@@ -29,14 +42,50 @@ Commands
       Close the Sweep: the user has decided on what it proposed.
 
   sweep report <sweep id> [--full]
-      The story of a Sweep, from its rows and its log. --full: as JSON.
+      The story of a Sweep, from its rows and its log: its Checklist, each
+      entry with its outcome and its Documents (new, changed or unchanged, how
+      obtained, own or outside), and the log. --full: as JSON.
 
   sweep coverage --entity <id|slug|name> [--full]
       Each root Category of the Entity with its last approved Sweep and the
       Sweep open on it now. --full: as JSON.
 
+  checklist add --sweep <id>                                    (JSON input)
+      Add places to look, at the start or as the Sweep goes. One already on
+      the Checklist is left as it is. Input: an array of { "place", "url"? }
+      place: its name, unique in the Sweep ("Service catalogue").
+
+  checklist close --sweep <id> --place <place> --outcome <outcome> [--reason <text>]
+      Say how a place ended: read | unavailable | not-applicable. The last two
+      need the reason, in one sentence.
+
+  checklist show --sweep <id>
+      The Checklist, each entry with its outcome and its Documents.
+
+  documents fetch --sweep <id> --place <place> --url <url> [--offline]
+      Fetch an address as a browser would (HTML and PDF to text) and store it
+      as a Document under that Checklist entry. A text unchanged since the
+      address's last Document stores nothing ("change": "unchanged"); a changed
+      text is a new Document and the old one stays. Fails saying how the
+      address answered: then supply the page (below) or close the entry as
+      unavailable. Prints the Document without its text, with its Publisher
+      and whether it is the Entity's own.
+
+  documents add --sweep <id> --place <place> --url <url> --from <path>
+                [--obtained browser|supplied] [--title <title>]
+      Store a page or file obtained another way as the Document of <url>, the
+      same way as a fetched one: text read through the user's browser
+      (--obtained browser), or a file the user supplies (default).
+      --from: an .html, .pdf, or any other file read as text.
+
+  documents text <document id>
+      A stored Document with its text, to read it for Mentions.
+
 Options
 
+  --offline       Fetch nothing: serve only stored Documents (the address's
+                  last one) and refuse everything else. Also on when
+                  INVENTORY_OFFLINE=1. For the evaluation.
   --prod          Target production, read from .env.prod. Default: the local
                   database, or DATABASE_URL.
   --by <name>     Who is running or deciding. Default: $USER.
@@ -45,13 +94,27 @@ Options
 
 const stamp = (at) => (at ? new Date(at).toISOString().slice(0, 16).replace('T', ' ') : '')
 
+// A Checklist for a person: each entry, its outcome, then its Documents.
+const checklistAsText = (checklist) =>
+  checklist.flatMap((e) => [
+    `  ${(e.outcome ?? 'not done').padEnd(14)} ${e.place}${e.reason ? `: ${e.reason}` : ''}`,
+    ...e.documents.map(
+      (d) => `      ${d.change.padEnd(9)} ${d.obtained.padEnd(8)} ${(d.own ? 'own' : 'outside').padEnd(7)} ${d.url} (${d.publisher})`
+    ),
+  ])
+
 // A Sweep's report for a person: the same facts as --full, as lines.
-function reportAsText({ sweep, log }) {
+function reportAsText({ sweep, checklist, documents, log }) {
   return [
     `Sweep ${sweep.id}`,
     `${sweep.entity.name}, ${sweep.category.title}. Started by ${sweep.started_by} on ${stamp(sweep.created_at)}. ${
       sweep.open ? 'Open.' : `Approved by ${sweep.approved_by} on ${stamp(sweep.approved_at)}.`
     }`,
+    '',
+    'Checklist',
+    ...checklistAsText(checklist),
+    '',
+    `Documents: ${documents.new} new, ${documents.changed} changed, ${documents.unchanged} unchanged.`,
     '',
     'Log',
     ...log.map((l) => `  ${stamp(l.at)}  ${l.action.padEnd(22)} ${l.message}`),
@@ -83,8 +146,41 @@ const commands = {
     const rows = await sweepCoverage(db, { entity: values.entity })
     return values.full ? rows : coverageAsText(rows)
   },
+  'checklist add': (db, { values, input }) => addChecklistEntries(db, { sweepId: values.sweep, entries: input() }),
+  'checklist close': (db, { values }) =>
+    closeChecklistEntry(db, { sweepId: values.sweep, place: values.place, outcome: values.outcome, reason: values.reason }),
+  'checklist show': (db, { values }) => sweepChecklist(db, values.sweep),
+  'documents fetch': (db, { values }) =>
+    collectDocument(db, { sweepId: values.sweep, place: values.place, url: values.url, offline: offline(values) }),
+  'documents add': (db, { values }) =>
+    supplyDocument(db, {
+      sweepId: values.sweep,
+      place: values.place,
+      url: values.url,
+      file: basename(values.from),
+      bytes: readFileSync(values.from),
+      obtained: values.obtained,
+      title: values.title,
+      offline: offline(values),
+    }),
+  'documents text': (db, { positionals }) => documentText(db, positionals[0]),
 }
 
-const options = { entity: { type: 'string' }, category: { type: 'string' }, full: { type: 'boolean' } }
+const offline = (values) => values.offline || process.env.INVENTORY_OFFLINE === '1'
+
+const options = {
+  entity: { type: 'string' },
+  category: { type: 'string' },
+  full: { type: 'boolean' },
+  sweep: { type: 'string' },
+  place: { type: 'string' },
+  outcome: { type: 'string' },
+  reason: { type: 'string' },
+  url: { type: 'string' },
+  from: { type: 'string' },
+  obtained: { type: 'string' },
+  title: { type: 'string' },
+  offline: { type: 'boolean' },
+}
 
 await run({ argv: process.argv.slice(2), help: HELP, options, commands })
