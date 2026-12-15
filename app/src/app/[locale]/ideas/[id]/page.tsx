@@ -177,13 +177,15 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
                   </div>
                   <div className="flex items-start justify-between gap-2">
                     <SectionL2Title>{provision.provisionTitle}</SectionL2Title>
-                    <Badge variant={
-                      provision.status === 'active' ? 'default' :
-                      provision.status === 'ended' ? 'destructive' :
-                      'outline'
-                    }>
-                      {provision.status}
-                    </Badge>
+                    {provision.status && (
+                      <Badge variant={
+                        provision.status === 'active' ? 'default' :
+                        provision.status === 'ended' ? 'destructive' :
+                        'outline'
+                      }>
+                        {provision.status}
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span>{provision.entityName}</span>

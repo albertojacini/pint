@@ -3,6 +3,7 @@
 import { db } from '@/lib/db/client'
 import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
 import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
+import type { ProvisionStatus } from '@/lib/domain/government'
 
 // Tag type definition
 export type Tag = {
@@ -31,7 +32,8 @@ export type ProvisionWithTags = {
   tagline: string | null
   avatarUrl: string | null
   types: ProvisionType[]
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   ideaId: string | null
   ideaTitle: string | null
@@ -280,8 +282,7 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
     tagline: provision.tagline,
     avatarUrl: provision.avatarUrl,
     types: typesByProvision[provisionId] || [],
-    // Until #42 shows no status: a record without one reads as the old default.
-    status: provision.status ?? 'active',
+    status: provision.status,
     relevance: provision.relevance,
     ideaId: provision.ideaId,
     ideaTitle: provision.ideaTitle,
@@ -303,7 +304,8 @@ export type ProvisionTreeNode = {
   slug: string
   title: string
   parentId: string | null
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   types: ProvisionType[]
   children: ProvisionTreeNode[]
@@ -328,8 +330,6 @@ export async function getProvisionTreeByEntity(entityId: string): Promise<Provis
 
   const nodes: ProvisionTreeNode[] = rows.map(r => ({
     ...r,
-    // Until #42 shows no status: a record without one reads as the old default.
-    status: r.status ?? 'active',
     types: typesByProvision[r.id] || [],
     children: [],
   }))
@@ -483,7 +483,8 @@ export type TemporalProvision = {
   title: string
   tagline: string | null
   avatarUrl: string | null
-  status: string
+  // Null when no Document read states it
+  status: ProvisionStatus | null
   relevance: number | null
   startsOn: string | null
   endsOn: string | null
@@ -536,8 +537,6 @@ export async function getTemporalProvisions(entityId: string): Promise<TemporalP
 
   return rows.map(r => ({
     ...r,
-    // Until #42 shows no status: a record without one reads as the old default.
-    status: r.status ?? 'active',
     score: Number(r.score),
     highlights: r.highlights as { items: Array<{ label: string; value: string }> } | null,
     types: typesByProvision[r.id] || [],

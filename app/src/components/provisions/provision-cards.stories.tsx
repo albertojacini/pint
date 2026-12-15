@@ -58,7 +58,8 @@ const minimalProvision = {
   types: [
     { id: 'pt_3', code: 'regulation', label: 'Regulation', description: null, icon: null, color: null },
   ],
-  status: 'active',
+  // No Document read states its status: no status icon
+  status: null,
   relevance: 4,
   ideaId: null,
   ideaTitle: null,
