@@ -4,8 +4,7 @@
  * A thin shell over categories.mjs; `--help` prints the text below.
  */
 
-import { parseArgs } from 'node:util'
-import { resolveTarget, describeTarget, connect } from '../db/target.mjs'
+import { run } from '../db/command-line.mjs'
 import { syncCategories, findCategories, inTransaction, dryRun } from './categories.mjs'
 import { categoriesTree } from './tree.mjs'
 
@@ -39,34 +38,17 @@ Options
   --help          Print this.
 `
 
-const OPTIONS = {
-  prod: { type: 'boolean', default: false },
-  help: { type: 'boolean', default: false },
-  commit: { type: 'boolean', default: false },
-  text: { type: 'string' },
-}
-
-const COMMANDS = {
-  sync: async (db, o) => ({
-    committed: o.commit,
-    ...(await (o.commit ? inTransaction : dryRun)(db, () => syncCategories(db, categoriesTree))),
+const commands = {
+  sync: async (db, { values }) => ({
+    committed: values.commit,
+    ...(await (values.commit ? inTransaction : dryRun)(db, () => syncCategories(db, categoriesTree))),
   }),
-  find: (db, o) => findCategories(db, { text: o.text }),
+  find: (db, { values }) => findCategories(db, { text: values.text }),
 }
 
-const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true })
-const command = COMMANDS[positionals[0]]
-if (values.help || !command) {
-  console.log(HELP)
-  // Not process.exit: it can cut a long text short when stdout is a pipe.
-  process.exitCode = values.help ? 0 : 1
-} else {
-  const target = resolveTarget({ prod: values.prod })
-  console.error(describeTarget(target))
-  const db = await connect(target)
-  try {
-    console.log(JSON.stringify(await command(db, values), null, 2))
-  } finally {
-    await db.end()
-  }
-}
+await run({
+  argv: process.argv.slice(2),
+  help: HELP,
+  options: { commit: { type: 'boolean', default: false }, text: { type: 'string' } },
+  commands,
+})

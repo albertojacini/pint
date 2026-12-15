@@ -65,6 +65,9 @@ async function transaction(db, fn, { keep }) {
   }
 }
 
+/** Whether the connection is inside a transaction (inTransaction or dryRun) now. */
+export const inATransaction = (db) => (depths.get(db) ?? 0) > 0
+
 /**
  * Run `fn` as one piece of work on the connection: all of what it writes is
  * kept, or, if it throws, none of it. They nest.

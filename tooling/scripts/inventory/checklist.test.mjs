@@ -9,6 +9,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
+import { inTransaction } from '../db/sql.mjs'
 import { startSite, PAGE, PAGE_TEXT } from './test-site.mjs'
 import {
   startSweep,
@@ -161,6 +162,11 @@ test('a fetch that fails stores nothing and says how the address answered', asyn
   assert.deepEqual(entry.documents, [])
   const { log } = await sweepReport(db, sweep.id)
   assert.equal(log.at(-1).action, 'document.failed')
+  // Inside a caller's transaction, the failure's log line would be rolled back with it: refused.
+  await assert.rejects(
+    inTransaction(db, () => collectDocument(db, { sweepId: sweep.id, place: 'Markets', url: `${site.url}/missing` })),
+    /transaction/
+  )
 })
 
 test('a page or file the user supplies is stored like a fetched one, marked as such', async () => {

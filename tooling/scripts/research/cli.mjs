@@ -5,7 +5,7 @@
  */
 
 import { run } from '../db/command-line.mjs'
-import { proposeEdits, pendingEdits, decideEdits, applyEdits } from './edits.mjs'
+import { proposeEdits, pendingEdits, decideEdits, approveThrough, applyEdits } from './edits.mjs'
 
 export const HELP = `pnpm research <command> [options]
 
@@ -47,8 +47,9 @@ Commands
       An Edit giving an Initiative status announced needs a Mention of it
         from a Document published outside the Entity's own sites.
       confidence: 0 to 1, how sure you are.
-      payload: column -> value; on a create, set over what comes from the
-        Candidate.
+      payload: column -> value. On a create, only title, tagline or
+        category_id, set over what comes from the Candidate: status and
+        first-named day come from the Candidate alone.
 
   edits pending [--sweep <id>]
       Pending Edits for approval, least sure first, each with its Candidate.
@@ -56,6 +57,11 @@ Commands
   edits approve <edit id>... | --sweep <id>
   edits reject  <edit id>... | --sweep <id>
       Decide pending Edits: the ones named, or all pending Edits of a Sweep.
+
+  edits approve --sweep <id> --through <edit id>
+      "Approve everything above this line": the Sweep's pending Edits in the
+      approval table's order (least sure first, then as proposed), up to and
+      including that Edit. The ones below stay pending.
 
   edits apply <edit id>... | --sweep <id>
       Write approved Edits to the tables Pint shows, one transaction each, in
@@ -77,9 +83,12 @@ const named = ({ values, positionals }) => (positionals.length ? { ids: position
 const commands = {
   'edits propose': (db, { values, input, by }) => proposeEdits(db, { by, sweepId: values.sweep, edits: input() }),
   'edits pending': (db, { values }) => pendingEdits(db, { sweepId: values.sweep }),
-  'edits approve': (db, args) => decideEdits(db, { ...named(args), decision: 'approved', by: args.by }),
+  'edits approve': (db, args) =>
+    args.values.through
+      ? approveThrough(db, { sweepId: args.values.sweep, editId: args.values.through, by: args.by })
+      : decideEdits(db, { ...named(args), decision: 'approved', by: args.by }),
   'edits reject': (db, args) => decideEdits(db, { ...named(args), decision: 'rejected', by: args.by }),
   'edits apply': (db, args) => applyEdits(db, named(args)),
 }
 
-await run({ argv: process.argv.slice(2), help: HELP, options: { sweep: { type: 'string' } }, commands })
+await run({ argv: process.argv.slice(2), help: HELP, options: { sweep: { type: 'string' }, through: { type: 'string' } }, commands })

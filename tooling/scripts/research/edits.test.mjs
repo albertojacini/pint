@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
 import { proposeEdits, pendingEdits, decideEdits, applyEdits } from './edits.mjs'
-import { startSweep, recordCandidates, findCandidates, addChecklistEntries, supplyDocument, recordMentions } from '../inventory/store.mjs'
+import { startSweep, recordCandidates, findCandidates, findCategory, addChecklistEntries, supplyDocument, recordMentions } from '../inventory/store.mjs'
 
 // Not the Entity and root pairs the Inventory's tests sweep: the files run at
 // once, and an Entity has one open Sweep per root Category.
@@ -114,6 +114,22 @@ test('a Candidate judged an Initiative becomes an Initiative with its Category, 
   assert.deepEqual(
     [initiative.title, initiative.slug, initiative.status, initiative.category_id, day(initiative.first_named_on)],
     ['Prolungamento M1', c.key, 'in_progress', c.category.id, '2019-03-04']
+  )
+})
+
+test("a create's payload sets only title, tagline and Category over the Candidate's; status and first-named day come from the Candidate alone", async () => {
+  const c = await accepted({ key: key('bike-sharing'), title: 'BikeMi', verdict: 'initiative', status: undefined })
+  for (const payload of [{ status: 'planned' }, { first_named_on: '2020-01-01' }, { slug: 'altro' }, { entity_id: c.id }, { administration_id: c.id }]) {
+    await assert.rejects(propose(c, { payload }), new RegExp(`A create sets only title, tagline, category_id.*not ${Object.keys(payload)[0]}`))
+  }
+  await assert.rejects(propose(c, { payload: { tagline: 'x'.repeat(101) } }), /100/)
+  const [edit] = await propose(c, { payload: { title: 'BikeMi, bike sharing', tagline: 'Biciclette condivise', category_id: 'public-transport' } })
+  await decideEdits(db, { ids: [edit.id], decision: 'approved', by: BY })
+  await applyEdits(db, { ids: [edit.id] })
+  const stored = await row('gov_initiatives', (await candidate(c.key)).initiative_id)
+  assert.deepEqual(
+    [stored.title, stored.tagline, stored.category_id, stored.status],
+    ['BikeMi, bike sharing', 'Biciclette condivise', (await findCategory(db, 'public-transport')).id, null]
   )
 })
 
@@ -354,7 +370,7 @@ test("a remove Edit deletes a record that was never right; its Candidate is kept
     proposeEdits(db, { by: BY, sweepId, edits: [{ operation: 'remove', candidate_id: c.id, confidence: 0.7 }] }),
     /rejecting Verdict/
   )
-  await recordCandidates(db, { sweepId, candidates: [{ key: c.key, verdict: 'neither', reason: 'A campaign, not a service' }] })
+  await recordCandidates(db, { sweepId, candidates: [{ key: c.key, verdict: 'neither', reason: 'A campaign, not a service', reopen: { user: 'It is a campaign' } }] })
   const applied = await decided({ operation: 'remove', candidate_id: c.id })
 
   assert.deepEqual([applied.state, applied.target_id], ['applied', provision_id])
@@ -367,8 +383,6 @@ test('an Initiative given status announced by an Edit needs a Mention published 
   const own = await document('Nuova linea tranviaria annunciata')
   const [m] = await recordMentions(db, { sweepId, documentId: own.id, mentions: [{ wording: 'Nuova linea tranviaria' }] })
   const c = await accepted({ key: key('tranvia'), title: 'Nuova linea tranviaria', verdict: 'initiative', status: undefined, mentions: [m.id] })
-  // A create whose payload says announced.
-  await assert.rejects(propose(c, { payload: { status: 'announced' } }), /outside/)
   await create(c)
   // A status Edit to announced.
   await assert.rejects(

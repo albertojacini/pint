@@ -141,7 +141,7 @@ test('a Sweep closes only once every Checklist entry is accounted for and every 
   await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }), new RegExp(`${TAG}-custodi.*no record`))
   await recordCandidates(db, {
     sweepId: sweep.id,
-    candidates: [{ key: `${TAG}-custodi`, verdict: 'other-entity', other_entity: 'Comune di Milano', reason: 'The user: the Comune runs it' }],
+    candidates: [{ key: `${TAG}-custodi`, verdict: 'other-entity', other_entity: 'Comune di Milano', reason: 'The Comune runs it', reopen: { user: 'The Comune runs it' } }],
   })
   assert.equal((await approveSweep(db, { sweepId: sweep.id, by: BY })).open, false)
 })

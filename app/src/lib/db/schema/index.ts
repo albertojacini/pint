@@ -31,19 +31,12 @@ export {
   govPipelineEdits,
 } from './gov-pipeline'
 
-// inventory
-export {
-  inventorySweeps,
-  inventoryChecklistEntries,
-  inventoryChecklistEntryDocuments,
-  inventoryMentions,
-  inventoryCandidates,
-  inventoryCandidateMentions,
-  inventorySweepLog,
-} from './inventory'
-
-// research
-export { researchEdits } from './research'
+// Not exported: inventory.ts (inventory_*) and research.ts (research_edits).
+// The app is given no access to them: RLS shuts them to everyone but the
+// database owner, and this client connects as the owner, so the only guard is
+// that the app does not know them. Only the scripts in tooling/scripts read
+// and write them. schema/app-access.test.ts checks nothing under src imports
+// them; drizzle.config.ts lists them for drizzle-kit.
 
 // taxonomy
 export { categories, tags, taggables } from './taxonomy'

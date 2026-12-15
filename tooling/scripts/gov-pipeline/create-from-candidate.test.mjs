@@ -27,6 +27,7 @@ after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
+    await db.query(`DELETE FROM gov_initiatives WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM gov_pipeline_runs WHERE run_by = $1`, [RUN_BY])
     await db.query(`DELETE FROM gov_pipeline_candidates WHERE key LIKE $1`, [`${TAG}-%`])
   } finally {
@@ -119,4 +120,21 @@ test('a Candidate whose create Edit was rejected can be proposed again', async (
   await decideEdits(db, { ids: [first.id], decision: 'reject', by: 'Tester' })
   const [second] = await proposeEdits(db, { runId, edits: [create] })
   assert.equal(second.state, 'pending')
+})
+
+test('a create that gives no status writes the old defaults: active for a Provision, planned for an Initiative', async () => {
+  const { id: runId } = await startRun(db, { entity: ENTITY, request: 'sweep', runBy: RUN_BY })
+  const { rows: [milano] } = await db.query(`SELECT id FROM gov_entities WHERE name = $1`, [ENTITY])
+  const [provision, initiative] = [key('bike-sharing'), key('nuova-piscina')]
+  await proposeEdits(db, {
+    runId,
+    edits: [
+      { operation: 'create', target_table: 'gov_provisions', payload: { entity_id: milano.id, title: 'Bike sharing', slug: provision }, class: 'identity', confidence: 1 },
+      { operation: 'create', target_table: 'gov_initiatives', payload: { entity_id: milano.id, title: 'Nuova piscina', slug: initiative }, class: 'identity', confidence: 1 },
+    ],
+  })
+  await decideEdits(db, { runId, decision: 'approve', by: 'Tester' })
+  await applyEdits(db, { runId })
+  assert.equal((await provisionWithSlug(provision)).status, 'active')
+  assert.equal((await db.query(`SELECT status FROM gov_initiatives WHERE slug = $1`, [initiative])).rows[0].status, 'planned')
 })

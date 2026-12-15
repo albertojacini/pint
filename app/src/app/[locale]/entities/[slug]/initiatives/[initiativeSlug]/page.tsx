@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation'
-import { Link } from '@/i18n/navigation'
 import { getTranslations, getFormatter, getLocale } from 'next-intl/server'
 import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
@@ -8,6 +7,7 @@ import { PageTitle } from '@/components/custom-ui/typography'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordSources } from '@/components/sources/record-sources'
+import { InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
 import { getRecordSources } from '@/lib/actions/sources'
 import { getStorageUrl } from '@/lib/storage'
@@ -33,7 +33,8 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const [entity] = await db.select().from(entities).where(idStartsWith(entities.id, entityIdPrefix))
   if (!entity) notFound()
 
-  const initiative = await getInitiativeByIdPrefix(initiativeIdPrefix)
+  // Under another Entity's address, an Initiative is not found.
+  const initiative = await getInitiativeByIdPrefix(initiativeIdPrefix, entity.id)
   if (!initiative) notFound()
 
   const sources = await getRecordSources({ initiativeId: initiative.id })
@@ -48,11 +49,11 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
     initiative.endedOn
       ? ti('endedOn', { date: formatDate(initiative.endedOn) })
       : initiative.targetOn && ti('promisedFor', { date: formatDate(initiative.targetOn) }),
-  ].filter(Boolean)
+  ].filter((fact): fact is string => Boolean(fact))
   const marks = [
     initiative.verdict.timing === 'late' && ti('late'),
     initiative.verdict.budget === 'over' && ti('overBudget'),
-  ].filter(Boolean)
+  ].filter((mark): mark is string => Boolean(mark))
 
   return (
     <div>
@@ -77,13 +78,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
           <div className="flex-1">
             <PageTitle>{initiative.title}</PageTitle>
             {initiative.tagline && <p className="text-muted-foreground">{initiative.tagline}</p>}
-            {(facts.length > 0 || marks.length > 0) && (
-              <p className="text-sm text-muted-foreground mt-1">
-                {facts.join(' · ')}
-                {facts.length > 0 && marks.length > 0 && ' · '}
-                {marks.length > 0 && <span className="text-amber-600">{marks.join(', ')}</span>}
-              </p>
-            )}
+            <InitiativeFacts facts={facts} marks={marks} className="mt-1" />
           </div>
         </div>
       </div>
@@ -96,19 +91,14 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
 
       {initiative.provisions.length > 0 && (
         <SectionL1 title={ti('targets')}>
-          <ul className="divide-y divide-border/50">
-            {initiative.provisions.map((provision) => (
-              <li key={provision.id} className="py-2 flex items-baseline gap-2">
-                <Link
-                  href={provisionPath(provision.entity, provision)}
-                  className="text-sm text-primary hover:underline"
-                >
-                  {provision.title}
-                </Link>
-                <span className="text-xs text-muted-foreground">{ti(provision.effect)}</span>
-              </li>
-            ))}
-          </ul>
+          <InitiativeTargets
+            targets={initiative.provisions.map((provision) => ({
+              id: provision.id,
+              title: provision.title,
+              href: provisionPath(provision.entity, provision),
+              effect: ti(provision.effect),
+            }))}
+          />
         </SectionL1>
       )}
 

@@ -8,7 +8,7 @@ import {
   administrations,
   entities,
 } from '@/lib/db/schema'
-import { eq, inArray, desc, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, desc, type SQL } from 'drizzle-orm'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
 import {
@@ -58,9 +58,15 @@ export async function getInitiativesByEntity(entityId: string): Promise<Initiati
 }
 
 // The initiative an address names, by the first characters of its id (see
-// initiativePath). Null when there is none.
-export async function getInitiativeByIdPrefix(idPrefix: string): Promise<InitiativeSummary | null> {
-  const [initiative] = await loadInitiatives(idStartsWith(initiatives.id, idPrefix))
+// initiativePath), among the initiatives of the entity the address names.
+// Null when that entity has none: an initiative is shown only under its own.
+export async function getInitiativeByIdPrefix(
+  idPrefix: string,
+  entityId: string
+): Promise<InitiativeSummary | null> {
+  const [initiative] = await loadInitiatives(
+    and(idStartsWith(initiatives.id, idPrefix), eq(initiatives.entityId, entityId))!
+  )
   return initiative ?? null
 }
 
