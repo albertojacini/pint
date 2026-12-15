@@ -56,6 +56,10 @@ const slugFree = (table) => async (db, { entity_id, slug }) => {
  * - candidateKind / candidateLink: which Candidates describe rows of this
  *   table, and the Candidate column that points at the row. A table without
  *   them has no Candidates: its create Edits give the whole row, with sources.
+ * - defaultStatus: the status a create that gives none writes. The column
+ *   lost its database default when status became optional for the Inventory
+ *   (20261215140000_inventory_records.sql); this pipeline's enrichment
+ *   conditions (ENRICHED) still expect one.
  * - readOnly: columns no Edit may set.
  * - label: the columns that tell a reviewer which row an Edit is about.
  * - fromCandidate: the payload of a create Edit made from a Candidate.
@@ -71,6 +75,7 @@ export const TARGETS = {
   gov_provisions: {
     candidateKind: 'provision',
     candidateLink: 'provision_id',
+    defaultStatus: 'active',
     readOnly: ['id', 'created_at', 'updated_at'],
     label: ['id', 'title', 'slug'],
     fromCandidate,
@@ -85,6 +90,7 @@ export const TARGETS = {
   gov_initiatives: {
     candidateKind: 'initiative',
     candidateLink: 'initiative_id',
+    defaultStatus: 'planned',
     readOnly: ['id', 'created_at', 'updated_at'],
     label: ['id', 'title', 'slug'],
     fromCandidate,
@@ -586,6 +592,8 @@ async function write(db, { operation, target_table, target_id, merge_source_id, 
   )
   if (operation === 'create') {
     await TARGETS[target_table].beforeCreate?.(db, payload)
+    const { defaultStatus } = TARGETS[target_table]
+    if (defaultStatus && values.status == null) values.status = defaultStatus
     return (await insert(db, target_table, values)).id
   }
   if (operation === 'merge') {

@@ -15,7 +15,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { UUID, one, all, update, insert, defined, inTransaction } from '../db/sql.mjs'
+import { UUID, one, all, update, insert, defined, inTransaction, inATransaction } from '../db/sql.mjs'
 import { fetchText, textOfFile } from './fetch.mjs'
 
 // ============================================================================
@@ -325,6 +325,57 @@ async function publisherOf(db, url) {
   return { id, name, entity_id }
 }
 
+/**
+ * Declare a site the Sweep's Entity's own: every Document on its host, or
+ * under it (a subdomain), already stored or to come, is then the Entity's own,
+ * and any other is outside. Without it every Document is outside, and an
+ * announced Initiative is never refused. The host joins the Publisher that
+ * already has it, else the Entity's Publisher, else a new Publisher named
+ * after the Entity; a Publisher made for an address under the host before it
+ * was declared becomes the Entity's too. Declaring a site again writes
+ * nothing; a site another Entity declared is refused.
+ * @param {{ sweepId: string, host?: string, url?: string }} options
+ *   host, or an address on the site ("www." is dropped).
+ * @returns {{ host, publisher: { id, name, hosts }, changed: boolean }}
+ */
+export async function declareOwnSite(db, { sweepId, host, url }) {
+  const sweep = await openSweep(db, sweepId)
+  if (!host && !url) throw new Error('Name the site: host or url')
+  host = hostOf(url ?? `https://${host}`)
+  const entity = sweep.entity
+  return inTransaction(db, async () => {
+    const holder = await one(db, `SELECT id, name, hosts, entity_id FROM sou_publishers WHERE $1 = ANY(hosts)`, [host])
+    if (holder?.entity_id && holder.entity_id !== entity.id) {
+      const other = await findEntity(db, holder.entity_id)
+      throw new Error(`${host} is ${other.name}'s own site (Publisher ${holder.name}), not ${entity.name}'s`)
+    }
+    let publisher = holder
+    let changed = false
+    if (holder && !holder.entity_id) {
+      publisher = await update(db, 'sou_publishers', holder.id, { entity_id: entity.id, updated_at: new Date() })
+      changed = true
+    } else if (!holder) {
+      const own = await one(db, `SELECT id FROM sou_publishers WHERE entity_id = $1 ORDER BY created_at LIMIT 1`, [entity.id])
+      publisher = own
+        ? await one(db, `UPDATE sou_publishers SET hosts = hosts || $2::text, updated_at = now() WHERE id = $1 RETURNING *`, [own.id, host])
+        : await insert(db, 'sou_publishers', { name: entity.name, url: `https://${host}`, publisher_type: 'official', hosts: [host], entity_id: entity.id })
+      changed = true
+    }
+    // Publishers made for an address under the host before it was declared.
+    const under = await all(
+      db,
+      `UPDATE sou_publishers SET entity_id = $1, updated_at = now()
+       WHERE entity_id IS NULL AND cardinality(hosts) > 0
+         AND NOT EXISTS (SELECT 1 FROM unnest(hosts) h WHERE h NOT LIKE '%.' || $2) RETURNING id`,
+      [entity.id, host]
+    )
+    if (changed || under.length) {
+      await log(db, sweepId, 'site.own', `${host} declared ${entity.name}'s own site`, { host, publisher_id: publisher.id, entity_id: entity.id })
+    }
+    return { host, publisher: { id: publisher.id, name: publisher.name, hosts: publisher.hosts }, changed: changed || under.length > 0 }
+  })
+}
+
 /** The latest snapshot of an address, if any. */
 const latestDocument = (db, url) =>
   one(db, `SELECT id, content_hash FROM sou_documents WHERE url = $1 AND content_hash IS NOT NULL ORDER BY fetched_at DESC, created_at DESC LIMIT 1`, [url])
@@ -395,7 +446,8 @@ const OFFLINE = 'Offline: only stored Documents are served'
  * a Checklist entry of the Sweep (see storeDocument for when nothing is
  * stored). A fetch that fails stores nothing, is logged, and throws saying
  * how the address answered: the entry is then left unavailable, or the page
- * is supplied (supplyDocument).
+ * is supplied (supplyDocument). Refused inside a caller's transaction, whose
+ * rollback would take the failure's log line with it.
  * @param {{ sweepId: string, place: string, url: string, offline?: boolean }} options
  *   place: the Checklist entry it is collected under.
  *   offline: fetch nothing; serve the address's last stored Document, and
@@ -405,6 +457,7 @@ const OFFLINE = 'Offline: only stored Documents are served'
  *   or unchanged.
  */
 export async function collectDocument(db, { sweepId, place, url, offline = false }) {
+  if (inATransaction(db)) throw new Error('Collect a Document outside any transaction: a failed fetch is logged, and a rollback would lose the line')
   const sweep = await openSweep(db, sweepId)
   const entry = await checklistEntry(db, sweepId, place)
   if (offline) {
@@ -589,6 +642,19 @@ export const STATUSES = {
   initiative: ['announced', 'planned', 'in_progress', 'delivered', 'dropped'],
 }
 
+// A Verdict that gets a record -> the table the record is in, and the column
+// that points at the record, on a Candidate and in gov_record_documents.
+export const RECORD_OF = {
+  provision: { table: 'gov_provisions', link: 'provision_id' },
+  initiative: { table: 'gov_initiatives', link: 'initiative_id' },
+}
+
+// The table a record is in -> its kind, as a Candidate's Verdict and a polymorphic type.
+export const KIND_OF = { gov_provisions: 'provision', gov_initiatives: 'initiative' }
+
+// gov_provisions.tagline takes at most 100 characters; an Initiative's is held to the same line.
+export const TAGLINE_MAX = 100
+
 // The fields of a Candidate a caller sets, besides its key, Category and Mentions.
 const CANDIDATE_FIELDS = [
   'title',
@@ -621,8 +687,6 @@ const CANDIDATE = `
            '[]'::jsonb) AS mentions
   FROM inventory_candidates c JOIN tax_categories k ON k.id = c.category_id`
 
-const TAGLINE_MAX = 100
-
 // What a Candidate must say for itself, beyond what the table checks.
 function checkCandidate(c) {
   const where = `Candidate "${c.key}"`
@@ -637,22 +701,25 @@ function checkCandidate(c) {
   if (c.verdict === 'other-entity' && !c.other_entity?.trim()) throw new Error(`${where}: another Entity's, so name it in other_entity`)
   if (c.waiting_for === 'document' && !c.waiting_on?.trim()) throw new Error(`${where} waits for a Document: name the place in waiting_on`)
   if (c.waiting_for === 'answer' && !c.waiting_on?.trim()) throw new Error(`${where} waits for an answer: put the question in waiting_on`)
-  // gov_provisions.tagline takes at most 100 characters; an Initiative's is held to the same line.
   if (c.tagline && c.tagline.length > TAGLINE_MAX) throw new Error(`${where}: tagline of ${c.tagline.length} characters, over ${TAGLINE_MAX}`)
   if (c.parent_key && c.verdict === 'initiative') throw new Error(`${where}: only a Provision has a parent`)
   const statuses = STATUSES[c.verdict]
-  if (c.status && statuses && !statuses.includes(c.status)) {
+  if (c.status && !statuses) throw new Error(`${where}: a status is only on a Candidate judged a Provision or an Initiative, not ${c.verdict ?? 'one with no Verdict'}`)
+  if (c.status && !statuses.includes(c.status)) {
     throw new Error(`${where}: status "${c.status}" is not one a ${c.verdict} can have (${statuses.join(', ')})`)
   }
 }
 
 /**
- * Whether one of the Candidates' Mentions is in a Document whose Publisher is
- * not the Entity: the test an announced Initiative must pass, here and when
- * an Edit gives a record that status (research/edits.mjs).
- * @param {string[]} candidateIds  @param {string} entityId
+ * An announced Initiative is recorded only when it is discussed on its own
+ * outside the government's pages: one of its Candidates' Mentions must be in
+ * a Document whose Publisher is not the Entity. Checked here on a Candidate,
+ * and in research/edits.mjs when an Edit gives a record that status. Throws.
+ * @param {{ kind: 'provision'|'initiative', status?: string, candidateIds: string[],
+ *           entityId: string, what: string }} options  what: names the thing in the error.
  */
-export async function mentionedOutside(db, candidateIds, entityId) {
+export async function checkAnnounced(db, { kind, status, candidateIds, entityId, what }) {
+  if (kind !== 'initiative' || status !== 'announced') return
   const outside = await one(
     db,
     `SELECT 1 FROM inventory_candidate_mentions cm
@@ -662,20 +729,33 @@ export async function mentionedOutside(db, candidateIds, entityId) {
      WHERE cm.candidate_id = ANY($1::uuid[]) AND p.entity_id IS DISTINCT FROM $2 LIMIT 1`,
     [candidateIds, entityId]
   )
-  return Boolean(outside)
-}
-
-export const ANNOUNCED_NEEDS_OUTSIDE = 'an announced Initiative needs a Mention from a Document published outside the Entity\'s own sites'
-
-// An announced Initiative is recorded only when it is discussed on its own
-// outside the government's pages: one of its Mentions must be in a Document
-// whose Publisher is not the Entity.
-async function checkAnnounced(db, row) {
-  if (row.verdict !== 'initiative' || row.status !== 'announced') return
-  if (!(await mentionedOutside(db, [row.id], row.entity_id))) throw new Error(`Candidate "${row.key}": ${ANNOUNCED_NEEDS_OUTSIDE}`)
+  if (!outside) throw new Error(`${what}: an announced Initiative needs a Mention from a Document published outside the Entity's own sites`)
 }
 
 const candidateById = (db, id) => one(db, `${CANDIDATE} WHERE c.id = $1`, [id])
+
+// What reopens a Verdict already given, checked: { document } a Document this
+// Sweep collected new or changed, or { user } what the user said. Anything
+// else, or nothing, is refused: re-running a Sweep does not reshuffle the
+// inventory. @returns the reopening, for the log.
+async function checkReopening(db, sweepId, key, before, after, reopen) {
+  const where = `Candidate "${key}": its Verdict is ${before}; giving it ${after}`
+  const how = 'reopen it with { "document": <id of a Document this Sweep found new or changed> } or { "user": "<what the user said>" }'
+  if (reopen?.user !== undefined) {
+    if (!reopen.user?.trim()) throw new Error(`${where} needs the user's words: ${how}`)
+    return { user: reopen.user }
+  }
+  if (!reopen?.document) throw new Error(`${where} reopens it: ${how}`)
+  await collectedBy(db, sweepId, reopen.document)
+  const fresh = await one(
+    db,
+    `SELECT 1 FROM inventory_checklist_entry_documents l JOIN inventory_checklist_entries e ON e.id = l.checklist_entry_id
+     WHERE e.sweep_id = $1 AND l.document_id = $2 AND l.change IN ('new', 'changed')`,
+    [sweepId, reopen.document]
+  )
+  if (!fresh) throw new Error(`${where}: Document ${reopen.document} is unchanged since an earlier Sweep, so it cannot reopen it; ${how}`)
+  return { document: reopen.document }
+}
 
 // One line for the log: where a Candidate stands.
 const standing = (c) =>
@@ -693,6 +773,10 @@ const standing = (c) =>
  * for that root's Sweep: it can be recorded waiting (first-look), never given
  * a Verdict here.
  *
+ * A Verdict already given is changed only when the Candidate says what
+ * reopens it (`reopen`), and the log line says which; otherwise it is
+ * refused, so repeating a Sweep never reshuffles the inventory.
+ *
  * An Initiative with status `announced` is refused unless one of its Mentions
  * is in a Document published outside the Entity's own sites. When a Mention
  * is attached to a Candidate that already has its record, the Mention's
@@ -700,7 +784,7 @@ const standing = (c) =>
  * @param {{ sweepId: string, candidates: object[] }} options
  *   Each: { key, title, category, names?, verdict?, reason?, other_entity?,
  *   waiting_for?, waiting_on?, tagline?, status?, first_named_on?,
- *   parent_key?, external_ids?, mentions? }
+ *   parent_key?, external_ids?, mentions?, reopen? }
  *   category: id, key or title, down to the leaf; with title, required on a new Candidate.
  *   verdict: provision | initiative | neither | other-entity, with reason in
  *   one line; other-entity names the Entity in other_entity.
@@ -708,9 +792,13 @@ const standing = (c) =>
  *   (waiting_on: the question).
  *   external_ids: { scheme: id }, e.g. { "cup": "B41E..." }.
  *   mentions: ids of Mentions behind it, added to those already there.
+ *   reopen: required to change a Verdict already given: { document: id } a
+ *   Document this Sweep collected new or changed that shows the facts
+ *   changed, or { user: "what the user said" }.
  *   status: of a Provision, planned | active | suspended | ended; of an
  *   Initiative, announced | planned | in_progress | delivered | dropped. Only
- *   when a Document read states it.
+ *   when a Document read states it; refused on any other Verdict, and dropped
+ *   when the Verdict changes to one.
  * @returns the Candidates as stored, in the order given, as `findCandidates`.
  */
 export async function recordCandidates(db, { sweepId, candidates }) {
@@ -723,9 +811,15 @@ export async function recordCandidates(db, { sweepId, candidates }) {
       if (!before && (!input.title || !input.category)) throw new Error(`Candidate "${input.key}" is new: it needs a title and a category`)
       const fields = defined(Object.fromEntries(CANDIDATE_FIELDS.map((f) => [f, input[f]])))
       if (fields.verdict && input.waiting_for === undefined) Object.assign(fields, { waiting_for: null, waiting_on: null })
+      // A status is a record's: a Verdict that gets none drops the one stored.
+      if (fields.verdict && !STATUSES[fields.verdict] && input.status === undefined && before?.status) fields.status = null
       const category = await findCategory(db, input.category ?? before.category_id)
       fields.category_id = category.id
       checkCandidate({ ...before, ...fields, key: input.key })
+      const reopened =
+        before?.verdict && fields.verdict && fields.verdict !== before.verdict
+          ? await checkReopening(db, sweepId, input.key, before.verdict, fields.verdict, input.reopen)
+          : null
       if (fields.verdict && category.root_id !== sweep.category.id) {
         const root = await findCategory(db, category.root_id)
         throw new Error(
@@ -745,13 +839,15 @@ export async function recordCandidates(db, { sweepId, candidates }) {
         )
         if (added) linked.push(mentionId)
       }
-      await checkAnnounced(db, row)
+      await checkAnnounced(db, { kind: row.verdict, status: row.status, candidateIds: [row.id], entityId: row.entity_id, what: `Candidate "${row.key}"` })
       if (!before || changed.length || linked.length) {
-        await log(db, sweepId, before ? 'candidate.changed' : 'candidate.recorded', `${row.title} (${row.key}): ${standing(row)}`, {
+        const by = reopened && (reopened.user ? `the user: ${reopened.user}` : `Document ${reopened.document}`)
+        await log(db, sweepId, before ? 'candidate.changed' : 'candidate.recorded', `${row.title} (${row.key}): ${standing(row)}${by ? `; reopened by ${by}` : ''}`, {
           candidate_id: row.id,
           key: row.key,
           changed: before ? changed : null,
           mentions: linked,
+          ...(reopened && { reopened }),
         })
       }
       // An accepted Candidate with a record: its new Mentions' Documents are the record's sources.
@@ -773,25 +869,40 @@ export async function recordCandidates(db, { sweepId, candidates }) {
  */
 export async function linkRecordDocuments(db, candidateId, sweepId) {
   const c = await one(db, `SELECT id, key, title, verdict, provision_id, initiative_id FROM inventory_candidates WHERE id = $1`, [candidateId])
-  const [column, recordId] =
-    c.verdict === 'provision' ? ['provision_id', c.provision_id] : c.verdict === 'initiative' ? ['initiative_id', c.initiative_id] : []
+  const column = RECORD_OF[c.verdict]?.link
+  const recordId = column && c[column]
   if (!recordId) return 0
-  const added = await all(
+  const documents = await all(
     db,
-    `INSERT INTO gov_record_documents (${column}, document_id)
-     SELECT DISTINCT $1::uuid, m.document_id FROM inventory_candidate_mentions cm
-     JOIN inventory_mentions m ON m.id = cm.mention_id WHERE cm.candidate_id = $2
-     ON CONFLICT DO NOTHING RETURNING document_id`,
-    [recordId, candidateId]
+    `SELECT DISTINCT m.document_id FROM inventory_candidate_mentions cm JOIN inventory_mentions m ON m.id = cm.mention_id WHERE cm.candidate_id = $1`,
+    [candidateId]
   )
+  const added = await linkSources(db, c.verdict, recordId, documents.map((d) => d.document_id))
   if (sweepId && added.length) {
     await log(db, sweepId, 'record.sources', `${c.title} (${c.key}): ${added.length} Document${added.length === 1 ? '' : 's'} linked as sources`, {
       candidate_id: c.id,
       [column]: recordId,
-      documents: added.map((d) => d.document_id),
+      documents: added,
     })
   }
   return added.length
+}
+
+/**
+ * Link a record to Documents as its sources (gov_record_documents); a link
+ * already there is left as it is. Here and for the Documents an applied Edit
+ * names (research/edits.mjs).
+ * @param {'provision'|'initiative'} kind
+ * @returns the ids of the Documents newly linked.
+ */
+export async function linkSources(db, kind, recordId, documentIds) {
+  const added = await all(
+    db,
+    `INSERT INTO gov_record_documents (${RECORD_OF[kind].link}, document_id) SELECT $1, unnest($2::uuid[])
+     ON CONFLICT DO NOTHING RETURNING document_id`,
+    [recordId, documentIds]
+  )
+  return added.map((d) => d.document_id)
 }
 
 // A stored or given value, comparable: a day as YYYY-MM-DD (pg reads a date

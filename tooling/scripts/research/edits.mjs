@@ -14,16 +14,16 @@
  */
 
 import { one, all, insert, update, inTransaction } from '../db/sql.mjs'
-import { linkRecordDocuments, findCategory, mentionedOutside, ANNOUNCED_NEEDS_OUTSIDE, STATUSES } from '../inventory/store.mjs'
-
-// Candidate's Verdict -> the table its record is in, and the Candidate's link to it.
-const RECORD_OF = {
-  provision: { table: 'gov_provisions', link: 'provision_id' },
-  initiative: { table: 'gov_initiatives', link: 'initiative_id' },
-}
-
-// The table a record is in -> its kind, as a Candidate's Verdict and a polymorphic type.
-const KIND_OF = { gov_provisions: 'provision', gov_initiatives: 'initiative' }
+import {
+  linkRecordDocuments,
+  linkSources,
+  findCategory,
+  checkAnnounced,
+  STATUSES,
+  RECORD_OF,
+  KIND_OF,
+  TAGLINE_MAX,
+} from '../inventory/store.mjs'
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -121,7 +121,26 @@ async function checkDocuments(db, operation, ids = []) {
 // What an update may set on a record, as columns: its identity and its place.
 // Status has its own Edit; everything else is enrichment's.
 const UPDATABLE = ['title', 'tagline', 'category_id', 'parent_id']
-const TAGLINE_MAX = 100
+
+// What a create's payload may set over what comes from its Candidate: a
+// wording or a Category corrected at approval. Status and first-named day come
+// from the Candidate alone (read in a Document), and the rest is the record's
+// identity.
+const CREATE_SETS = ['title', 'tagline', 'category_id']
+
+// The payload of a create, checked, with category_id as an id.
+async function createPayload(db, payload) {
+  const unknown = Object.keys(payload).filter((f) => !CREATE_SETS.includes(f))
+  if (unknown.length) {
+    throw new Error(
+      `A create sets only ${CREATE_SETS.join(', ')} over its Candidate's (status and first-named day come from the Candidate): not ${unknown.join(', ')}`
+    )
+  }
+  const checked = { ...payload }
+  if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
+  if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
+  return checked
+}
 
 // The payload of an update, checked, with category_id as an id (a key or a
 // title is accepted) and parent_id a Provision of the same Entity.
@@ -143,12 +162,9 @@ async function updatePayload(db, { table, row }, payload) {
   return changed
 }
 
-// An Initiative given status announced passes the test its Candidate would:
-// one of the Mentions of a Candidate of it is published outside the Entity.
-async function checkAnnouncedRecord(db, { table, status, candidateIds, entityId, title }) {
-  if (table !== 'gov_initiatives' || status !== 'announced') return
-  if (!(await mentionedOutside(db, candidateIds, entityId))) throw new Error(`"${title}": ${ANNOUNCED_NEEDS_OUTSIDE}`)
-}
+// A record given status announced passes the test its Candidate would.
+const checkAnnouncedRecord = async (db, { table, row, status }) =>
+  checkAnnounced(db, { kind: KIND_OF[table], status, candidateIds: await candidatesOf(db, table, row.id), entityId: row.entity_id, what: `"${row.title}"` })
 
 const candidatesOf = async (db, table, recordId) =>
   (await all(db, `SELECT id FROM inventory_candidates WHERE ${RECORD_OF[KIND_OF[table]].link} = $1`, [recordId])).map((c) => c.id)
@@ -174,8 +190,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     )
     if (waiting) throw new Error(`Candidate "${candidate.key}" already has a create Edit waiting (${waiting.id})`)
     const { record } = await recordFromCandidate(db, candidate)
-    await checkAnnouncedRecord(db, { table: target.table, status: payload.status ?? record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, title: candidate.title })
-    return { ...base, target_table: target.table }
+    await checkAnnounced(db, { kind: candidate.verdict, status: record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, what: `"${candidate.title}"` })
+    return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
   if (!['update', 'status', 'merge', 'remove'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge or remove`)
@@ -189,13 +205,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     const kind = KIND_OF[target.table]
     if (!STATUSES[kind].includes(payload.status)) throw new Error(`status "${payload.status}" is not one a ${kind} can have (${STATUSES[kind].join(', ')})`)
     if (payload.status === target.row.status) throw new Error(`A status Edit that writes nothing: ${target.row.title} is already ${payload.status}`)
-    await checkAnnouncedRecord(db, {
-      table: target.table,
-      status: payload.status,
-      candidateIds: await candidatesOf(db, target.table, target.row.id),
-      entityId: target.row.entity_id,
-      title: target.row.title,
-    })
+    await checkAnnouncedRecord(db, { ...target, status: payload.status })
     return stored
   }
 
@@ -235,7 +245,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   - create: the record of an accepted Candidate (candidate_id), which has
  *     none yet and no create waiting. The row starts from the Candidate
  *     (Entity, title, slug = key, tagline, Category, parent's record; status
- *     and first-named day when read); payload fields are set over it.
+ *     and first-named day when read, from the Candidate alone); the payload may
+ *     set title, tagline or category_id (an id, key or title) over it.
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
  *   - update: payload sets title, tagline, category_id (an id, key or title)
@@ -308,6 +319,23 @@ export async function decideEdits(db, { ids, sweepId, decision, by }) {
   })
 }
 
+/**
+ * "Approve everything above this line": approve a Sweep's pending Edits in
+ * the approval table's order (pendingEdits: least sure first, then as
+ * proposed), up to and including the Edit named. The ones below stay pending.
+ * @param {{ sweepId: string, editId: string, by: string }} options
+ * @returns the Edits approved, in the table's order.
+ */
+export async function approveThrough(db, { sweepId, editId, by }) {
+  if (!sweepId || !editId) throw new Error('Name the Sweep and the Edit that is the line')
+  const table = await pendingEdits(db, { sweepId })
+  const line = table.findIndex((e) => e.id === editId)
+  if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of Sweep ${sweepId}`)
+  const ids = table.slice(0, line + 1).map((e) => e.id)
+  const decided = await decideEdits(db, { ids, decision: 'approved', by })
+  return ids.map((id) => decided.find((e) => e.id === id))
+}
+
 // Point everything that refers to record `from` of `table` at record `to`:
 // every foreign key to the table, found in the catalog (Candidates of both
 // pipelines, children's parent, an Initiative's targets, sources), and the
@@ -362,39 +390,20 @@ async function removeRecord(db, table, id) {
   await db.query(`DELETE FROM ${table} WHERE id = $1`, [id])
 }
 
-// Link a record to Documents as its sources. @returns how many were added.
-async function linkSources(db, table, recordId, documentIds) {
-  const column = RECORD_OF[KIND_OF[table]].link
-  const added = await all(
-    db,
-    `INSERT INTO gov_record_documents (${column}, document_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING RETURNING document_id`,
-    [recordId, documentIds]
-  )
-  return added.length
-}
-
 // Write one approved Edit on an existing record, in the caller's transaction.
 // The record is looked up again: one gone since it was proposed is refused.
 async function writeOnRecord(db, edit) {
   const found = await findRecord(db, edit.target_id)
   if (!found || found.table !== edit.target_table) throw new Error(`Edit ${edit.id}: No record ${edit.target_id} in ${edit.target_table}`)
   if (edit.operation === 'update' || edit.operation === 'status') {
-    if (edit.payload.status) {
-      await checkAnnouncedRecord(db, {
-        table: found.table,
-        status: edit.payload.status,
-        candidateIds: await candidatesOf(db, found.table, found.row.id),
-        entityId: found.row.entity_id,
-        title: found.row.title,
-      })
-    }
+    await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     await update(db, found.table, found.row.id, { ...edit.payload, updated_at: new Date() })
-    await linkSources(db, found.table, found.row.id, edit.document_ids)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
     await repoint(db, found.table, edit.merge_source_id, found.row.id)
     await db.query(`DELETE FROM ${found.table} WHERE id = $1`, [edit.merge_source_id])
-    await linkSources(db, found.table, found.row.id, edit.document_ids)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else {
     await removeRecord(db, found.table, found.row.id)
   }
@@ -426,8 +435,8 @@ export async function applyEdits(db, { ids, sweepId }) {
       if (edit.operation === 'create') {
         const candidate = await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [edit.candidate_id])
         const { table, record } = await recordFromCandidate(db, candidate, { applying: true })
-        await checkAnnouncedRecord(db, { table, status: edit.payload.status ?? record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, title: candidate.title })
-        const row = await insert(db, table, { ...record, ...edit.payload })
+        await checkAnnounced(db, { kind: candidate.verdict, status: record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, what: `"${candidate.title}"` })
+        const row = await insert(db, table, { ...record, ...(await createPayload(db, edit.payload)) })
         await update(db, 'inventory_candidates', candidate.id, { [RECORD_OF[candidate.verdict].link]: row.id, updated_at: new Date() })
         await linkRecordDocuments(db, candidate.id, edit.sweep_id)
         ;[targetId, title] = [row.id, row.title]

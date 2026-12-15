@@ -16,6 +16,7 @@ import {
   closeChecklistEntry,
   sweepChecklist,
   earlierPlaces,
+  declareOwnSite,
   collectDocument,
   supplyDocument,
   documentText,
@@ -25,6 +26,7 @@ import {
   openMentions,
   recordCandidates,
   findCandidates,
+  KIND_OF,
 } from './store.mjs'
 import { approvalTable } from './approval.mjs'
 
@@ -94,6 +96,13 @@ Commands
       (latest first) and the addresses collected under it. What a new
       Checklist starts from, besides the advice for the type of Entity.
 
+  sites declare --sweep <id> (--host <host> | --url <url>)
+      Declare a site the Sweep's Entity's own: every Document on that host
+      or under it (a subdomain), stored or to come, is then the Entity's own
+      ("own": true); any other is outside. Do it when a Document on the
+      Entity's own site comes back "own": false. Declaring again writes
+      nothing; a site another Entity declared is refused.
+
   documents fetch --sweep <id> --place <place> --url <url> [--offline]
       Fetch an address as a browser would (HTML and PDF to text) and store it
       as a Document under that Checklist entry. A text unchanged since the
@@ -143,7 +152,7 @@ Commands
         { "key", "title", "category", "names"?, "verdict"?, "reason"?,
           "other_entity"?, "waiting_for"?, "waiting_on"?, "tagline"?,
           "status"?, "first_named_on"?, "parent_key"?, "external_ids"?,
-          "mentions"? }
+          "mentions"?, "reopen"? }
       title and category (id, key or title, down to the leaf): required on a
       new Candidate.
       verdict: provision | initiative | neither | other-entity, with its
@@ -151,10 +160,15 @@ Commands
       waiting_for: first-look | document (waiting_on: the place) | answer
       (waiting_on: the question). A Candidate has a Verdict, a wait, or
       both. A Verdict given alone ends the wait.
+      reopen: required to change a Verdict already given, and logged:
+      { "document": "<id>" } a Document this Sweep collected new or changed
+      that shows the facts changed, or { "user": "<what the user said>" }.
+      Without it a changed Verdict is refused.
       A Candidate under another root Category than the Sweep's is recorded
       waiting for a first-look; its Verdict is that root's Sweep's.
       tagline: one line, at most 100 characters.
-      status: only when a Document read states it. Of a Provision, planned |
+      status: only when a Document read states it, and only on a Candidate
+      judged a Provision or an Initiative. Of a Provision, planned |
       active | suspended | ended; of an Initiative, announced | planned |
       in_progress | delivered | dropped. An announced Initiative needs a
       Mention from a Document published outside the Entity's own sites.
@@ -228,7 +242,8 @@ function sinceAsText({ previous, places, documents, candidates, edits, no_longer
   ]
 }
 
-const noLongerSeenAsText = (r) => `${r.title} (${r.table === 'gov_provisions' ? 'Provision' : 'Initiative'} ${r.slug}; Candidate ${r.candidate.key})`
+const noLongerSeenAsText = (r) => `${r.title} (${capitalized(KIND_OF[r.table])} ${r.slug}; Candidate ${r.candidate.key})`
+const capitalized = (word) => word[0].toUpperCase() + word.slice(1)
 
 function reportAsText({ sweep, since, checklist, documents, mentions, candidates, first_look, counts, log }) {
   return [
@@ -326,6 +341,7 @@ const commands = {
     closeChecklistEntry(db, { sweepId: values.sweep, place: values.place, outcome: values.outcome, reason: values.reason }),
   'checklist show': (db, { values }) => sweepChecklist(db, values.sweep),
   'checklist earlier': (db, { values }) => earlierPlaces(db, { entity: values.entity }),
+  'sites declare': (db, { values }) => declareOwnSite(db, { sweepId: values.sweep, host: values.host, url: values.url }),
   'documents fetch': (db, { values }) =>
     collectDocument(db, { sweepId: values.sweep, place: values.place, url: values.url, offline: offline(values) }),
   'documents add': (db, { values }) =>
@@ -370,6 +386,7 @@ const options = {
   outcome: { type: 'string' },
   reason: { type: 'string' },
   url: { type: 'string' },
+  host: { type: 'string' },
   from: { type: 'string' },
   obtained: { type: 'string' },
   title: { type: 'string' },

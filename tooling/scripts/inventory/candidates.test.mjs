@@ -264,3 +264,13 @@ test('the report shows Mentions per Document and the Candidates the Sweep judged
     ['sweep.started', 'mentions.recorded', 'candidate.recorded', 'candidate.recorded', 'candidate.recorded']
   )
 })
+
+test('a status is refused on a Candidate not judged a Provision or an Initiative', async () => {
+  const sweep = await sweepOn('energy-and-utilities')
+  const base = { title: 'Teleriscaldamento privato', category: 'heating', reason: 'Run by a company' }
+  await assert.rejects(recordCandidates(db, { sweepId: sweep.id, candidates: [{ ...base, key: key('neither'), verdict: 'neither', status: 'active' }] }), /status.*Provision or an Initiative/)
+  await assert.rejects(
+    recordCandidates(db, { sweepId: sweep.id, candidates: [{ ...base, key: key('waiting'), waiting_for: 'answer', waiting_on: 'Whose is it?', status: 'active' }] }),
+    /status.*Provision or an Initiative/
+  )
+})
