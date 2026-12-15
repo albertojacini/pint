@@ -29,7 +29,7 @@ const ENTITY = 'Comune di Milano'
 const TAG = `i${randomUUID().slice(0, 8)}`
 const RUN_BY = `test:${TAG}`
 const PAGE = ['https://example.org/opere/prolungamento-m1']
-// The tree in git: categories-tree.mjs
+// The tree in git: tooling/scripts/categories/tree.mjs
 const TRAFFIC = 'Transport and Infrastructure > Traffic Management'
 
 let db

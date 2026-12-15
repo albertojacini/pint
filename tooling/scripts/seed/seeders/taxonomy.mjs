@@ -8,8 +8,8 @@ import { loadData } from '../utils/data-loader.mjs'
 import { logger } from '../utils/logger.mjs'
 import { generateUUID } from '../utils/uuid.mjs'
 import { hasData, insertQuery } from '../utils/db-helpers.mjs'
-import { syncCategories, findCategories } from '../../gov-pipeline/pipeline.mjs'
-import { categoriesTree } from '../../gov-pipeline/categories-tree.mjs'
+import { syncCategories, findCategories } from '../../categories/categories.mjs'
+import { categoriesTree } from '../../categories/tree.mjs'
 
 /**
  * Seed policy classification domain
@@ -22,7 +22,7 @@ export async function seedTaxonomy(client, supabase, idMaps) {
 
   // ===== CATEGORIES =====
   // Not a fixture: the real tree, kept in git and written the same way to
-  // every database (`pnpm gov-pipeline categories sync`).
+  // every database (`pnpm categories sync`).
   logger.startSection('categories')
   await syncCategories(client, categoriesTree)
   const categories = await findCategories(client)
