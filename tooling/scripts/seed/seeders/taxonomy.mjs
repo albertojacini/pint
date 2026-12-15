@@ -26,8 +26,12 @@ export async function seedTaxonomy(client, supabase, idMaps) {
   logger.startSection('categories')
   await syncCategories(client, categoriesTree)
   const categories = await findCategories(client)
-  // Other seeders refer to a Category by its title.
-  for (const category of categories) idMaps.categories.set(category.title, category.id)
+  // Other seeders refer to a Category by its title (categories) or its key
+  // (categoryKeys).
+  for (const category of categories) {
+    idMaps.categories.set(category.title, category.id)
+    idMaps.categoryKeys.set(category.key, category.id)
+  }
   logger.endSection('categories', categories.length)
 
   // ===== TAGS =====
