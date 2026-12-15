@@ -1,6 +1,6 @@
 /**
  * The Category tree: Pint's policy areas. This file is the tree; a database
- * is made to match it with `pnpm gov-pipeline categories sync` (the seed does
+ * is made to match it with `pnpm categories sync` (the seed does
  * the same on the local database). To change the tree, change this file.
  *
  * Each node:

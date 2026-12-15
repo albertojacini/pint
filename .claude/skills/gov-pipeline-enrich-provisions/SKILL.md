@@ -44,7 +44,7 @@ The rules a request cannot go around:
 - **Identity belongs to the inventory.** Title, tagline, status, merging, splitting, and any doubt about whether something is one Provision go to `/gov-pipeline-inventory-provisions <entity> review <name>`.
 - **Four fields.** Start date, end date, Category, description. Changes, Events, Documents, Artifacts, analysis and icons belong to other work.
 - **Every fact is sourced.** The scripts refuse an `update` Edit that lacks a source for a field it writes. A value recalled from memory, or stated by the user without a page, is `TO VERIFY`, and the scripts hold that Edit's confidence at 0.5 or less.
-- **The Category comes from the existing tree.** A new Category is a separate change to the tree, made in `tooling/scripts/gov-pipeline/categories-tree.mjs` and reviewed like code; this skill names the Category it missed and goes on with the nearest ancestor.
+- **The Category comes from the existing tree.** A new Category is a separate change to the tree, made in `tooling/scripts/categories/tree.mjs` and reviewed like code; this skill names the Category it missed and goes on with the nearest ancestor.
 - **The user reviews before anything is applied.** Every run stops at Review.
 - **The scripts are the only write path.** One `update` Edit per Provision, holding only the fields it sets.
 

@@ -7,9 +7,9 @@
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveTarget, connect } from './target.mjs'
-import { syncCategories, findCategories, dryRun } from './pipeline.mjs'
-import { categoriesTree } from './categories-tree.mjs'
+import { resolveTarget, connect } from '../db/target.mjs'
+import { syncCategories, findCategories, dryRun } from './categories.mjs'
+import { categoriesTree } from './tree.mjs'
 
 let db
 

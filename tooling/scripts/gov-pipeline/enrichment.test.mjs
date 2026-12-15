@@ -25,7 +25,7 @@ import {
 const ENTITY = 'Comune di Milano'
 const TAG = `e${randomUUID().slice(0, 8)}`
 const RUN_BY = `test:${TAG}`
-// The tree in git: categories-tree.mjs
+// The tree in git: tooling/scripts/categories/tree.mjs
 const ROOT = 'Transport and Infrastructure'
 const TRAFFIC = `${ROOT} > Traffic Management`
 const ACCESS = `${TRAFFIC} > Access Restrictions`

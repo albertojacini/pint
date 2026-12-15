@@ -20,11 +20,7 @@ import {
   findInitiatives,
   findAdministrations,
   findCategories,
-  syncCategories,
-  inTransaction,
-  dryRun,
 } from './pipeline.mjs'
-import { categoriesTree } from './categories-tree.mjs'
 import { checkCandidates } from './check.mjs'
 
 export const HELP = `pnpm gov-pipeline <command> [options]
@@ -171,14 +167,7 @@ Commands
   categories find [--text <words>]
       The Category tree, the same for every Entity: each node with its id, its
       path from the root and a line on what belongs there. --text matches part
-      of a path, ignoring case.
-
-  categories sync [--commit]
-      Make the Category tree in the database match the one in git
-      (tooling/scripts/gov-pipeline/categories-tree.mjs), matching by key: new
-      keys are created, changed nodes are renamed or moved in place, keys no
-      longer in the file are deleted. Refused while anything points at a
-      Category to delete. Prints what changes; writes it only with --commit.
+      of a path, ignoring case. The tree is changed with "pnpm categories sync".
 
 Options
 
@@ -262,10 +251,6 @@ const COMMANDS = {
     }),
   'administrations find': (db, o) => findAdministrations(db, { entity: o.entity, on: o.on }),
   'categories find': (db, o) => findCategories(db, { text: o.text }),
-  'categories sync': async (db, o) => ({
-    committed: o.commit,
-    ...(await (o.commit ? inTransaction : dryRun)(db, () => syncCategories(db, categoriesTree))),
-  }),
 }
 
 async function main() {
