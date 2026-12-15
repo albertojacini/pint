@@ -1,11 +1,13 @@
 /**
  * Knowledge Domain Seeder
- * Seeds knowledge subsystem: publishers, documents, artifacts, and their relationships
- * Dependencies: provisions (gov_provisions)
+ * Seeds knowledge subsystem: publishers, documents, artifacts, and their relationships,
+ * and the Documents Provisions and Initiatives were found in (gov_record_documents)
+ * Dependencies: provisions and initiatives
  */
 
 import { loadData } from '../utils/data-loader.mjs'
 import { logger } from '../utils/logger.mjs'
+import { createHash } from 'node:crypto'
 import { generateUUID } from '../utils/uuid.mjs'
 import { hasData, insertQuery } from '../utils/db-helpers.mjs'
 
@@ -99,6 +101,10 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           'title',
           'url',
           'document_type',
+          'text',
+          'content_hash',
+          'fetched_at',
+          'obtained',
         ],
         values: [
           id,
@@ -106,8 +112,25 @@ export async function seedKnowledge(client, _supabase, idMaps) {
           doc.title,
           doc.url || null,
           doc.document_type || null,
+          doc.text ?? null,
+          // As the store hashes it: sha256 of the extracted text.
+          doc.text ? createHash('sha256').update(doc.text).digest('hex') : null,
+          doc.fetchedOn ?? null,
+          doc.obtained ?? null,
         ],
       })
+
+      // The records found in it: their sources.
+      for (const [kind, titles] of Object.entries(doc.sources ?? {})) {
+        const column = { provisions: 'provision_id', initiatives: 'initiative_id' }[kind]
+        for (const title of titles) {
+          await insertQuery(client, {
+            table: 'gov_record_documents',
+            columns: ['id', column, 'document_id'],
+            values: [generateUUID(), idMaps.lookup(kind, title), id],
+          })
+        }
+      }
 
       documentsCount++
       idMaps.documents.set(doc.title, id)

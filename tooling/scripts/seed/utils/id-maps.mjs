@@ -10,6 +10,7 @@ export function createIdMaps() {
   const maps = {
     users: new Map(),
     categories: new Map(),
+    categoryKeys: new Map(),
     entities: new Map(),
     tags: new Map(),
     goals: new Map(),

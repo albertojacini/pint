@@ -23,14 +23,6 @@ export {
   changes,
 } from './government'
 
-// gov-pipeline
-export {
-  govPipelineRuns,
-  govPipelineCandidates,
-  govPipelineMentions,
-  govPipelineEdits,
-} from './gov-pipeline'
-
 // Not exported: inventory.ts (inventory_*) and research.ts (research_edits).
 // The app is given no access to them: RLS shuts them to everyone but the
 // database owner, and this client connects as the owner, so the only guard is

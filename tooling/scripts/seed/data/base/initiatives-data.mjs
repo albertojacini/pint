@@ -12,6 +12,12 @@
  * - plannedCost / actualCost: the entity's own share, in whole units of currency.
  * - provisions: the provisions it creates, changes or ends. Can be empty, and
  *   can name a provision of another entity.
+ * - status: announced (named by the administration, no act yet), planned,
+ *   in_progress, delivered or dropped; left out when no Document states it.
+ * - firstNamedOn: the day the administration first named its end state.
+ * - category: the key of its Category in the tree. Optional.
+ * - Sources (gov_record_documents) are given on the Documents, in
+ *   knowledge-data.mjs.
  *
  * Titles must be unique: changes refer to initiatives by title.
  * The dates and cost shares here are illustrative.
@@ -37,6 +43,7 @@ export const initiatives = [
     entity: 'Comune di Milano',
     administration: 'Milan City Council 2021-2026',
     title: 'Prolungamento M1 Monza-Bettola',
+    category: 'metro',
     tagline: 'Progettazione e realizzazione dell\'estensione della M1 verso Monza',
     description:
       'Il Comune di Milano cura progettazione e realizzazione del **prolungamento della linea M1** dalla stazione di *Sesto FS* fino a **Monza-Bettola**, con *3 nuove stazioni* su un tracciato di *3,3 km*. L\'investimento complessivo è di *€560 milioni*, cofinanziato da Stato, Regione Lombardia e Comune. L\'opera servirà un bacino di *200.000 residenti* e punta a ridurre di *15.000 auto/giorno* il traffico sull\'asse Milano-Monza.',
@@ -53,6 +60,7 @@ export const initiatives = [
     // initiative, related to the Comune's one through the provision they both target.
     entity: 'Regione Lombardia',
     title: 'Cofinanziamento prolungamento M1',
+    category: 'metro',
     tagline: 'Quota regionale per l\'estensione della M1 verso Monza',
     description:
       'La **Regione Lombardia** cofinanzia il prolungamento della linea *M1* da Sesto FS a **Monza-Bettola**, realizzato dal Comune di Milano. Il contributo regionale copre una parte dei *€560 milioni* complessivi, insieme a Stato e Comune.',
@@ -91,6 +99,19 @@ export const initiatives = [
     targetOn: '2028-12-31',
     plannedCost: 120_000_000,
     currency: 'EUR',
+    provisions: [],
+  },
+  {
+    // Announced: the Comune named the end state, no act commits it yet, and it
+    // is discussed outside the Comune's pages (see its sources).
+    entity: 'Comune di Milano',
+    administration: 'Milan City Council 2021-2026',
+    title: 'Riapertura dei Navigli',
+    category: 'urban-regeneration',
+    tagline: 'Riapertura dei Navigli tombinati lungo la cerchia interna',
+    status: 'announced',
+    relevance: 6,
+    firstNamedOn: '2022-03-15',
     provisions: [],
   },
 ]

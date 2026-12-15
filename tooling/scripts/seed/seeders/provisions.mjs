@@ -82,7 +82,7 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_provisions',
-        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'avatar_url', 'status', 'relevance', 'idea_id', 'analysis', 'highlights', 'changelog', 'console', 'starts_on', 'ends_on'],
+        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'avatar_url', 'status', 'relevance', 'idea_id', 'analysis', 'highlights', 'changelog', 'console', 'starts_on', 'ends_on', 'category_id'],
         values: [
           id,
           entityId,
@@ -91,7 +91,7 @@ export async function seedProvisions(client, supabase, idMaps) {
           provision.description,
           provision.tagline || null,
           avatarUrl,
-          provision.status,
+          provision.status ?? null,
           provision.relevance || null,
           ideaId,
           provision.analysis || null,
@@ -99,7 +99,8 @@ export async function seedProvisions(client, supabase, idMaps) {
           JSON.stringify(provision.changelog || { items: [] }),
           provision.console ? JSON.stringify(provision.console) : null,
           provision.startsOn || null,
-          provision.endsOn || null
+          provision.endsOn || null,
+          provision.category ? idMaps.lookup('categoryKeys', provision.category) : null,
         ],
       })
 
@@ -166,7 +167,7 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_initiatives',
-        columns: ['id', 'entity_id', 'administration_id', 'title', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency'],
+        columns: ['id', 'entity_id', 'administration_id', 'title', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency', 'category_id', 'first_named_on'],
         values: [
           id,
           idMaps.lookup('entities', initiative.entity),
@@ -176,7 +177,7 @@ export async function seedProvisions(client, supabase, idMaps) {
           initiative.tagline || null,
           initiative.description || null,
           initiative.avatarUrl || null,
-          initiative.status,
+          initiative.status ?? null,
           initiative.relevance || null,
           initiative.startedOn || null,
           initiative.targetOn || null,
@@ -184,6 +185,8 @@ export async function seedProvisions(client, supabase, idMaps) {
           initiative.plannedCost ?? null,
           initiative.actualCost ?? null,
           initiative.currency || null,
+          initiative.category ? idMaps.lookup('categoryKeys', initiative.category) : null,
+          initiative.firstNamedOn || null,
         ],
       })
 

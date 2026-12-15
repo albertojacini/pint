@@ -9,10 +9,16 @@
  * - changelog is not written here: the seeder derives it from changes-data.mjs.
  * - slug: optional; the seeder makes one from the title when it is left out.
  * - parent: the title of the Provision it sits under, of the same entity.
+ * - status: left out when no Document states it (the Inventory records
+ *   status only when it reads it), as on 'Autostazioni'.
+ * - category: the key of its Category in the tree
+ *   (tooling/scripts/categories/tree.mjs). Optional.
+ * - Sources (gov_record_documents) are given on the Documents, in
+ *   knowledge-data.mjs.
  *
  * These are sample fixtures for development. They are not kept true: real
- * Provisions are researched and written to prod through the pipeline
- * (docs/adr/0001-prod-is-the-source-of-truth.md), never loaded from here.
+ * Provisions are researched by the Inventory and written to prod through
+ * Edits (docs/adr/0001-prod-is-the-source-of-truth.md), never loaded from here.
  */
 
 export const provisions = [
@@ -373,6 +379,7 @@ export const provisions = [
     tagline: 'Rete metropolitana di Milano, di proprietà comunale',
     description:
       'La **rete metropolitana di Milano** è di proprietà del Comune ed è gestita da *ATM*. Conta **5 linee** (*M1, M2, M3, M4, M5*) per oltre *110 km* di tracciato e collega il centro con i quartieri periferici e diversi comuni dell\'hinterland. Le linee *M4* e *M5* sono a guida automatica. La rete è l\'asse portante del trasporto pubblico cittadino.',
+    category: 'metro',
     types: ['infrastructure'],
     status: 'active',
     relevance: 9,
@@ -612,14 +619,15 @@ export const provisions = [
     },
   },
 
-  // Frozen on 2026-12-09 from the Milano transport Inventory, when it moved to
-  // the pipeline tables: identity only (title, tagline, status, parent).
+  // Frozen on 2026-12-09 from an early Milano transport inventory: identity
+  // only (title, tagline, status, parent), a Category on some.
   {
     entity: 'Comune di Milano',
     title: 'Zona a basse emissioni',
     slug: 'zona-a-basse-emissioni',
     tagline: 'Divieto di accesso e circolazione per i veicoli più inquinanti (Area B)',
     status: 'active',
+    category: 'traffic-management',
     types: [],
   },
   {
@@ -628,6 +636,7 @@ export const provisions = [
     slug: 'zone-a-traffico-limitato',
     tagline: 'Zone in cui possono entrare solo i veicoli autorizzati',
     status: 'active',
+    category: 'traffic-management',
     types: [],
   },
   {
@@ -660,6 +669,7 @@ export const provisions = [
     slug: 'parcheggi-pubblici',
     tagline: 'Parcheggi in struttura in concessione, residenziali e di interscambio',
     status: 'active',
+    category: 'parking',
     types: [],
   },
   {
@@ -730,6 +740,7 @@ export const provisions = [
     slug: 'trasporto-pubblico-locale',
     tagline: 'Reti e tariffe del trasporto pubblico urbano',
     status: 'active',
+    category: 'public-transport',
     types: [],
   },
   {
@@ -739,6 +750,7 @@ export const provisions = [
     tagline: 'Linea metropolitana M1',
     status: 'active',
     parent: 'Metropolitana',
+    category: 'metro',
     types: [],
   },
   {
@@ -766,6 +778,7 @@ export const provisions = [
     tagline: 'Linea metropolitana M4',
     status: 'active',
     parent: 'Metropolitana',
+    category: 'metro',
     types: [],
   },
   {
@@ -827,6 +840,7 @@ export const provisions = [
     slug: 'bike-sharing-pubblico',
     tagline: 'Servizio pubblico di biciclette in condivisione a stazioni fisse (BikeMi)',
     status: 'active',
+    category: 'shared-and-electric-mobility',
     types: [],
   },
   {
@@ -1058,7 +1072,6 @@ export const provisions = [
     title: 'Autostazioni',
     slug: 'autostazioni',
     tagline: 'Terminal degli autobus a lunga percorrenza',
-    status: 'active',
     types: [],
   },
   {

@@ -1,6 +1,14 @@
 /**
  * Knowledge - BASE dataset
- * Artifacts demonstrating different knowledge types extracted from sources
+ * Publishers, Documents, and Artifacts demonstrating different knowledge types
+ * extracted from them.
+ *
+ * Documents come in two shapes:
+ * - the Inventory's (text, fetchedOn, obtained): a snapshot of one address,
+ *   as the store writes it (tooling/scripts/inventory/store.mjs). `sources`
+ *   names the Provisions and Initiatives found in it, by title: their
+ *   gov_record_documents links, shown as sources on their pages.
+ * - older ones with no text, the Artifacts' sources.
  */
 
 export const sourcePublishers = [
@@ -38,6 +46,16 @@ export const sourcePublishers = [
     is_active: true,
   },
   {
+    // Outside every Entity: what an announced Initiative needs a Mention from.
+    name: 'MilanoToday',
+    description: 'Local news site for Milan',
+    url: 'https://www.milanotoday.it',
+    hosts: ['milanotoday.it'],
+    publisher_type: 'news',
+    language: 'it-IT',
+    is_active: true,
+  },
+  {
     name: 'Gazzetta Ufficiale',
     description: 'Official Gazette of the Italian Republic',
     url: 'https://www.gazzettaufficiale.it',
@@ -52,6 +70,49 @@ export const sourcePublishers = [
 ]
 
 export const sourceDocuments = [
+  {
+    publisher: 'Comune di Milano',
+    title: 'Area B: la zona a basse emissioni',
+    url: 'https://www.comune.milano.it/aree-tematiche/mobilita/area-b',
+    document_type: 'html',
+    fetchedOn: '2026-12-10',
+    obtained: 'fetched',
+    text: "Area B è la zona a traffico limitato più estesa d'Italia: copre gran parte del territorio comunale e vieta l'accesso e la circolazione ai veicoli più inquinanti. Il divieto è in vigore dal lunedì al venerdì, dalle 7.30 alle 19.30. Le telecamere ai varchi rilevano i veicoli in ingresso.",
+    sources: { provisions: ['Zona a basse emissioni', 'Zone a traffico limitato'] },
+  },
+  {
+    publisher: 'Comune di Milano',
+    title: 'Metropolitane: la rete e i prolungamenti',
+    url: 'https://www.comune.milano.it/argomenti/mobilita/metropolitane',
+    document_type: 'html',
+    fetchedOn: '2026-12-10',
+    obtained: 'browser',
+    text: "La rete metropolitana di Milano conta cinque linee, dalla M1 alla M5. La M4 collega Linate a San Cristoforo. Sono in corso i lavori per il prolungamento della M1 da Sesto FS a Monza Bettola, con tre nuove stazioni.",
+    sources: {
+      provisions: ['Metropolitana', 'Linea M1', 'Linea M4'],
+      initiatives: ['Prolungamento M1 Monza-Bettola'],
+    },
+  },
+  {
+    publisher: 'Regione Lombardia',
+    title: 'Prolungamento M1: il contributo regionale',
+    url: 'https://www.regione.lombardia.it/wps/portal/istituzionale/HP/DettaglioRedazionale/servizi-e-informazioni/cittadini/mobilita/prolungamento-m1',
+    document_type: 'pdf',
+    fetchedOn: '2026-12-11',
+    obtained: 'supplied',
+    text: "Regione Lombardia cofinanzia il prolungamento della linea M1 della metropolitana fino a Monza Bettola, insieme allo Stato e al Comune di Milano.",
+    sources: { initiatives: ['Cofinanziamento prolungamento M1'] },
+  },
+  {
+    publisher: 'MilanoToday',
+    title: 'Navigli, il Comune rilancia la riapertura',
+    url: 'https://www.milanotoday.it/attualita/navigli-riapertura.html',
+    document_type: 'html',
+    fetchedOn: '2026-12-11',
+    obtained: 'fetched',
+    text: "Il sindaco ha presentato il progetto di riapertura dei Navigli lungo la cerchia interna: cinque tratti da riportare all'acqua. Non c'è ancora una delibera né un finanziamento.",
+    sources: { initiatives: ['Riapertura dei Navigli'] },
+  },
   {
     publisher: 'Comune di Milano',
     title: 'ATM Annual Report 2023',
