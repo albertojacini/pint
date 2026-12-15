@@ -9,7 +9,8 @@
 // This file has no imports so it can run under `node --test` as is.
 
 export type InitiativeDeliveryInput = {
-  status: 'announced' | 'planned' | 'in_progress' | 'delivered' | 'dropped'
+  // Null when no Document read states it.
+  status: 'announced' | 'planned' | 'in_progress' | 'delivered' | 'dropped' | null
   // Target end date promised at launch. Never overwritten: a later delay is a
   // change on the initiative.
   targetOn: string | null
@@ -39,7 +40,9 @@ export function getDeliveryVerdict(
 function getTiming(initiative: InitiativeDeliveryInput, today: string): DeliveryTiming {
   const { status, targetOn, endedOn } = initiative
   // A dropped initiative was never delivered, so it is neither on time nor late.
-  if (status === 'dropped' || !targetOn) return 'unknown'
+  // Without a status nobody knows whether it was delivered, so it is not
+  // called late either.
+  if (status === null || status === 'dropped' || !targetOn) return 'unknown'
   if (status === 'delivered') {
     if (!endedOn) return 'unknown'
     return endedOn <= targetOn ? 'on_time' : 'late'

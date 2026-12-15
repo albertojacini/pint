@@ -9,6 +9,7 @@ import {
   entities,
 } from '@/lib/db/schema'
 import { eq, inArray, desc, type SQL } from 'drizzle-orm'
+import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
 import {
   getDeliveryVerdict,
@@ -22,8 +23,10 @@ export type InitiativeSummary = {
   slug: string
   title: string
   tagline: string | null
+  description: string | null
   avatarUrl: string | null
-  status: InitiativeStatus
+  // Null when no Document read states it
+  status: InitiativeStatus | null
   relevance: number | null
   startedOn: string | null
   targetOn: string | null
@@ -39,13 +42,26 @@ export type InitiativeSummary = {
   // from endedOn); null while it is still open
   endedUnder: { id: string; name: string } | null
   // The provisions it creates, changes or ends; they can belong to another entity
-  provisions: Array<{ id: string; title: string; slug: string; effect: InitiativeEffect }>
+  provisions: Array<{
+    id: string
+    title: string
+    slug: string
+    effect: InitiativeEffect
+    entity: { id: string; slug: string }
+  }>
   verdict: DeliveryVerdict
 }
 
 // Initiatives that belong to an entity, most relevant first.
 export async function getInitiativesByEntity(entityId: string): Promise<InitiativeSummary[]> {
   return loadInitiatives(eq(initiatives.entityId, entityId))
+}
+
+// The initiative an address names, by the first characters of its id (see
+// initiativePath). Null when there is none.
+export async function getInitiativeByIdPrefix(idPrefix: string): Promise<InitiativeSummary | null> {
+  const [initiative] = await loadInitiatives(idStartsWith(initiatives.id, idPrefix))
+  return initiative ?? null
 }
 
 // Initiatives that target a provision, whichever entity they belong to. This
@@ -72,6 +88,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       slug: initiatives.slug,
       title: initiatives.title,
       tagline: initiatives.tagline,
+      description: initiatives.description,
       avatarUrl: initiatives.avatarUrl,
       status: initiatives.status,
       relevance: initiatives.relevance,
@@ -100,9 +117,12 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       id: provisions.id,
       title: provisions.title,
       slug: provisions.slug,
+      entityId: entities.id,
+      entitySlug: entities.slug,
     })
     .from(initiativeProvisions)
     .innerJoin(provisions, eq(initiativeProvisions.provisionId, provisions.id))
+    .innerJoin(entities, eq(provisions.entityId, entities.id))
     .where(
       inArray(
         initiativeProvisions.initiativeId,
@@ -145,9 +165,9 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       slug: row.slug,
       title: row.title,
       tagline: row.tagline,
+      description: row.description,
       avatarUrl: row.avatarUrl,
-      // Until #42 shows no status: a record without one reads as the old default.
-      status: row.status ?? 'planned',
+      status: row.status,
       relevance: row.relevance,
       startedOn: row.startedOn,
       targetOn: row.targetOn,
@@ -160,8 +180,14 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       endedUnder: endedUnder && { id: endedUnder.id, name: endedUnder.name },
       provisions: targets
         .filter((t) => t.initiativeId === row.id)
-        .map((t) => ({ id: t.id, title: t.title, slug: t.slug, effect: t.effect })),
-      verdict: getDeliveryVerdict({ ...row, status: row.status ?? 'planned' }, today),
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          slug: t.slug,
+          effect: t.effect,
+          entity: { id: t.entityId, slug: t.entitySlug },
+        })),
+      verdict: getDeliveryVerdict(row, today),
     }
   })
 }

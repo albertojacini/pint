@@ -12,7 +12,7 @@ import { SectionL1, SectionL2 } from '@/components/custom-ui/section'
 import { Tags } from '@/components/custom-ui/tags'
 import { EntityClassificationBadge } from '@/components/custom-ui/classification-badge'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
-import { parseUrlSlug, idStartsWith, entityPath } from '@/lib/utils'
+import { parseUrlSlug, idStartsWith, entityPath, initiativePath } from '@/lib/utils'
 import { CouncilDots } from '@/components/administrations/council-dots'
 import { ExecutiveMembers } from '@/components/administrations/executive-members'
 import { ElectionsSection } from '@/components/administrations/election-cards'
@@ -21,7 +21,11 @@ import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
 import { ProvisionsOverviewLoader } from '@/components/provisions/loaders'
 import { ProvisionCardExtraSmall } from '@/components/provisions/provision-cards'
-import { getProvisionsByEntity, getRecentTemporalProvisions, getUpcomingTemporalProvisions } from '@/lib/actions/provisions'
+import {
+  getProvisionsByEntity,
+  getRecentTemporalProvisions,
+  getUpcomingTemporalProvisions,
+} from '@/lib/actions/provisions'
 import { getInitiativesByEntity, type InitiativeSummary } from '@/lib/actions/initiatives'
 import { InitiativeCardExtraSmall } from '@/components/initiatives/initiative-cards'
 import { SectionInsight } from '@/components/custom-ui/section-insight'
@@ -119,18 +123,23 @@ export default async function EntityPage({ params }: EntityPageProps) {
         }}
       />
     ) : (
-      <InitiativeCardExtraSmall
+      <Link
         key={item.initiative.id}
-        labels={{ late: ti('late'), overBudget: ti('overBudget') }}
-        initiative={{
-          title: item.initiative.title,
-          avatarUrl: item.initiative.avatarUrl,
-          status: item.initiative.status,
-          statusLabel: ti(item.initiative.status),
-          late: item.initiative.verdict.timing === 'late',
-          overBudget: item.initiative.verdict.budget === 'over',
-        }}
-      />
+        href={initiativePath(item.initiative.entity, item.initiative)}
+        className="block hover:bg-muted/30 transition-colors"
+      >
+        <InitiativeCardExtraSmall
+          labels={{ late: ti('late'), overBudget: ti('overBudget') }}
+          initiative={{
+            title: item.initiative.title,
+            avatarUrl: item.initiative.avatarUrl,
+            status: item.initiative.status,
+            statusLabel: item.initiative.status && ti(item.initiative.status),
+            late: item.initiative.verdict.timing === 'late',
+            overBudget: item.initiative.verdict.budget === 'over',
+          }}
+        />
+      </Link>
     )
   const relationships = await getGroupedEntityRelationships(entity.id)
 
@@ -242,7 +251,9 @@ export default async function EntityPage({ params }: EntityPageProps) {
   return (
     <div>
       {/* Breadcrumbs */}
-      <Breadcrumbs items={[{ label: t('breadcrumb'), href: '/entities' }, { label: entity.name }]} />
+      <Breadcrumbs
+        items={[{ label: t('breadcrumb'), href: '/entities' }, { label: entity.name }]}
+      />
 
       <PageNavLayout sections={pageNavSections}>
         {/* Overview: badges, header, stats */}
@@ -297,7 +308,10 @@ export default async function EntityPage({ params }: EntityPageProps) {
             id="politics"
             title={t('politics')}
             action={
-              <Link href={`/entities/${entity.slug}/ad`} className="text-sm text-link hover:underline">
+              <Link
+                href={`/entities/${entity.slug}/ad`}
+                className="text-sm text-link hover:underline"
+              >
                 {t('viewAll')}
               </Link>
             }
@@ -325,7 +339,10 @@ export default async function EntityPage({ params }: EntityPageProps) {
           id="administration"
           title={t('administration')}
           action={
-            <Link href={`/entities/${urlSlug}/provisions`} className="text-sm text-link hover:underline">
+            <Link
+              href={`/entities/${urlSlug}/provisions`}
+              className="text-sm text-link hover:underline"
+            >
               {t('viewAll')}
             </Link>
           }
@@ -343,7 +360,11 @@ export default async function EntityPage({ params }: EntityPageProps) {
                   {provisions.slice(0, 6).map((p) => (
                     <ProvisionCardExtraSmall
                       key={p.title}
-                      provision={{ title: p.title, type: p.types[0]?.code ?? 'regulation', avatarUrl: p.avatarUrl }}
+                      provision={{
+                        title: p.title,
+                        type: p.types[0]?.code ?? 'regulation',
+                        avatarUrl: p.avatarUrl,
+                      }}
                       className="max-w-[180px]"
                     />
                   ))}
@@ -354,7 +375,9 @@ export default async function EntityPage({ params }: EntityPageProps) {
           {(recentItems.length > 0 || upcomingItems.length > 0) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {recentItems.length > 0 && (
-                <SectionL2 title={t('recentProvisions')}>{recentItems.map(renderTimelineItem)}</SectionL2>
+                <SectionL2 title={t('recentProvisions')}>
+                  {recentItems.map(renderTimelineItem)}
+                </SectionL2>
               )}
               {upcomingItems.length > 0 && (
                 <SectionL2 title={t('upcomingProvisions')}>
@@ -382,7 +405,10 @@ export default async function EntityPage({ params }: EntityPageProps) {
           id="events"
           title={t('events')}
           action={
-            <Link href={`${entityPath(entity)}/events`} className="text-sm text-link hover:underline">
+            <Link
+              href={`${entityPath(entity)}/events`}
+              className="text-sm text-link hover:underline"
+            >
               {t('viewAll')}
             </Link>
           }
