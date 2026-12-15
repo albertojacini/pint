@@ -15,10 +15,13 @@ import {
   addChecklistEntries,
   closeChecklistEntry,
   sweepChecklist,
+  earlierPlaces,
   collectDocument,
   supplyDocument,
   documentText,
+  markDocumentRead,
   recordMentions,
+  openMentions,
   recordCandidates,
   findCandidates,
 } from './store.mjs'
@@ -50,7 +53,9 @@ Commands
       \`pnpm research edits\`, then approve the Sweep. --full: as JSON.
 
   sweep approve <sweep id>
-      Close the Sweep: the user has decided on what it proposed.
+      Close the Sweep: the user has decided on what it proposed. Refused
+      while a Checklist entry has no outcome or an Edit of the Sweep is
+      pending, or approved and not applied.
 
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each
@@ -73,7 +78,15 @@ Commands
       need the reason, in one sentence.
 
   checklist show --sweep <id>
-      The Checklist, each entry with its outcome and its Documents.
+      The Checklist, each entry with its outcome and its Documents; each
+      Document says how much of it has been read for the Sweep's root
+      ("read": whole | category | null, still to read).
+
+  checklist earlier --entity <id|slug|name>
+      Where earlier Sweeps of the Entity looked, under every root Category:
+      each place with its address, how it ended in each Sweep that had it
+      (latest first) and the addresses collected under it. What a new
+      Checklist starts from, besides the advice for the type of Entity.
 
   documents fetch --sweep <id> --place <place> --url <url> [--offline]
       Fetch an address as a browser would (HTML and PDF to text) and store it
@@ -91,8 +104,15 @@ Commands
       (--obtained browser), or a file the user supplies (default).
       --from: an .html, .pdf, or any other file read as text.
 
-  documents text <document id>
-      A stored Document with its text, to read it for Mentions.
+  documents text <document id> [--plain]
+      A stored Document with its text, to read it for Mentions. --plain: the
+      text alone, to save and search a large Document.
+
+  documents read --sweep <id> --document <id> --scope whole|category
+      Say that a Document the Sweep collected has been read for Mentions:
+      whole (no later Sweep reads it again), or, for a large Document, for the
+      Sweep's root Category only (later Sweeps of that root skip it). A
+      changed page is a new Document, read afresh.
 
   mentions record --sweep <id> --document <id>                  (JSON input)
       Record what a Document the Sweep collected names: one Mention per
@@ -100,6 +120,10 @@ Commands
       left as it was. Input: an array of { "wording", "context"? }
       wording: the exact words. context: where it stands, one sentence.
       Prints all the Document's Mentions, with their ids.
+
+  mentions open --sweep <id>
+      The Mentions in the Documents the Sweep collected that no Candidate
+      holds yet: what Resolution has left to do.
 
   candidates record --sweep <id>                                (JSON input)
       Create or update Candidates of the Sweep's Entity, matched by key; the
@@ -117,6 +141,7 @@ Commands
       both. A Verdict given alone ends the wait.
       A Candidate under another root Category than the Sweep's is recorded
       waiting for a first-look; its Verdict is that root's Sweep's.
+      tagline: one line, at most 100 characters.
       status: only when a Document read states it. Of a Provision, planned |
       active | suspended | ended; of an Initiative, announced | planned |
       in_progress | delivered | dropped. An announced Initiative needs a
@@ -151,7 +176,8 @@ const checklistAsText = (checklist) =>
   checklist.flatMap((e) => [
     `  ${(e.outcome ?? 'not done').padEnd(14)} ${e.place}${e.reason ? `: ${e.reason}` : ''}`,
     ...e.documents.map(
-      (d) => `      ${d.change.padEnd(9)} ${d.obtained.padEnd(8)} ${(d.own ? 'own' : 'outside').padEnd(7)} ${d.url} (${d.publisher})`
+      (d) =>
+        `      ${d.change.padEnd(9)} ${d.obtained.padEnd(8)} ${(d.own ? 'own' : 'outside').padEnd(7)} ${(d.read ? `read ${d.read}` : 'not read').padEnd(13)} ${d.url} (${d.publisher})`
     ),
   ])
 
@@ -244,6 +270,7 @@ const commands = {
   'checklist close': (db, { values }) =>
     closeChecklistEntry(db, { sweepId: values.sweep, place: values.place, outcome: values.outcome, reason: values.reason }),
   'checklist show': (db, { values }) => sweepChecklist(db, values.sweep),
+  'checklist earlier': (db, { values }) => earlierPlaces(db, { entity: values.entity }),
   'documents fetch': (db, { values }) =>
     collectDocument(db, { sweepId: values.sweep, place: values.place, url: values.url, offline: offline(values) }),
   'documents add': (db, { values }) =>
@@ -257,7 +284,12 @@ const commands = {
       title: values.title,
       offline: offline(values),
     }),
-  'documents text': (db, { positionals }) => documentText(db, positionals[0]),
+  'documents text': async (db, { values, positionals }) => {
+    const document = await documentText(db, positionals[0])
+    return values.plain ? document.text : document
+  },
+  'documents read': (db, { values }) => markDocumentRead(db, { sweepId: values.sweep, documentId: values.document, scope: values.scope }),
+  'mentions open': (db, { values }) => openMentions(db, values.sweep),
   'mentions record': (db, { values, input }) => recordMentions(db, { sweepId: values.sweep, documentId: values.document, mentions: input() }),
   'candidates record': (db, { values, input }) => recordCandidates(db, { sweepId: values.sweep, candidates: input() }),
   'candidates find': (db, { values }) =>
@@ -286,6 +318,8 @@ const options = {
   obtained: { type: 'string' },
   title: { type: 'string' },
   offline: { type: 'boolean' },
+  plain: { type: 'boolean' },
+  scope: { type: 'string' },
   document: { type: 'string' },
   key: { type: 'string' },
   text: { type: 'string' },
