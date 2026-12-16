@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, timestamp, bigint, jsonb, uniqueIndex, unique, index, check } from 'drizzle-orm/pg-core'
+import { pgTable, text, uuid, timestamp, bigint, jsonb, uniqueIndex, unique, index, check, primaryKey } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { entities } from './government'
 import { categories } from './taxonomy'
@@ -20,7 +20,7 @@ import { documents } from './sources'
 // only the database owner (the scripts in tooling/scripts/enrichment/) gets in.
 // ============================================================================
 
-export const ENRICHMENT_GAP_OUTCOMES = ['proposed', 'not-found', 'no-fit', 'not-applicable', 'waiting'] as const
+export const ENRICHMENT_GAP_OUTCOMES = ['proposed', 'confirmed', 'not-found', 'no-fit', 'not-applicable', 'waiting'] as const
 export const ENRICHMENT_WAITING_FOR = ['document', 'answer'] as const
 
 // One run of Enrichment over one Entity and one root Category.
@@ -68,7 +68,8 @@ export const enrichmentGaps = pgTable(
     // The field, as named in the field list (the record's column).
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
-    // carries gap_id); not-found: a read field no consulted Document states
+    // carries gap_id); confirmed: a read value the record already has, so no
+    // Edit (set by the store, not the reader); not-found: a read field no consulted Document states
     // (consulted_ids); no-fit: a judged field nothing in its vocabulary fits
     // (reason: the missing entry); not-applicable: the field does not apply
     // (reason); waiting: for a Document or an answer (waiting_for, waiting_on).
@@ -82,14 +83,22 @@ export const enrichmentGaps = pgTable(
     // proposed: the value, as the Edit's payload sets it on the column.
     value: jsonb('value'),
     // A read value: the exact wording it was taken from, and its Document.
+    // The store refuses a quote the Document's text does not hold.
     quote: text('quote'),
     documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
     // The Documents looked in: required on not-found.
     consultedIds: uuid('consulted_ids').array().notNull().default(sql`'{}'::uuid[]`),
-    // An older value the proposed one replaces, kept with where it came from.
+    // A composed value (a description): the Documents it is written from, in
+    // place of a quote.
+    citedIds: uuid('cited_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    // What other Documents read for the Gap say, when they disagree with the
+    // value: [{ value, quote, document_id, url, tier, dated }]. On waiting,
+    // every reading, the contradiction the user settles.
     superseded: jsonb('superseded'),
-    // What the outcome rested on, so a repeated Pass knows whether anything
-    // changed since: for a judged field, { vocabulary: <hash> }.
+    // What the outcome rested on, taken when the Pass is approved, so a
+    // repeated Pass knows whether anything changed since: for a judged field,
+    // { vocabulary: <hash> }; for a read field, { documents: <hash of the
+    // record's sources>, status }.
     basis: jsonb('basis').$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .default(sql`clock_timestamp()`)
@@ -102,10 +111,36 @@ export const enrichmentGaps = pgTable(
     check('enrichment_gaps_record_table_check', sql`${table.recordTable} IN ('gov_provisions', 'gov_initiatives')`),
     check(
       'enrichment_gaps_outcome_check',
-      sql`${table.outcome} IN ('proposed', 'not-found', 'no-fit', 'not-applicable', 'waiting')`
+      sql`${table.outcome} IN ('proposed', 'confirmed', 'not-found', 'no-fit', 'not-applicable', 'waiting')`
     ),
     check('enrichment_gaps_waiting_for_check', sql`${table.waitingFor} IN ('document', 'answer')`),
     check('enrichment_gaps_waiting', sql`(${table.outcome} = 'waiting') = (${table.waitingFor} IS NOT NULL)`),
+  ]
+).enableRLS()
+
+// A Document collected for a Gap: why the Pass fetched it. One fetch often
+// serves several Gaps of a record. The Inventory's counterpart is
+// inventory_checklist_entry_documents.
+export const enrichmentGapDocuments = pgTable(
+  'enrichment_gap_documents',
+  {
+    gapId: uuid('gap_id')
+      .notNull()
+      .references(() => enrichmentGaps.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    // What collecting it found: a new address, a changed text (a new
+    // Document), or the address's last Document unchanged.
+    change: text('change', { enum: ['new', 'changed', 'unchanged'] }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'enrichment_gap_documents_pkey', columns: [table.gapId, table.documentId] }),
+    index('idx_enrichment_gap_documents_document_id').on(table.documentId),
+    check('enrichment_gap_documents_change_check', sql`${table.change} IN ('new', 'changed', 'unchanged')`),
   ]
 ).enableRLS()
 

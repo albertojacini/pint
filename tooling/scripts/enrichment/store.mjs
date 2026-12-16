@@ -370,13 +370,19 @@ const told = (g) =>
  * something else replaces it, and withdraws its pending Edit (rejected, by
  * `by`). A Gap whose Edit the user approved is refused.
  *
- * proposed: the value proposes an `update` Edit of the record's field,
- * carrying the Pass and the Gap (the Edit's checks apply: an icon outside the
- * vocabulary is refused here). A read value comes with its Document and quote
- * (#56); a judged one needs no Document.
+ * proposed: the value proposes an Edit of the record's field (`status` for
+ * status, else `update`), carrying the Pass and the Gap (the Edit's checks
+ * apply: an icon outside the vocabulary is refused here). A judged value
+ * needs no Document. A read value names its Document and the exact wording
+ * it was taken from (quote), refused when the Document's text does not hold
+ * it; or gives `readings`, what each Document read says, settled by the tier
+ * rule (settle). A composed one (a description) names the Documents it is
+ * written from (cited_ids), with no quote. A value the record already has is
+ * recorded as confirmed, with no Edit.
  * @param {{ gapId: string, by: string, outcome: string, value?: any, confidence?: number,
  *   reason?: string, waiting_for?: 'document'|'answer', waiting_on?: string,
- *   quote?: string, document_id?: string, consulted_ids?: string[], superseded?: object }} options
+ *   quote?: string, document_id?: string, readings?: { value, quote, document_id, dated? }[],
+ *   cited_ids?: string[], consulted_ids?: string[] }} options
  *   by: who proposes the Edit. outcome: proposed (value, confidence) |
  *   not-found (read fields; consulted_ids) | no-fit (judged fields; reason: the
  *   missing vocabulary entry) | not-applicable (reason) | waiting

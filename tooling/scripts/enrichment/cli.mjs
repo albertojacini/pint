@@ -5,8 +5,23 @@
  */
 
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { run } from '../db/command-line.mjs'
-import { startPass, approvePass, passReport, passCoverage, passGaps, recordGap, answerGap, iconPrecedents } from './store.mjs'
+import { documentText } from '../documents/store.mjs'
+import {
+  startPass,
+  approvePass,
+  passReport,
+  passCoverage,
+  passGaps,
+  recordGap,
+  answerGap,
+  iconPrecedents,
+  recordBrief,
+  collectDocument,
+  supplyDocument,
+} from './store.mjs'
 import { approvalTable, writeIconSheet } from './approval.mjs'
 import { FIELDS } from './fields.mjs'
 import * as vocabulary from '../../../app/src/lib/icons/vocabulary.mjs'
@@ -53,7 +68,7 @@ Commands
   pass coverage --entity <id|slug|name> [--full]
       Each root Category with its last approved Pass and the open one.
 
-  gaps list --pass <id> [--outcome open|proposed|not-found|no-fit|not-applicable|waiting]
+  gaps list --pass <id> [--outcome open|proposed|confirmed|not-found|no-fit|not-applicable|waiting]
       The Pass's Gaps, in order, each with its record (title, Category, the
       field's current value) and its latest Edit.
 
@@ -63,6 +78,19 @@ Commands
                         that sets the field (checked as Edits are: an icon
                         outside the vocabulary is refused). Prints its
                         warnings (a sibling that would look the same).
+                        A read field also gives "document_id" and "quote",
+                        the exact wording, refused when not in the
+                        Document's text; or, when several Documents were
+                        read, "readings": [{ "value", "quote",
+                        "document_id", "dated" (YYYY-MM-DD, the day the
+                        Document bears) }], which the store settles: the
+                        higher Publisher tier wins, then the most recent;
+                        the other values are kept (superseded); two
+                        official Documents of about the same date that
+                        disagree make the Gap wait for an answer. A
+                        description gives "cited_ids", the Documents it is
+                        written from, and no quote. A value the record
+                        already has is recorded as confirmed, with no Edit.
         no-fit          "reason": the vocabulary entry that is missing.
                         Judged fields only.
         not-found       "consulted_ids": the Documents looked in. Read fields only.
@@ -73,10 +101,30 @@ Commands
       replaces it and withdraws its pending Edit. A Gap whose Edit the user
       approved is refused.
 
-  gaps answer --gap <id>                                          (JSON input)
+  gaps answer --gap <id> [--documents <id,...>]                   (JSON input)
       The user's right value for a Gap (input: the value): becomes its Edit,
-      proposed and approved by the user (--by). A pending Edit of the Gap is
+      proposed and approved by the user (--by). A read field names the
+      Documents that show it (--documents). A pending Edit of the Gap is
       rejected first. Apply it with \`pnpm research edits apply\`.
+
+  record brief --pass <id> --record <id>
+      What the reader of one record needs: the record, its Gaps, and where to
+      look, in order: its Documents (sources), its Entity's own sites, then
+      the web; plus the Documents collected for its Gaps so far.
+
+  documents fetch --gaps <id,...> --url <url> [--offline]
+      Fetch an address as a browser would and store it as a Document (a
+      snapshot; an unchanged text stores nothing), linked to the Gaps it was
+      collected for. Prints the Document: Publisher, own, tier, change. A
+      failed fetch is logged and says how the address answered.
+
+  documents add --gaps <id,...> --url <url> --from <file> [--obtained browser|supplied] [--title <t>]
+      A page or file obtained another way, stored as the address's Document
+      exactly as if fetched: .html/.htm as a page, .pdf as a PDF, anything
+      else as text.
+
+  documents text <document id> [--plain]
+      A Document with its text, to read it. --plain: the text alone.
 
   icons precedent (--provision <id> | --idea <id> | --category <id|key|title>)
       The icons already used for the same Idea or leaf Category, in any
@@ -110,7 +158,8 @@ const tallyAsText = (tally) =>
 const gapAsText = (g) =>
   `${g.record.title} (${g.record.category?.key ?? 'no Category'}): ${g.field} ${
     {
-      proposed: () => `proposed ${JSON.stringify(g.value)}${g.edit ? `, Edit ${g.edit.state}` : ''}`,
+      proposed: () => `proposed ${JSON.stringify(g.value)}${g.quote ? ` ("${g.quote}")` : ''}${g.edit ? `, Edit ${g.edit.state}` : ''}`,
+      confirmed: () => `confirmed ${JSON.stringify(g.value)}`,
       'not-found': () => `not found in ${g.consulted_ids.length} Documents`,
       'no-fit': () => `no fit: ${g.reason}`,
       'not-applicable': () => `not applicable: ${g.reason}`,
@@ -147,6 +196,9 @@ function approvalAsText({ pass, counts, edits, questions, documents, no_fit, not
         `${e.confidence.toFixed(2)}  ${e.id}  ${e.gap?.record.title ?? e.target?.title}: ${Object.entries(e.payload)
           .map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
           .join(', ')}`,
+        ...(e.gap?.quote ? [`        "${e.gap.quote}" (${e.gap.document.tier}, ${e.gap.document.url})`] : []),
+        ...(e.gap?.cited ?? []).map((d) => `        cites ${d.url} (${d.tier})`),
+        ...(e.gap?.superseded ?? []).map((r) => `        over ${JSON.stringify(r.value)}: "${r.quote}" (${r.tier}, ${r.dated}, ${r.url})`),
         ...e.warnings.map((w) => `        ! ${w}`),
       ].join('\n')
     ),
@@ -190,14 +242,41 @@ const commands = {
   },
   'gaps list': (db, { values }) => passGaps(db, values.pass, { outcome: values.outcome }),
   'gaps record': (db, { values, input, by }) => recordGap(db, { gapId: values.gap, by, ...input() }),
-  'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by }),
+  'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by, document_ids: ids(values.documents) }),
+  'record brief': (db, { values }) => recordBrief(db, { passId: values.pass, recordId: values.record }),
+  'documents fetch': (db, { values }) => collectDocument(db, { gapIds: ids(values.gaps), url: values.url, offline: values.offline }),
+  'documents add': (db, { values }) =>
+    supplyDocument(db, {
+      gapIds: ids(values.gaps),
+      url: values.url,
+      file: basename(values.from),
+      bytes: readFileSync(values.from),
+      obtained: values.obtained,
+      title: values.title,
+    }),
+  'documents text': async (db, { values, positionals }) => {
+    const document = await documentText(db, positionals[0])
+    return values.plain ? document.text : document
+  },
   'icons precedent': (db, { values }) => iconPrecedents(db, { provision: values.provision, idea: values.idea, category: values.category }),
   'icons vocabulary': () => vocabulary,
   fields: () => FIELDS.map(({ outOfDate, notApplicable, ...entry }) => ({ ...entry, goes_out_of_date: !!outOfDate, can_be_not_applicable: !!notApplicable })),
 }
 
+// "a,b" -> ['a', 'b']
+const ids = (list) => (list ? list.split(',').map((s) => s.trim()).filter(Boolean) : [])
+
 const options = {
   entity: { type: 'string' },
+  record: { type: 'string' },
+  gaps: { type: 'string' },
+  documents: { type: 'string' },
+  url: { type: 'string' },
+  from: { type: 'string' },
+  obtained: { type: 'string' },
+  title: { type: 'string' },
+  offline: { type: 'boolean' },
+  plain: { type: 'boolean' },
   category: { type: 'string' },
   full: { type: 'boolean' },
   'no-open': { type: 'boolean' },

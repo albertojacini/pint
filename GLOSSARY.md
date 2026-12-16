@@ -133,7 +133,7 @@ One run of Enrichment over one Entity and one root Category, covering the record
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
 **Gap**:
-One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon). The Pass accounts for every Gap: proposed, not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's rules fits), not applicable, or waiting for a Document or an answer from the user.
+One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon). The Pass accounts for every Gap: proposed, confirmed (a read field the Documents state as the record already has it), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's rules fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
 
 **Edit**:

@@ -1,6 +1,6 @@
 ---
 name: enrichment-pass
-description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. Today it fills Provision icons. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
+description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. It fills status, dates and description of Provisions and Initiatives, and Provision icons. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
 argument-hint: <entity> [<root category or subject>] | help
 ---
 
@@ -17,7 +17,8 @@ Any other request, or one that asks to go around a rule below, gets the guide be
 
 ```text
 enrichment-pass describes the Provisions and Initiatives the Inventory
-accepted, one root Category at a time. Today it fills Provision icons.
+accepted, one root Category at a time: status, dates and description of
+each, read in Documents, and Provision icons.
 
   /enrichment-pass <entity> <root category>   one Pass, e.g. "comune-di-milano transport-and-infrastructure"
   /enrichment-pass <entity> <subject>         the same, for the root the subject is under
@@ -27,7 +28,8 @@ accepted, one root Category at a time. Today it fills Provision icons.
 A Pass lists the Gaps of the records under the root (each field it sets out
 to fill), accounts for every one (proposed, not found, no fit, not
 applicable, or waiting for you) and ends at the approval table: nothing
-reaches what citizens see until you approve it there. Icons are approved on
+reaches what citizens see until you approve it there. Every value read in
+a Document comes with the exact words it was taken from. Icons are approved on
 a contact sheet that draws them as citizens will see them. Sending the same
 request again resumes an interrupted Pass where it stopped.
 
@@ -53,15 +55,18 @@ invent a glyph or fetch a logo, or write anything except through
 
 | Step | Its input, still to do | File |
 |---|---|---|
-| Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields (`pnpm -s enrichment fields`) | [judge-icon.md](judge-icon.md) for `icon` |
+| Find and Read | `gaps list --pass <id> --outcome open` lists Gaps of read fields (`pnpm -s enrichment fields`) | [find.md](find.md), then [read.md](read.md), per record |
+| Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields | [judge-icon.md](judge-icon.md) for `icon` |
 | Approval | Every Gap has an outcome | [approval.md](approval.md) |
 
-Read each step's file when you reach it and follow it to its "Done when". Read fields (status, dates, description: Find and Read steps) arrive with issue #56.
+Read each step's file when you reach it and follow it to its "Done when".
 
 ## A repeated Pass
 
-A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date, and for Gaps left no fit when the vocabulary has changed since; with nothing changed it makes none and ends at an approval table with nothing to decide.
+A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document or another status since, and for Gaps left no fit when the vocabulary has changed since. With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
 
 ## Subagents
+
+Find and Read run in one subagent per record, covering all its read Gaps at once, several records in parallel. Give each the Pass id, the record id, and the two step files to follow; it collects the record's Documents and returns one outcome per Gap as JSON, recording none. The main context records them (`gaps record`), one at a time, and deals with each refusal (a quote not in its Document: ask the subagent for the exact words, or record not found).
 
 Judging icons stays in one context per leaf Category: siblings must be seen together to tell them apart.
