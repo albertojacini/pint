@@ -138,3 +138,20 @@ test('judged fields (icons) are not scored', () => {
   )
   assert.deepEqual(result.fields.map((f) => f.field), ['status', 'description', 'target_on'])
 })
+
+test('a Gap not applicable reads as "not stated": right where the gold says so, wrong where it has a value, never a miss', () => {
+  const result = score(
+    gold([
+      { kind: 'initiative', title: 'Funivia', names: [], fields: { target_on: 'not stated' } },
+      { kind: 'initiative', title: 'Navigli', names: [], fields: { target_on: '2030-01-01' } },
+    ]),
+    [
+      { kind: 'initiative', title: 'Funivia', fields: { target_on: 'not stated' } },
+      { kind: 'initiative', title: 'Navigli', fields: { target_on: 'not stated' } },
+    ],
+    FIELDS
+  )
+  const f = result.fields.find((f) => f.field === 'target_on')
+  assert.deepEqual(f.notFound, [])
+  assert.deepEqual(f.wrong, [{ title: 'Navigli', gold: '2030-01-01', value: 'not stated' }])
+})

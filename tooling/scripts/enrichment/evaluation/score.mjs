@@ -32,6 +32,9 @@
  *             says "not stated" (a value no Document states)
  *   notFound  no value read where the gold has one. No value where the gold
  *             says "not stated" is right, and is not counted.
+ *   A record's "not stated" (its Gap was not applicable) is not a value
+ *   found: right, and not counted, where the gold says "not stated"; wrong
+ *   where the gold has a value; never a miss.
  *   unread    no Gap at all: the record had the field already, so Enrichment
  *             never read it. Neither found nor missed.
  */
@@ -61,9 +64,9 @@ const isRight = (f, value, expected) => expected !== NOT_STATED && (f.composed |
  * @param gold the parsed gold file ({ records })
  * @param records what Enrichment read, for the Entity's records under the
  *   root: [{ kind, title, fields: { <field>: value } }], a field's value being
- *   that of its latest Gap: the value proposed or confirmed, null when the Gap
- *   has none (not found, not applicable, waiting, still open); a field with no
- *   Gap is left out.
+ *   that of its latest Gap: the value proposed or confirmed, "not stated"
+ *   when not applicable, null when the Gap has none (not found, waiting,
+ *   still open); a field with no Gap is left out (command.mjs, loadReadings).
  * @param fields the field list, ../fields.mjs by default.
  * @returns {{ fields: { record, field, found, right, wrong: {title, gold, value}[],
  *   notFound: {title, gold}[], unread: {title, gold}[] }[], unmatched: object[] }}
@@ -86,6 +89,9 @@ export function score(gold, records, fields = FIELDS) {
           if (value === undefined) tally.unread.push({ title: record.title, gold: expected })
           else if (value === null) {
             if (expected !== NOT_STATED) tally.notFound.push({ title: record.title, gold: expected })
+          } else if (value === NOT_STATED) {
+            // Enrichment says no Document states it: no miss, and right where the gold agrees.
+            if (expected !== NOT_STATED) tally.wrong.push({ title: record.title, gold: expected, value })
           } else {
             tally.found++
             if (isRight(f, value, expected)) tally.right++
