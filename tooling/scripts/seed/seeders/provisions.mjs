@@ -75,14 +75,13 @@ export async function seedProvisions(client, supabase, idMaps) {
         ? idMaps.ideas.get(provision.idea)
         : null;
 
-      const avatarUrl = provision.avatarUrl || null
       const id = generateUUID()
 
       const slug = provision.slug ?? generateSlug(provision.title)
 
       await insertQuery(client, {
         table: 'gov_provisions',
-        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'avatar_url', 'status', 'relevance', 'idea_id', 'analysis', 'highlights', 'changelog', 'console', 'starts_on', 'ends_on', 'category_id'],
+        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'analysis', 'highlights', 'changelog', 'console', 'starts_on', 'ends_on', 'category_id'],
         values: [
           id,
           entityId,
@@ -90,7 +89,6 @@ export async function seedProvisions(client, supabase, idMaps) {
           slug,
           provision.description,
           provision.tagline || null,
-          avatarUrl,
           provision.status ?? null,
           provision.relevance || null,
           ideaId,

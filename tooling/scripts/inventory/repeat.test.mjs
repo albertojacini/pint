@@ -27,7 +27,7 @@ import {
   sweepReport,
 } from './store.mjs'
 import { approvalTable } from './approval.mjs'
-import { startSite } from './test-site.mjs'
+import { startSite } from '../documents/test-site.mjs'
 
 // Roots of this Entity no other test file sweeps: the files run at once.
 const ENTITY = 'zona-1'
