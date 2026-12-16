@@ -23,8 +23,7 @@ export {
   changes,
 } from './government'
 
-// Not exported: inventory.ts (inventory_*), enrichment.ts (enrichment_*) and
-// research.ts (research_edits).
+// Not exported: inventory.ts (inventory_*) and research.ts (research_edits).
 // The app is given no access to them: RLS shuts them to everyone but the
 // database owner, and this client connects as the owner, so the only guard is
 // that the app does not know them. Only the scripts in tooling/scripts read
