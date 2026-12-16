@@ -65,7 +65,8 @@ export const enrichmentGaps = pgTable(
     // key: the table varies.
     recordTable: text('record_table').notNull(),
     recordId: uuid('record_id').notNull(),
-    // The field, as named in the field list (the record's column).
+    // The field, as named in the field list (the record's column; `targets`,
+    // an Initiative's gov_initiative_provisions rows, each its own Edit).
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
     // carries gap_id); confirmed: a read value the record already has, so no
