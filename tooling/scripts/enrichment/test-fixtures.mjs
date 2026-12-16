@@ -67,6 +67,16 @@ export async function initiative(db, entityRow, { title, category, status = null
   ).rows[0]
 }
 
+/** An Administration of an Entity, in office from a day to a day (or still). @returns its row. */
+export async function administration(db, entityRow, { from, to = null, name = 'Giunta' }) {
+  return (
+    await db.query(
+      `INSERT INTO gov_administrations (entity_id, name, term_start, term_end, status) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [entityRow.id, `${name} ${from}`, from, to, to ? 'historical' : 'active']
+    )
+  ).rows[0]
+}
+
 /**
  * A Document of the run: `text` at an address on a host of the run's.
  * @param {{ site?: string, path?: string, text: string, tier?: 'verified'|'unverified', own?: object }} options

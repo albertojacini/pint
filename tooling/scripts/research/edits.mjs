@@ -65,6 +65,33 @@ async function logToSweep(db, edit, step, title) {
   })
 }
 
+/**
+ * The Administration of an Entity in office on a day (YYYY-MM-DD): the one
+ * whose term holds it, the later when two terms touch. @returns its row
+ * (id, name), or nothing.
+ */
+export function administrationOn(db, entityId, day) {
+  return one(
+    db,
+    `SELECT id, name FROM gov_administrations WHERE entity_id = $1 AND term_start::date <= $2::date
+       AND (term_end IS NULL OR $2::date < term_end::date) ORDER BY term_start DESC LIMIT 1`,
+    [entityId, day]
+  )
+}
+
+// The Administration an Initiative's first-named day gives it: refused when
+// none of its Entity's covers the day (adding Administrations is not
+// research's).
+async function launchedBy(db, row, day) {
+  if (day === null) return null
+  const launched = await administrationOn(db, row.entity_id, day)
+  if (!launched) {
+    const { name } = await one(db, `SELECT name FROM gov_entities WHERE id = $1`, [row.entity_id])
+    throw new Error(`No Administration of ${name} in office on ${day}: the first-named day of "${row.title}" waits for one`)
+  }
+  return launched
+}
+
 // The parent Candidate of a child Provision: same Entity, itself judged a Provision.
 async function parentOf(db, candidate) {
   const parent = await one(db, `SELECT * FROM inventory_candidates WHERE entity_id = $1 AND key = $2`, [candidate.entity_id, candidate.parent_key])
@@ -84,12 +111,7 @@ async function recordFromCandidate(db, candidate, { applying = false } = {}) {
   if (table === 'gov_initiatives' && candidate.first_named_on) {
     record.first_named_on = candidate.first_named_on
     // The Administration in office the day the end state was first named launched it.
-    const launched = await one(
-      db,
-      `SELECT id FROM gov_administrations WHERE entity_id = $1 AND term_start::date <= $2::date
-         AND (term_end IS NULL OR $2::date < term_end::date) ORDER BY term_start DESC LIMIT 1`,
-      [candidate.entity_id, candidate.first_named_on]
-    )
+    const launched = await administrationOn(db, candidate.entity_id, candidate.first_named_on)
     if (launched) record.administration_id = launched.id
   }
   if (candidate.parent_key) {
@@ -140,11 +162,23 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
 // has its own Edit.
 const UPDATABLE = {
   gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'description', 'starts_on', 'ends_on'],
-  gov_initiatives: ['title', 'tagline', 'category_id', 'description', 'started_on', 'target_on', 'ended_on'],
+  gov_initiatives: [
+    'title',
+    'tagline',
+    'category_id',
+    'description',
+    'started_on',
+    'target_on',
+    'ended_on',
+    'first_named_on',
+    'planned_cost',
+    'actual_cost',
+    'currency',
+  ],
 }
 
 // The days an update may set, as YYYY-MM-DD.
-const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on']
+const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'first_named_on']
 
 // A description is 2 to 4 plain sentences (the Enrichment skill's read step):
 // held to this many characters.
@@ -198,6 +232,7 @@ async function updatePayload(db, { table, row }, payload) {
     const day = checked[f]
     if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
   }
+  if ('first_named_on' in checked) await launchedBy(db, row, checked.first_named_on)
   if (checked.parent_id) {
     if (checked.parent_id === row.id) throw new Error('A Provision cannot be its own parent')
     const parent = await one(db, `SELECT entity_id FROM gov_provisions WHERE id = $1`, [checked.parent_id])
@@ -465,7 +500,8 @@ async function writeOnRecord(db, edit) {
   if (!found || found.table !== edit.target_table) throw new Error(`Edit ${edit.id}: No record ${edit.target_id} in ${edit.target_table}`)
   if (edit.operation === 'update' || edit.operation === 'status') {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
-    await update(db, found.table, found.row.id, { ...edit.payload, updated_at: new Date() })
+    const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
+    await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)

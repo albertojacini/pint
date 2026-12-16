@@ -1,0 +1,44 @@
+/**
+ * The fields only an Initiative has: the day its end state was first named
+ * (and the Administration it gives), its costs, and its targets. Runs against
+ * the local database, seeded (`pnpm db:reset`), on Entities and Documents made
+ * for the run and removed at the end.
+ */
+
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
+import { setUp, entity, provision, initiative, administration, document, cleanUp } from './test-fixtures.mjs'
+
+let ctx
+before(async () => {
+  ctx = await setUp()
+})
+after(() => cleanUp(ctx))
+
+const row = async (table, id) => (await ctx.db.query(`SELECT * FROM ${table} WHERE id = $1`, [id])).rows[0]
+
+// Propose Edits, approve and apply them. @returns the Edits applied.
+async function applied(edits) {
+  const { db, by } = ctx
+  const proposed = await proposeEdits(db, { by, edits })
+  await decideEdits(db, { ids: proposed.map((e) => e.id), decision: 'approved', by })
+  return applyEdits(db, { ids: proposed.map((e) => e.id) })
+}
+
+test('applying a first-named day sets the Administration in office that day; with none that day it is refused', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const before = await administration(db, e, { from: '2011-06-01', to: '2016-06-20' })
+  const now = await administration(db, e, { from: '2016-06-20' })
+  const i = await initiative(db, e, { title: 'Prolungamento M5', category: 'surface-networks' })
+  const { id: doc } = await document(db, tag, { text: 'Il prolungamento della M5 fu annunciato il 3 marzo 2015.' })
+  const firstNamed = (day) => ({ operation: 'update', target_id: i.id, confidence: 0.8, payload: { first_named_on: day }, document_ids: [doc] })
+
+  await applied([firstNamed('2015-03-03')])
+  assert.equal((await row('gov_initiatives', i.id)).administration_id, before.id)
+  await applied([firstNamed('2016-06-20')])
+  assert.equal((await row('gov_initiatives', i.id)).administration_id, now.id)
+
+  await assert.rejects(proposeEdits(db, { by, edits: [firstNamed('2010-01-01')] }), /No Administration of .* in office on 2010-01-01/)
+})
