@@ -1,8 +1,18 @@
+// Idea: one shared time axis for terms, giunta changes, Provisions, events and indicators, read as multi-year lanes beside a news-style digest of the selected range.
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
 import { FileText, Gavel, Megaphone, Search, Vote, Flag, Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import type {
+  AdministrationTimelineProps,
+  TimelineAdministration,
+  TimelineEventType,
+  TimelineSegment,
+  TimelineProvision,
+  TimelineIndicator,
+  TimelineTheme,
+} from './data'
 
 // ============================================================================
 // AdministrationTimeline
@@ -20,87 +30,6 @@ import { cn } from '@/lib/cn'
 //
 // All props are plain serializable data (ISO dates 'YYYY-MM-DD').
 // ============================================================================
-
-export type TimelineAdministration = {
-  id: string
-  name: string
-  mayor?: string
-  termStart: string
-  termEnd: string | null // null = ongoing, drawn up to the timeline end
-}
-
-export type TimelineMemberChange = {
-  id: string
-  date: string
-  person: string
-  role: string
-  kind: 'in' | 'out'
-  relevance?: number
-}
-
-export type TimelineChange = {
-  id: string
-  date: string
-  type: 'actual' | 'planned'
-  label: string
-  relevance?: number
-}
-
-export type TimelineSegment = {
-  from: string // segment runs until the next segment's `from` (or the bar end)
-  label?: string // e.g. "35%"
-  intensity: number // 0-1, mapped to bar opacity (e.g. parameter level)
-}
-
-export type TimelineProvision = {
-  id: string
-  title: string
-  theme: string // TimelineTheme.id
-  startsOn: string | null // null = started before the visible window
-  endsOn: string | null // null = open-ended
-  relevance?: number
-  segments?: TimelineSegment[]
-  changes: TimelineChange[]
-}
-
-export type TimelineEventType = 'ruling' | 'resolution' | 'announcement' | 'investigation' | 'election' | 'milestone'
-
-export type TimelineEvent = {
-  id: string
-  date: string
-  type: TimelineEventType
-  title: string
-  relevance?: number
-}
-
-export type TimelineIndicator = {
-  id: string
-  label: string
-  unit: string
-  points: Array<{ date: string; value: number }>
-  note?: string // e.g. "dati parziali"
-}
-
-export type TimelineTheme = {
-  id: string
-  label: string
-  color: 'purple' | 'blue' | 'cyan' | 'teal' | 'green' | 'orange' | 'pink' | 'slate'
-}
-
-export interface AdministrationTimelineProps {
-  now: string
-  administrations: TimelineAdministration[]
-  elections?: Array<{ date: string; label: string; planned?: boolean }>
-  members: TimelineMemberChange[]
-  themes: TimelineTheme[]
-  provisions: TimelineProvision[]
-  events: TimelineEvent[]
-  indicators?: TimelineIndicator[]
-  // Initial visible window; defaults to the administration active at `now`.
-  initialWindow?: { from: string; to: string }
-  // Initial digest range in days ending at `now`; defaults to 7.
-  initialDigestDays?: number
-}
 
 // ============================================================================
 // Date helpers (UTC, day precision)
