@@ -8,13 +8,6 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const one = async (db, text, values) => (await db.query(text, values)).rows[0]
 export const all = async (db, text, values) => (await db.query(text, values)).rows
 
-/**
- * A day as YYYY-MM-DD: pg reads a date column as a Date at local midnight;
- * any other value is given back as it is.
- */
-export const isoDay = (v) =>
-  v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v
-
 const quoted = (columns) => columns.map((c) => `"${c}"`).join(', ')
 
 /** The record without its undefined fields. */

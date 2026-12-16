@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
- * Command line for the evaluations of both pipelines: `pnpm evaluation
- * <command>`. score: the Inventory's Resolution; enrichment: Enrichment's
- * read fields, dispatched to ../../enrichment/evaluation/command.mjs. Reads
- * only: every query runs in a read-only transaction.
+ * Command line for the Inventory's evaluation: `pnpm evaluation <command>`.
+ * Reads only: every query runs in a read-only transaction.
  */
 
 import { readFileSync } from 'node:fs'
@@ -11,21 +9,13 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { resolveTarget, describeTarget, connect } from '../../db/target.mjs'
 import { score } from './score.mjs'
-import { enrichmentCommand } from '../../enrichment/evaluation/command.mjs'
 
-const HELP = `pnpm evaluation <command> [--prod] [--gold <file>]
+const HELP = `pnpm evaluation <command> [--prod]
 
   score <entity slug> <root Category key>
       Print the five lists (missing, extra, split, merged, wrong kind) for the
       Candidates of the database against gold/<entity>--<root>.json.
 
-  enrichment <entity slug> <root Category key>
-      Score what Enrichment read (each record's latest Gap per read field)
-      against tooling/scripts/enrichment/evaluation/gold/<entity>--<root>.json:
-      per field, found / right / wrong / not found, and the records behind them.
-      A Gap not applicable reads as "not stated".
-
-  --gold   Read this gold file instead.
   --prod   Read production (.env.prod) instead of the local database.`
 
 const goldPath = (entity, root) =>
@@ -79,16 +69,16 @@ function print(result) {
 }
 
 async function scoreCommand(client, entity, root) {
-  const gold = JSON.parse(readFileSync(values.gold ?? goldPath(entity, root), 'utf8'))
+  const gold = JSON.parse(readFileSync(goldPath(entity, root), 'utf8'))
   const candidates = await loadCandidates(client, entity)
   const under = await loadCategoriesUnder(client, root)
   print(score(gold, candidates, under))
 }
 
-const COMMANDS = { score: scoreCommand, enrichment: (client, entity, root) => enrichmentCommand(client, entity, root, { gold: values.gold }) }
+const COMMANDS = { score: scoreCommand }
 
 const { values, positionals } = parseArgs({
-  options: { prod: { type: 'boolean', default: false }, help: { type: 'boolean', default: false }, gold: { type: 'string' } },
+  options: { prod: { type: 'boolean', default: false }, help: { type: 'boolean', default: false } },
   allowPositionals: true,
 })
 const [command, entity, root] = positionals

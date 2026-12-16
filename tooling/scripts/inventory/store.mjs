@@ -11,12 +11,12 @@
  *
  * Documents (sou_documents) and their Publishers are written here directly,
  * not through Edits: a Document is evidence of what an address said, not a
- * claim Pint shows. What a Document is, and its Publisher, is decided in
- * ../documents/store.mjs, shared with Enrichment.
+ * claim Pint shows. Fetching itself is in fetch.mjs.
  */
 
-import { UUID, one, all, update, insert, defined, inTransaction, inATransaction, isoDay } from '../db/sql.mjs'
-import { DOCUMENT_CHANGES, declareSite, describeDocument, fetchDocument, supplyDocument as supplyText } from '../documents/store.mjs'
+import { createHash } from 'node:crypto'
+import { UUID, one, all, update, insert, defined, inTransaction, inATransaction } from '../db/sql.mjs'
+import { fetchText, textOfFile } from './fetch.mjs'
 
 // ============================================================================
 // Entities and Categories
@@ -83,8 +83,7 @@ const log = (db, sweepId, action, message, detail = {}) =>
 /**
  * The open Sweep of an Entity and a root Category: the one already open, or a
  * new one. An Entity has at most one open Sweep per root Category, so this is
- * also how an interrupted Sweep is resumed. Refused while a Pass of
- * Enrichment of the same Entity and root is open: it is describing the records.
+ * also how an interrupted Sweep is resumed.
  * @param {{ entity: string, category: string, by: string }} options
  *   entity: id, slug or name. category: id, key or title of a root Category.
  *   by: who is asking, a person's name or the name of the skill or agent.
@@ -94,9 +93,6 @@ export async function startSweep(db, { entity, category, by }) {
   const e = await findEntity(db, entity)
   const c = await findCategory(db, category)
   if (c.parent_id) throw new Error(`"${c.title}" is not a root Category: a Sweep covers one root Category and everything beneath it`)
-  // The records stay put while Enrichment describes them (enrichment/store.mjs, startPass).
-  const pass = await one(db, `SELECT id FROM enrichment_passes WHERE entity_id = $1 AND category_id = $2 AND approved_at IS NULL`, [e.id, c.id])
-  if (pass) throw new Error(`A Pass of ${e.name}, ${c.title} is open (${pass.id}): approve it before a Sweep changes its records`)
   return inTransaction(db, async () => {
     // Two sessions asking at once get the same Sweep: the second insert gives way.
     const started = await one(
@@ -161,8 +157,7 @@ export async function approveSweep(db, { sweepId, by }) {
     )
   }
   return inTransaction(db, async () => {
-    // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
-    await db.query(`UPDATE inventory_sweeps SET approved_by = $2, approved_at = now() WHERE id = $1`, [sweepId, by])
+    await update(db, 'inventory_sweeps', sweepId, { approved_by: by, approved_at: new Date() })
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
     return sweepById(db, sweepId)
   })
@@ -300,48 +295,114 @@ export async function earlierPlaces(db, { entity }) {
 // ============================================================================
 // Documents
 // ============================================================================
-//
-// What a Document is, and who published it, is the Documents module's
-// (../documents/store.mjs); here a Document is linked to the Checklist entry
-// it was collected under, and logged in the Sweep.
 
-export { DOCUMENT_CHANGES, OBTAINED, documentText } from '../documents/store.mjs'
+export const DOCUMENT_CHANGES = ['new', 'changed', 'unchanged']
+export const OBTAINED = ['fetched', 'browser', 'supplied']
+
+// "www.comune.milano.it" -> "comune.milano.it"
+const hostOf = (url) => new URL(url).hostname.toLowerCase().replace(/^www\./, '')
 
 /**
- * Declare a site the Sweep's Entity's own (declareSite in
- * ../documents/store.mjs), and log it in the Sweep. Without it every Document
- * is outside, and an announced Initiative is never refused.
+ * The Publisher of an address: the one whose host the address is on, or under
+ * (a subdomain), the most specific first. An address on no known site gets a
+ * Publisher of its own, named after its host and outside every Entity.
+ */
+async function publisherOf(db, url) {
+  const host = hostOf(url)
+  const known = await one(
+    db,
+    `SELECT p.id, p.name, p.entity_id FROM sou_publishers p, unnest(p.hosts) h
+     WHERE $1 = h OR $1 LIKE '%.' || h ORDER BY length(h) DESC LIMIT 1`,
+    [host]
+  )
+  if (known) return known
+  const { id, name, entity_id } = await insert(db, 'sou_publishers', {
+    name: host,
+    url: new URL(url).origin,
+    publisher_type: 'other',
+    hosts: [host],
+  })
+  return { id, name, entity_id }
+}
+
+/**
+ * Declare a site the Sweep's Entity's own: every Document on its host, or
+ * under it (a subdomain), already stored or to come, is then the Entity's own,
+ * and any other is outside. Without it every Document is outside, and an
+ * announced Initiative is never refused. The host joins the Publisher that
+ * already has it, else the Entity's Publisher, else a new Publisher named
+ * after the Entity; a Publisher made for an address under the host before it
+ * was declared becomes the Entity's too. Declaring a site again writes
+ * nothing; a site another Entity declared is refused.
  * @param {{ sweepId: string, host?: string, url?: string }} options
  *   host, or an address on the site ("www." is dropped).
  * @returns {{ host, publisher: { id, name, hosts }, changed: boolean }}
  */
 export async function declareOwnSite(db, { sweepId, host, url }) {
   const sweep = await openSweep(db, sweepId)
+  if (!host && !url) throw new Error('Name the site: host or url')
+  host = hostOf(url ?? `https://${host}`)
+  const entity = sweep.entity
   return inTransaction(db, async () => {
-    const declared = await declareSite(db, { entity: sweep.entity, host, url })
-    if (declared.changed) {
-      await log(db, sweepId, 'site.own', `${declared.host} declared ${sweep.entity.name}'s own site`, {
-        host: declared.host,
-        publisher_id: declared.publisher.id,
-        entity_id: sweep.entity.id,
-      })
+    const holder = await one(db, `SELECT id, name, hosts, entity_id FROM sou_publishers WHERE $1 = ANY(hosts)`, [host])
+    if (holder?.entity_id && holder.entity_id !== entity.id) {
+      const other = await findEntity(db, holder.entity_id)
+      throw new Error(`${host} is ${other.name}'s own site (Publisher ${holder.name}), not ${entity.name}'s`)
     }
-    return declared
+    let publisher = holder
+    let changed = false
+    if (holder && !holder.entity_id) {
+      publisher = await update(db, 'sou_publishers', holder.id, { entity_id: entity.id, updated_at: new Date() })
+      changed = true
+    } else if (!holder) {
+      const own = await one(db, `SELECT id FROM sou_publishers WHERE entity_id = $1 ORDER BY created_at LIMIT 1`, [entity.id])
+      publisher = own
+        ? await one(db, `UPDATE sou_publishers SET hosts = hosts || $2::text, updated_at = now() WHERE id = $1 RETURNING *`, [own.id, host])
+        : await insert(db, 'sou_publishers', { name: entity.name, url: `https://${host}`, publisher_type: 'official', hosts: [host], entity_id: entity.id })
+      changed = true
+    }
+    // Publishers made for an address under the host before it was declared.
+    const under = await all(
+      db,
+      `UPDATE sou_publishers SET entity_id = $1, updated_at = now()
+       WHERE entity_id IS NULL AND cardinality(hosts) > 0
+         AND NOT EXISTS (SELECT 1 FROM unnest(hosts) h WHERE h NOT LIKE '%.' || $2) RETURNING id`,
+      [entity.id, host]
+    )
+    if (changed || under.length) {
+      await log(db, sweepId, 'site.own', `${host} declared ${entity.name}'s own site`, { host, publisher_id: publisher.id, entity_id: entity.id })
+    }
+    return { host, publisher: { id: publisher.id, name: publisher.name, hosts: publisher.hosts }, changed: changed || under.length > 0 }
   })
+}
+
+/** The latest snapshot of an address, if any. */
+const latestDocument = (db, url) =>
+  one(db, `SELECT id, content_hash FROM sou_documents WHERE url = $1 AND content_hash IS NOT NULL ORDER BY fetched_at DESC, created_at DESC LIMIT 1`, [url])
+
+async function documentFor(db, sweep, documentId, change) {
+  const document = await one(
+    db,
+    `SELECT d.id, d.url, d.title, d.document_type AS type, d.obtained, d.fetched_at, d.content_hash,
+            jsonb_build_object('id', p.id, 'name', p.name) AS publisher, p.entity_id IS NOT DISTINCT FROM $2 AS own
+     FROM sou_documents d JOIN sou_publishers p ON p.id = d.publisher_id WHERE d.id = $1`,
+    [documentId, sweep.entity.id]
+  )
+  return { ...document, change }
 }
 
 // Link a Document to the entry it was collected under, and log what was found.
 // The same Document under the same entry is linked once, with what was found
 // the first time.
-async function collected(db, sweep, entry, { id, change, obtained }) {
+async function collected(db, sweep, entry, documentId, change, obtained) {
   await db.query(
     `INSERT INTO inventory_checklist_entry_documents (checklist_entry_id, document_id, change) VALUES ($1, $2, $3)
      ON CONFLICT DO NOTHING`,
-    [entry.id, id, change]
+    [entry.id, documentId, change]
   )
-  const document = { ...(await describeDocument(db, id, sweep.entity.id)), change }
+  const document = await documentFor(db, sweep, documentId, change)
   await log(db, sweep.id, `document.${change}`, `${document.url} under ${entry.place}: ${change} (${obtained})`, {
-    document_id: id,
+    document_id: documentId,
     url: document.url,
     place: entry.place,
     obtained,
@@ -350,39 +411,77 @@ async function collected(db, sweep, entry, { id, change, obtained }) {
 }
 
 /**
+ * Store the text of one address as obtained now, under a Checklist entry. A
+ * Document is a snapshot: when the extracted text is the address's last
+ * Document's, nothing is stored and that Document is the one linked; a
+ * changed text is a new Document and the last one stays.
+ */
+async function storeDocument(db, sweep, entry, { url, type, title, text, obtained }) {
+  if (!text?.trim()) throw new Error(`No text for ${url}: an address that gives nothing is an entry left unavailable, not a Document`)
+  const hash = createHash('sha256').update(text).digest('hex')
+  return inTransaction(db, async () => {
+    // Two sessions storing the same address at once take turns.
+    await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [url])
+    const latest = await latestDocument(db, url)
+    if (latest?.content_hash === hash) return collected(db, sweep, entry, latest.id, 'unchanged', obtained)
+    const publisher = await publisherOf(db, url)
+    const { id } = await insert(db, 'sou_documents', {
+      publisher_id: publisher.id,
+      url,
+      title: title ?? null,
+      document_type: type,
+      text,
+      content_hash: hash,
+      fetched_at: new Date(),
+      obtained,
+    })
+    return collected(db, sweep, entry, id, latest ? 'changed' : 'new', obtained)
+  })
+}
+
+const OFFLINE = 'Offline: only stored Documents are served'
+
+/**
  * Fetch an address as a browser would and store its text as a Document under
- * a Checklist entry of the Sweep (fetchDocument in ../documents/store.mjs: an
- * unchanged text stores nothing). A fetch that fails stores nothing, is
- * logged, and throws saying how the address answered: the entry is then left
- * unavailable, or the page is supplied (supplyDocument). Refused inside a
- * caller's transaction, whose rollback would take the failure's log line
- * with it.
+ * a Checklist entry of the Sweep (see storeDocument for when nothing is
+ * stored). A fetch that fails stores nothing, is logged, and throws saying
+ * how the address answered: the entry is then left unavailable, or the page
+ * is supplied (supplyDocument). Refused inside a caller's transaction, whose
+ * rollback would take the failure's log line with it.
  * @param {{ sweepId: string, place: string, url: string, offline?: boolean }} options
  *   place: the Checklist entry it is collected under.
  *   offline: fetch nothing; serve the address's last stored Document, and
  *   refuse an address with none. For the evaluation.
  * @returns the Document without its text: its `publisher`, whether it is the
- *   Sweep's Entity's `own`, its `tier`, how it was `obtained`, and `change`:
- *   new, changed or unchanged.
+ *   Sweep's Entity's `own`, how it was `obtained`, and `change`: new, changed
+ *   or unchanged.
  */
 export async function collectDocument(db, { sweepId, place, url, offline = false }) {
   if (inATransaction(db)) throw new Error('Collect a Document outside any transaction: a failed fetch is logged, and a rollback would lose the line')
   const sweep = await openSweep(db, sweepId)
   const entry = await checklistEntry(db, sweepId, place)
-  let stored
+  if (offline) {
+    const latest = await latestDocument(db, url)
+    if (!latest) throw new Error(`${OFFLINE}, and ${url} has none`)
+    return inTransaction(db, async () => {
+      const { obtained } = await one(db, `SELECT obtained FROM sou_documents WHERE id = $1`, [latest.id])
+      return collected(db, sweep, entry, latest.id, 'unchanged', obtained)
+    })
+  }
+  let page
   try {
-    stored = await fetchDocument(db, { url, offline })
+    page = await fetchText(url)
   } catch (error) {
-    if (!offline) await log(db, sweepId, 'document.failed', `${url} under ${place}: ${error.message}`, { url, place })
+    await log(db, sweepId, 'document.failed', `${url} under ${place}: ${error.message}`, { url, place })
     throw error
   }
-  return inTransaction(db, () => collected(db, sweep, entry, stored))
+  return storeDocument(db, sweep, entry, { url, ...page, obtained: 'fetched' })
 }
 
 /**
  * Store a page or file obtained another way as the Document of an address,
- * exactly as if it had been fetched (supplyDocument in
- * ../documents/store.mjs), under a Checklist entry of the Sweep.
+ * exactly as if it had been fetched: a page read through the user's browser,
+ * or a file the user supplies when a fetch fails.
  * @param {{ sweepId: string, place: string, url: string, file: string, bytes: Buffer,
  *           obtained?: 'browser'|'supplied', title?: string, offline?: boolean }} options
  *   url: the address the text is of. file: its name, whose extension says how
@@ -390,10 +489,23 @@ export async function collectDocument(db, { sweepId, place, url, offline = false
  * @returns the Document, as collectDocument.
  */
 export async function supplyDocument(db, { sweepId, place, url, file, bytes, obtained = 'supplied', title, offline = false }) {
-  if (offline) return supplyText(db, { url, file, bytes, offline })
+  if (offline) throw new Error(`${OFFLINE}: nothing is supplied`)
+  if (!['browser', 'supplied'].includes(obtained)) throw new Error(`Obtained "${obtained}": browser or supplied`)
   const sweep = await openSweep(db, sweepId)
   const entry = await checklistEntry(db, sweepId, place)
-  return inTransaction(db, async () => collected(db, sweep, entry, await supplyText(db, { url, file, bytes, obtained, title })))
+  const read = await textOfFile(file, bytes)
+  return storeDocument(db, sweep, entry, { url, ...read, title: title ?? read.title, obtained })
+}
+
+/** A Document with its text, to read it for Mentions. */
+export async function documentText(db, documentId) {
+  const document = await one(
+    db,
+    `SELECT id, url, title, document_type AS type, obtained, fetched_at, text FROM sou_documents WHERE id = $1`,
+    [documentId]
+  )
+  if (!document) throw new Error(`No Document ${documentId}`)
+  return document
 }
 
 // ============================================================================
@@ -793,10 +905,10 @@ export async function linkSources(db, kind, recordId, documentIds) {
   return added.map((d) => d.document_id)
 }
 
-// A stored or given value, comparable: a day as YYYY-MM-DD, an object with
-// its keys sorted, absent as null.
+// A stored or given value, comparable: a day as YYYY-MM-DD (pg reads a date
+// as local midnight), an object with its keys sorted, absent as null.
 function normal(v) {
-  if (v instanceof Date) return isoDay(v)
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`
   if (v && typeof v === 'object' && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
   return v ?? null
 }

@@ -119,8 +119,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
         provision={{
           title: item.provision.title,
           type: item.provision.types[0]?.code ?? 'hosting',
-          icon: item.provision.icon,
-          rootCategory: item.provision.rootCategory,
+          avatarUrl: item.provision.avatarUrl,
         }}
       />
     ) : (
@@ -364,8 +363,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
                       provision={{
                         title: p.title,
                         type: p.types[0]?.code ?? 'regulation',
-                        icon: p.icon,
-                        rootCategory: p.rootCategory,
+                        avatarUrl: p.avatarUrl,
                       }}
                       className="max-w-[180px]"
                     />
