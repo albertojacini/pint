@@ -16,10 +16,33 @@
  *     again by a repeated Pass; null if it never goes out of date.
  *   notApplicable: (record) => string | null, the reason the field does not
  *     apply to the record, or null; null for a field that always applies.
+ *   composed: a read field written from its Documents rather than quoted (a
+ *     description): it cites Documents, with no quote.
  *   vocabulary: a judged field's closed set, whose change reopens its "no
  *     fit" Gaps (the module's path from the repo root).
  *   rubric: the skill's step file that says how to fill it.
+ *
+ * A read field's outcomes rest on the record's Documents (its sources) and
+ * its status: a "not found" or "not applicable" is looked at again by a
+ * later Pass only when either has changed (store.mjs, basisOf).
  */
+
+// Today, as YYYY-MM-DD.
+const today = () => new Date().toISOString().slice(0, 10)
+
+// A day as stored (pg gives a date as a Date at local midnight) or given, as YYYY-MM-DD.
+const day = (v) =>
+  v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v
+
+// Still to come: a planned day, which an extension or an early end may move.
+const planned = (v) => v != null && day(v) > today()
+
+// A record whose life is over: nothing about it goes out of date.
+const PROVISION_OVER = ['ended']
+const INITIATIVE_OVER = ['delivered', 'dropped']
+// An Initiative not yet over, whose end date cannot be stated yet.
+const INITIATIVE_UNDER_WAY = ['announced', 'planned', 'in_progress']
+
 export const FIELDS = [
   {
     field: 'icon',
@@ -30,6 +53,54 @@ export const FIELDS = [
     vocabulary: 'app/src/lib/icons/vocabulary.mjs',
     rubric: '.claude/skills/enrichment-pass/judge-icon.md',
   },
+  // Status, when the Inventory left it empty; checked again while the record is not over.
+  {
+    field: 'status',
+    record: 'provision',
+    kind: 'read',
+    outOfDate: (r) => !PROVISION_OVER.includes(r.status),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  {
+    field: 'status',
+    record: 'initiative',
+    kind: 'read',
+    outOfDate: (r) => !INITIATIVE_OVER.includes(r.status),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  { field: 'starts_on', record: 'provision', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  // A planned end is checked again until it has passed.
+  {
+    field: 'ends_on',
+    record: 'provision',
+    kind: 'read',
+    outOfDate: (r) => planned(r.ends_on),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  { field: 'started_on', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  // The target is checked again until the Initiative is over.
+  {
+    field: 'target_on',
+    record: 'initiative',
+    kind: 'read',
+    outOfDate: (r) => !INITIATIVE_OVER.includes(r.status),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  {
+    field: 'ended_on',
+    record: 'initiative',
+    kind: 'read',
+    outOfDate: (r) => planned(r.ended_on),
+    notApplicable: (r) => (INITIATIVE_UNDER_WAY.includes(r.status) ? `${r.status.replace('_', ' ')}: it has not ended` : null),
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  // Composed from the cited Documents, not quoted.
+  { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
 ]
 
 /** The table of each kind of record. */

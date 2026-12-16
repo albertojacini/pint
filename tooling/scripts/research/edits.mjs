@@ -139,9 +139,23 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
 // its place, and the fields Enrichment fills on that kind of record. Status
 // has its own Edit.
 const UPDATABLE = {
-  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon'],
-  gov_initiatives: ['title', 'tagline', 'category_id'],
+  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'description', 'starts_on', 'ends_on'],
+  gov_initiatives: ['title', 'tagline', 'category_id', 'description', 'started_on', 'target_on', 'ended_on'],
 }
+
+// The days an update may set, as YYYY-MM-DD.
+const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on']
+
+// A description is 2 to 4 plain sentences (the Enrichment skill's read step):
+// held to this many characters.
+export const DESCRIPTION_MAX = 600
+
+// A value as stored or given, comparable: a day as YYYY-MM-DD (pg reads a
+// date as local midnight), absent as null.
+const comparable = (v) =>
+  v instanceof Date
+    ? JSON.stringify(`${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`)
+    : JSON.stringify(v ?? null)
 
 // Fields set by Pint's rules rather than read in a Document: an update that
 // sets only these needs no Documents.
@@ -177,13 +191,20 @@ async function updatePayload(db, { table, row }, payload) {
   if ('icon' in checked) await checkIcon(db, row, checked.icon)
   if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
   if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
+  if (checked.description && checked.description.length > DESCRIPTION_MAX) {
+    throw new Error(`Description of ${checked.description.length} characters, over ${DESCRIPTION_MAX}: 2 to 4 plain sentences`)
+  }
+  for (const f of fields.filter((f) => DAYS.includes(f))) {
+    const day = checked[f]
+    if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
+  }
   if (checked.parent_id) {
     if (checked.parent_id === row.id) throw new Error('A Provision cannot be its own parent')
     const parent = await one(db, `SELECT entity_id FROM gov_provisions WHERE id = $1`, [checked.parent_id])
     if (!parent) throw new Error(`No record ${checked.parent_id} in gov_provisions to be the parent`)
     if (parent.entity_id !== row.entity_id) throw new Error('A parent is a Provision of the same Entity')
   }
-  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => JSON.stringify(row[f] ?? null) !== JSON.stringify(v ?? null)))
+  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => comparable(row[f]) !== comparable(v)))
   if (!Object.keys(changed).length) throw new Error(`An update that writes nothing: ${row.title} already has these values`)
   return changed
 }
@@ -283,9 +304,12 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
  *   - update: payload sets title, tagline, category_id (an id, key or title),
- *     and on a Provision parent_id (a Provision of the Entity) or icon (a spec
- *     from the vocabulary, checked by icons.mjs); document_ids required,
- *     except when it sets only icon.
+ *     description (at most DESCRIPTION_MAX characters); on a Provision
+ *     parent_id (a Provision of the Entity), icon (a spec from the
+ *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
+ *     started_on, target_on, ended_on (days as YYYY-MM-DD). A field on the
+ *     other kind of record is refused. document_ids required, except when it
+ *     sets only icon.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;

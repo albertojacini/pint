@@ -61,16 +61,28 @@ const UNDER = `WITH RECURSIVE down AS (SELECT id FROM tax_categories WHERE id = 
 const recordsUnder = (db, table, entityId, rootId) =>
   all(db, `${UNDER} SELECT * FROM ${table} WHERE entity_id = $1 AND category_id IN (SELECT id FROM down) ORDER BY title, id`, [entityId, rootId])
 
-// What a field's outcomes rest on now: for a judged field, its vocabulary as
-// it stands. A Gap closed on another basis is looked at again.
-const bases = new Map()
-function basisOf(entry) {
-  if (!entry.vocabulary) return null
-  if (!bases.has(entry.vocabulary)) {
-    const hash = createHash('sha256').update(readFileSync(ROOT + entry.vocabulary)).digest('hex').slice(0, 16)
-    bases.set(entry.vocabulary, { vocabulary: hash })
+// What a field's outcomes on a record rest on now: for a judged field, its
+// vocabulary as it stands; for a read field, the record's Documents (its
+// sources) and its status. A Gap closed on another basis is looked at again:
+// a "not found" when a Document has been added to the record since, a "not
+// applicable" when the status has moved.
+const vocabularies = new Map()
+async function basisOf(db, entry, table, recordId) {
+  if (entry.vocabulary) {
+    if (!vocabularies.has(entry.vocabulary)) {
+      const hash = createHash('sha256').update(readFileSync(ROOT + entry.vocabulary)).digest('hex').slice(0, 16)
+      vocabularies.set(entry.vocabulary, { vocabulary: hash })
+    }
+    return vocabularies.get(entry.vocabulary)
   }
-  return bases.get(entry.vocabulary)
+  const link = `${KIND_OF[table]}_id`
+  const { documents, status } = await one(
+    db,
+    `SELECT (SELECT coalesce(string_agg(document_id::text, ',' ORDER BY document_id), '') FROM gov_record_documents WHERE ${link} = $1) AS documents,
+            (SELECT status FROM ${table} WHERE id = $1) AS status`,
+    [recordId]
+  )
+  return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status }
 }
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
@@ -88,7 +100,7 @@ async function needsGap(db, entry, table, record) {
      ORDER BY p.approved_at DESC LIMIT 1`,
     [table, record.id, entry.field]
   )
-  return !(last && ['not-found', 'no-fit', 'not-applicable'].includes(last.outcome) && same(last.basis, basisOf(entry)))
+  return !(last && ['not-found', 'no-fit', 'not-applicable'].includes(last.outcome) && same(last.basis, await basisOf(db, entry, table, record.id)))
 }
 
 // Make the Gaps of a Pass from the field list. A field that does not apply to
@@ -104,7 +116,7 @@ async function makeGaps(db, pass) {
         db,
         `INSERT INTO enrichment_gaps (pass_id, record_table, record_id, field, outcome, reason, basis)
          VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
-        [pass.id, table, record.id, entry.field, notApplicable ? 'not-applicable' : null, notApplicable, notApplicable ? basisOf(entry) : null]
+        [pass.id, table, record.id, entry.field, notApplicable ? 'not-applicable' : null, notApplicable, notApplicable ? await basisOf(db, entry, table, record.id) : null]
       )
       if (!gap) continue
       made++
@@ -320,7 +332,7 @@ export async function recordGap(db, { gapId, by, ...o }) {
       ...fields,
       value: fields.value === null ? null : JSON.stringify(fields.value),
       superseded: fields.superseded === null ? null : JSON.stringify(fields.superseded),
-      basis: basisOf(entry),
+      basis: await basisOf(db, entry, gap.record_table, gap.record_id),
       updated_at: new Date(),
     })
     await logToPass(db, gap.pass_id, `gap.${o.outcome}`, `${gap.record.title}: ${gap.field} ${told(fields)}`, { gap_id: gap.id })
