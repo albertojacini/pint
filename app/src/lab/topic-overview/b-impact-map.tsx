@@ -1,4 +1,5 @@
-// Idea: every measure placed on a map by depth (x) and reach (y), bubble size = money involved, style = tense.
+export const idea =
+  'Every measure placed on a map by depth (x) and reach (y), bubble size = money involved, style = tense.'
 import { cn } from '@/lib/cn'
 import type { TopicMeasure, TopicOverviewProps } from './data'
 import { TopicHeader } from './shared'

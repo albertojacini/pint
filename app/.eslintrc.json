@@ -15,7 +15,7 @@
   },
   "overrides": [
     {
-      "files": ["src/lab/**"],
+      "files": ["src/lab/**", ".storybook/**"],
       "rules": { "no-restricted-imports": "off" }
     }
   ]

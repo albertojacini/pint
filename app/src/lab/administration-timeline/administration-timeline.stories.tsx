@@ -1,30 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/nextjs'
-import { CompareDesktop, ComparePhone, LabFrame, type LabVariant } from '../frame'
+import { CompareDesktop, ComparePhone, variantStory, type LabVariant } from '../frame'
 import { milan } from './data'
-import { AdministrationTimeline } from './a-lanes-and-digest'
+import * as A from './a-lanes-and-digest'
 
 const meta: Meta = { title: 'Lab/Administration timeline' }
 export default meta
 type Story = StoryObj
 
-const variants: LabVariant[] = [{ id: 'A', name: 'Lanes and digest', render: () => <AdministrationTimeline {...milan} /> }]
+const variants: LabVariant[] = [
+  { id: 'A', name: 'Lanes and digest', idea: A.idea, render: () => <A.AdministrationTimeline {...milan} /> },
+]
 
-export const A_LanesAndDigest: Story = {
-  name: 'A · Lanes and digest',
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'One shared time axis for terms, giunta changes, Provisions, events and indicators, read as multi-year lanes beside a news-style digest of the selected range.',
-      },
-    },
-  },
-  render: () => (
-    <LabFrame>
-      <AdministrationTimeline {...milan} />
-    </LabFrame>
-  ),
-}
+export const A_LanesAndDigest: Story = { name: 'A · Lanes and digest', ...variantStory(variants, 'A') }
 
 export const Compare_Desktop: Story = {
   name: 'Compare · Desktop',

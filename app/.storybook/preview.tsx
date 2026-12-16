@@ -1,14 +1,17 @@
 import React from 'react'
 import type { Preview } from '@storybook/nextjs'
 import '../src/app/globals.css'
+import { PHONE } from '../src/lab/frame'
 
 const preview: Preview = {
+  // A Docs page per question, showing each variant's idea line (its story description).
+  tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
     viewport: {
-      // `phone` is the size every Compare · Phone column uses (see src/lab/frame.tsx).
+      // `phone` is the size every Compare · Phone column uses.
       options: {
-        phone: { name: 'Phone', styles: { width: '390px', height: '844px' }, type: 'mobile' },
+        phone: { name: 'Phone', styles: { width: `${PHONE.width}px`, height: `${PHONE.height}px` }, type: 'mobile' },
       },
     },
   },

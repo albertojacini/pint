@@ -1,6 +1,5 @@
-// Idea: one shared time axis for terms, giunta changes, Provisions, events and indicators, read as multi-year lanes beside a news-style digest of the selected range.
-'use client'
-
+export const idea =
+  'One shared time axis for terms, giunta changes, Provisions, events and indicators, read as multi-year lanes beside a news-style digest of the selected range.'
 import { useMemo, useRef, useState } from 'react'
 import { FileText, Gavel, Megaphone, Search, Vote, Flag, Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/cn'

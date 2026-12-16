@@ -1,6 +1,5 @@
-// Idea: the cards of C as free-height masonry tiles with an impact score (1–10), higher tiers get more room; tried in several palettes.
-'use client'
-
+export const idea =
+  'The cards of C as free-height masonry tiles with an impact score (1–10), higher tiers get more room; tried in several palettes.'
 import { useState } from 'react'
 import { CalendarClock, Users, Coins, Gauge } from 'lucide-react'
 import { cn } from '@/lib/cn'

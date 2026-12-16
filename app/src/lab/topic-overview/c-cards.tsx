@@ -1,4 +1,5 @@
-// Idea: one sequence of uniform cards ranked by relevance, tinted on a single-hue ramp so colour never reads as a verdict.
+export const idea =
+  'One sequence of uniform cards ranked by relevance, tinted on a single-hue ramp so colour never reads as a verdict.'
 import { CalendarClock, Users, Coins, Gauge } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import type { TopicMeasure, TopicOverviewProps } from './data'

@@ -58,7 +58,23 @@ export type LabVariant = {
   /** The permanent letter ID: A, B, … */
   id: string
   name: string
+  /** The variant file's exported `idea`. */
+  idea: string
   render: () => ReactNode
+}
+
+/**
+ * The body of a variant's single story: the variant in the question's frame,
+ * its idea as the story description (shown on the Docs page). The story's
+ * `name` stays a literal beside it, since Storybook reads names statically:
+ * `export const A_FrontPage: Story = { name: 'A · Front page', ...variantStory(variants, 'A') }`
+ */
+export function variantStory(variants: LabVariant[], id: string, Frame: ComponentType<{ children: ReactNode }> = LabFrame) {
+  const variant = variants.find((v) => v.id === id)!
+  return {
+    parameters: { docs: { description: { story: variant.idea } } },
+    render: () => <Frame>{variant.render()}</Frame>,
+  }
 }
 
 type CompareProps = {
@@ -69,8 +85,11 @@ type CompareProps = {
 
 function VariantLabel({ variant }: { variant: LabVariant }) {
   return (
-    <div className="px-4 py-2 font-mono text-xs uppercase tracking-wide text-muted-foreground">
-      {variant.id} · {variant.name}
+    <div className="max-w-prose px-4 py-2 text-xs text-muted-foreground">
+      <div className="font-mono uppercase tracking-wide">
+        {variant.id} · {variant.name}
+      </div>
+      <div>{variant.idea}</div>
     </div>
   )
 }
@@ -94,7 +113,7 @@ export function ComparePhone({ variants, Frame = LabFrame }: CompareProps) {
   return (
     <div className="flex gap-6 overflow-x-auto p-6">
       {variants.map((variant) => (
-        <section key={variant.id}>
+        <section key={variant.id} className="shrink-0" style={{ width: PHONE.width }}>
           <VariantLabel variant={variant} />
           <PhoneFrame>
             <Frame>{variant.render()}</Frame>

@@ -1,4 +1,5 @@
-// Idea: problem → response: the topic's state in one line, then measures in three tense slots (in vigore, in arrivo, concluse), each led by its highest-impact measure.
+export const idea =
+  "Problem → response: the topic's state in one line, then measures in three tense slots (in vigore, in arrivo, concluse), each led by its highest-impact measure."
 import { cn } from '@/lib/cn'
 import type { Confidence, Tense, TopicMeasure, TopicOverviewProps } from './data'
 import { impact, TopicHeader } from './shared'
