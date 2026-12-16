@@ -577,6 +577,25 @@ export async function recordBrief(db, { passId, recordId }) {
   }
 }
 
+/**
+ * The Provisions an Initiative of a Pass may target: those of the Pass's
+ * Entity under its root, or, with `entity`, another Entity's under the same
+ * root (a metro line extended into the next city).
+ * @param {{ passId: string, entity?: string }} options  entity: id, slug or name.
+ * @returns {{ id, title, slug, status, category, entity }[]}
+ */
+export async function targetOptions(db, { passId, entity }) {
+  const pass = await passById(db, passId)
+  const entityId = entity ? (await findEntity(db, entity)).id : pass.entity.id
+  return all(
+    db,
+    `${UNDER} SELECT p.id, p.title, p.slug, p.status, k.key AS category, e.name AS entity
+     FROM gov_provisions p JOIN tax_categories k ON k.id = p.category_id JOIN gov_entities e ON e.id = p.entity_id
+     WHERE p.entity_id = $1 AND p.category_id IN (SELECT id FROM down) ORDER BY p.title, p.id`,
+    [entityId, pass.category.id]
+  )
+}
+
 // The open Gaps named, all of one Pass. @returns { pass, gaps }
 async function gapsOfOnePass(db, gapIds) {
   if (!gapIds?.length) throw new Error('Name the Gaps the Document is collected for (gapIds)')

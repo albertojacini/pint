@@ -29,7 +29,8 @@ const ROOT_KEY = `(WITH RECURSIVE up AS (SELECT id, parent_id, key FROM tax_cate
  *   edits: object[]  pending Edits of the Pass, least sure first (as
  *     pendingEdits), each with its `gap` (field, record; for a read value its
  *     `quote` and `document`, or the `cited` Documents of a description, and
- *     the values it replaces, `superseded`) and `warnings`;
+ *     the values it replaces, `superseded`) and `warnings`; a target Edit
+ *     with its `provision` (id, title, entity), and its own quote and Document;
  *   questions: object[]  Gaps waiting for the user's answer (the question in waiting_on);
  *   documents: object[]  Gaps waiting for a Document (what it should hold in waiting_on);
  *   no_fit: object[]  Gaps nothing in the vocabulary fits (what is missing in reason);
@@ -43,16 +44,27 @@ export async function approvalTable(db, passId) {
     const gap = gapOf[edit.gap_id]
     const record = (await db.query(`SELECT * FROM ${edit.target_table} WHERE id = $1`, [edit.target_id])).rows[0]
     const warnings = 'icon' in edit.payload ? await iconWarnings(db, record, edit.payload.icon) : []
+    // A target is read on its own: its quote and Document are its entry in the Gap's value.
+    const read = edit.operation === 'target' ? (gap?.value ?? []).find((t) => t.provision_id === edit.payload.provision_id) ?? {} : gap
     const shown = gap && {
       id: gap.id,
       field: gap.field,
       record: gap.record,
-      quote: gap.quote,
-      document: gap.document_id ? await describeDocument(db, gap.document_id, gap.record.entity_id) : null,
+      quote: read.quote ?? null,
+      document: read.document_id ? await describeDocument(db, read.document_id, gap.record.entity_id) : null,
       cited: await Promise.all(gap.cited_ids.map((id) => describeDocument(db, id, gap.record.entity_id))),
       superseded: gap.superseded,
     }
-    edits.push({ ...edit, gap: shown, warnings })
+    // The Provision a target Edit names, and its Entity: it may be another's.
+    const provision =
+      edit.operation === 'target'
+        ? (
+            await db.query(`SELECT p.id, p.title, e.name AS entity FROM gov_provisions p JOIN gov_entities e ON e.id = p.entity_id WHERE p.id = $1`, [
+              edit.payload.provision_id,
+            ])
+          ).rows[0]
+        : undefined
+    edits.push({ ...edit, gap: shown, warnings, ...(provision && { provision }) })
   }
   const outcome = (o, waitingFor) => gaps.filter((g) => g.outcome === o && (!waitingFor || g.waiting_for === waitingFor))
   return {

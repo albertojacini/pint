@@ -8,7 +8,8 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
-import { startPass, passGaps, recordGap, answerGap } from './store.mjs'
+import { startPass, passGaps, recordGap, answerGap, targetOptions } from './store.mjs'
+import { approvalTable } from './approval.mjs'
 import { setUp, entity, provision, initiative, administration, document, cleanUp } from './test-fixtures.mjs'
 
 let ctx
@@ -215,6 +216,10 @@ test('targets are proposed one Edit each, with their own quote; one rejected put
     m5 = await provision(db, e, { title: 'M5', category: 'surface-networks' })
     bus = await provision(db, await entity(db, tag, 'Monza'), { title: 'Linea z221', category: 'surface-networks' })
   })
+  const passId = gap('Prolungamento M5', 'targets').pass_id
+  assert.deepEqual((await targetOptions(db, { passId })).map((p) => p.title), ['M5'])
+  const monza = (await db.query(`SELECT slug FROM gov_entities WHERE id = $1`, [bus.entity_id])).rows[0].slug
+  assert.deepEqual((await targetOptions(db, { passId, entity: monza })).map((p) => [p.title, p.entity]), [['Linea z221', `Monza ${tag}`]])
   const { id: a } = await document(db, tag, { text: 'La linea M5 arriverà fino a Monza Bettola.' })
   const { id: b } = await document(db, tag, { text: 'Con la M5 a Monza la linea z221 sarà soppressa.' })
   const targetsGap = gap('Prolungamento M5', 'targets')
@@ -235,6 +240,14 @@ test('targets are proposed one Edit each, with their own quote; one rejected put
     [
       ['target', { provision_id: m5.id, effect: 'changes' }, [a]],
       ['target', { provision_id: bus.id, effect: 'ends' }, [b]],
+    ]
+  )
+  const { edits: shown } = await approvalTable(db, proposed.pass_id)
+  assert.deepEqual(
+    shown.map((e) => [e.provision.title, e.gap.quote, e.gap.document.url.length > 0]),
+    [
+      ['M5', 'La linea M5 arriverà fino a Monza', true],
+      ['Linea z221', 'la linea z221 sarà soppressa', true],
     ]
   )
   // The same outcome again writes nothing.

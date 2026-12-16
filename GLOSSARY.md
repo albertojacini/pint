@@ -137,7 +137,7 @@ One field of one record that a Pass sets out to fill, because it is empty or out
 _Avoid_: Missing field, hole, todo
 
 **Edit**:
-One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
 
 ### Participation

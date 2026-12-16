@@ -16,6 +16,7 @@ import {
   passCoverage,
   passGaps,
   recordGap,
+  targetOptions,
   answerGap,
   iconPrecedents,
   recordBrief,
@@ -91,6 +92,11 @@ Commands
                         description gives "cited_ids", the Documents it is
                         written from, and no quote. A value the record
                         already has is recorded as confirmed, with no Edit.
+                        A cost is whole units, in EUR unless "currency" says
+                        otherwise. targets: "value" is [{ provision_id,
+                        effect, document_id, quote }], each its own target
+                        Edit. A first-named day no Administration covers
+                        waits for an answer.
         no-fit          "reason": the vocabulary entry that is missing.
                         Judged fields only.
         not-found       "consulted_ids": the Documents looked in. Read fields only.
@@ -111,6 +117,10 @@ Commands
       What the reader of one record needs: the record, its Gaps, and where to
       look, in order: its Documents (sources), its Entity's own sites, then
       the web; plus the Documents collected for its Gaps so far.
+
+  record targets --pass <id> [--entity <id|slug|name>]
+      The Provisions an Initiative of the Pass may target: its Entity's
+      under the root, or another Entity's (--entity).
 
   documents fetch --gaps <id,...> --url <url> [--offline]
       Fetch an address as a browser would and store it as a Document (a
@@ -193,9 +203,13 @@ function approvalAsText({ pass, counts, edits, questions, documents, no_fit, not
     '',
     ...list('Pending Edits, least sure first', edits, (e) =>
       [
-        `${e.confidence.toFixed(2)}  ${e.id}  ${e.gap?.record.title ?? e.target?.title}: ${Object.entries(e.payload)
-          .map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
-          .join(', ')}`,
+        `${e.confidence.toFixed(2)}  ${e.id}  ${e.gap?.record.title ?? e.target?.title}: ${
+          e.provision
+            ? `${e.payload.effect ? `${e.payload.effect} ` : 'no longer targets '}${e.provision.title} (${e.provision.entity})`
+            : Object.entries(e.payload)
+                .map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
+                .join(', ')
+        }`,
         ...(e.gap?.quote ? [`        "${e.gap.quote}" (${e.gap.document.tier}, ${e.gap.document.url})`] : []),
         ...(e.gap?.cited ?? []).map((d) => `        cites ${d.url} (${d.tier})`),
         ...(e.gap?.superseded ?? []).map((r) => `        over ${JSON.stringify(r.value)}: "${r.quote}" (${r.tier}, ${r.dated}, ${r.url})`),
@@ -244,6 +258,7 @@ const commands = {
   'gaps record': (db, { values, input, by }) => recordGap(db, { gapId: values.gap, by, ...input() }),
   'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by, document_ids: ids(values.documents) }),
   'record brief': (db, { values }) => recordBrief(db, { passId: values.pass, recordId: values.record }),
+  'record targets': (db, { values }) => targetOptions(db, { passId: values.pass, entity: values.entity }),
   'documents fetch': (db, { values }) => collectDocument(db, { gapIds: ids(values.gaps), url: values.url, offline: values.offline }),
   'documents add': (db, { values }) =>
     supplyDocument(db, {

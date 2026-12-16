@@ -34,8 +34,12 @@ Commands
                  record; on a Provision also parent_id (a Provision of the
                  Entity) or icon (a spec from the icon vocabulary, checked:
                  \`pnpm enrichment icons vocabulary\`; a sibling that would
-                 look the same gives a warning). A field on the wrong kind
-                 of record is refused.
+                 look the same gives a warning), description, starts_on,
+                 ends_on; on an Initiative description, started_on,
+                 target_on, ended_on, first_named_on (applied, it sets the
+                 Administration in office that day; refused when none is),
+                 planned_cost, actual_cost (whole units) and currency (EUR).
+                 A field on the wrong kind of record is refused.
         status   set only the status of a record: payload { "status" }. The
                  thing ended or was dropped in the world; the record stays.
         merge    two records found to be one: merge_source_id goes, and
@@ -43,11 +47,16 @@ Commands
         remove   delete a record that was never right. Refused while a
                  Candidate of it is not re-recorded with a rejecting Verdict
                  (neither, other-entity), which it keeps.
-      update, status, merge, remove: the record is target_id, or the record of
+        target   one target of an Initiative (target_id): payload
+                 { "provision_id", "effect" }, effect creates, changes or
+                 ends adds the target or changes its effect; null removes
+                 it. The Provision may be another Entity's.
+      update, status, merge, remove, target: the record is target_id, or the record of
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
-      document_ids: the Documents that show the change; required on update
-        and status, except an update that sets only icon. Applied, they
+      document_ids: the Documents that show the change; required on update,
+        status and target, except an update that sets only icon and a target
+        removed. Applied, they
         become sources of the record.
       Enrichment proposes its Edits through \`pnpm enrichment gaps record\`,
         which sets --pass and gap_id.

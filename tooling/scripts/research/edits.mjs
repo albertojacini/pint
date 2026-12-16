@@ -5,9 +5,9 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Five operations: `create` (the record of a Candidate the Inventory
- * accepted), and, on a record that exists, `update`, `status`, `merge` and
- * `remove`. The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * Six operations: `create` (the record of a Candidate the Inventory
+ * accepted), and, on a record that exists, `update`, `status`, `merge`,
+ * `remove` and `target` (one of an Initiative's targets). The Inventory proposes them from a Sweep, Enrichment from a Pass
  * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
@@ -386,9 +386,18 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     description (at most DESCRIPTION_MAX characters); on a Provision
  *     parent_id (a Provision of the Entity), icon (a spec from the
  *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
- *     started_on, target_on, ended_on (days as YYYY-MM-DD). A field on the
- *     other kind of record is refused. document_ids required, except when it
- *     sets only icon.
+ *     started_on, target_on, ended_on, first_named_on (days as YYYY-MM-DD),
+ *     planned_cost, actual_cost (whole units, 0 or more; the record has a
+ *     currency or the Edit sets one) and currency (ISO 4217). Applying
+ *     first_named_on also sets administration_id to the Entity's
+ *     Administration in office that day; refused, proposed or applied, when
+ *     none is. A field on the other kind of record is refused. document_ids
+ *     required, except when it sets only icon.
+ *   - target: on an Initiative, payload { provision_id, effect }: adds the
+ *     Provision as a target (any Entity's) with its effect (EFFECTS), changes
+ *     the effect of one it has, or, effect null, removes it. Refused when it
+ *     writes nothing or another target Edit of the pair waits. document_ids
+ *     required, except to remove.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;
