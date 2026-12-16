@@ -7,8 +7,9 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { proposeEdits } from '../research/edits.mjs'
-import { startPass, passGaps, recordGap } from './store.mjs'
-import { setUp, entity, provision, initiative, document, cleanUp } from './test-fixtures.mjs'
+import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport } from './store.mjs'
+import { startSite } from '../documents/test-site.mjs'
+import { setUp, entity, provision, initiative, document, linkSource, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -201,4 +202,45 @@ test('Documents that disagree: a higher tier wins; within a tier the latest, the
     recordGap(db, { gapId: gap('Circle line', 'started_on')?.id ?? gap('Circle line', 'status').id, by, outcome: 'proposed', confidence: 0.5, readings: [reading(one, 'in_progress', 'lavori in corso')] }),
     /quote is not in Document/
   )
+})
+
+test("a record's brief says where to look: its Documents, then its Entity's own sites; Documents collected for its Gaps are linked to them", async () => {
+  const { db, tag, by } = ctx
+  const site = await startSite()
+  try {
+    let e, p
+    const { pass, gap } = await passOver(async (made) => {
+      e = made
+      p = await provision(db, made, { title: 'Area B', category: 'traffic-control-and-information', described: false })
+    })
+    const source = await document(db, tag, { site: 'municipio', text: 'Area B è la ztl più grande d\'Italia.', own: e })
+    await linkSource(db, p, source.id)
+
+    const brief = await recordBrief(db, { passId: pass.id, recordId: p.id })
+    assert.equal(brief.record.title, 'Area B')
+    assert.deepEqual(brief.gaps.map((g) => g.field).sort(), ['description', 'ends_on', 'icon', 'starts_on', 'status'])
+    assert.deepEqual(brief.documents.map((d) => [d.id, d.tier, d.own]), [[source.id, 'official', true]])
+    assert.deepEqual(brief.own_sites, [`municipio.${tag}.example.test`])
+    assert.deepEqual(brief.collected, [])
+
+    const ids = [gap('Area B', 'starts_on').id, gap('Area B', 'ends_on').id]
+    const fetched = await collectDocument(db, { gapIds: ids, url: `${site.url}/area-c` })
+    assert.equal(fetched.change, 'new')
+    const again = await collectDocument(db, { gapIds: [gap('Area B', 'status').id], url: `${site.url}/area-c` })
+    assert.deepEqual([again.id, again.change], [fetched.id, 'unchanged'])
+    await assert.rejects(collectDocument(db, { gapIds: ids, url: `${site.url}/missing` }), /404/)
+    const supplied = await supplyDocument(db, { gapIds: ids, url: `${site.url}/blocked`, file: 'page.txt', bytes: Buffer.from(`Area B ${tag}`) })
+    assert.equal(supplied.obtained, 'supplied')
+
+    const collected = (await recordBrief(db, { passId: pass.id, recordId: p.id })).collected
+    assert.deepEqual(
+      collected.map((d) => [d.id, d.gap_fields.sort()]),
+      [[fetched.id, ['ends_on', 'starts_on', 'status']], [supplied.id, ['ends_on', 'starts_on']]]
+    )
+    const log = (await passReport(db, pass.id)).log.map((l) => l.action)
+    assert.deepEqual(log.filter((a) => a.startsWith('document.')), ['document.new', 'document.unchanged', 'document.failed', 'document.new'])
+  } finally {
+    site.close()
+    await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${site.url}/%`])
+  }
 })

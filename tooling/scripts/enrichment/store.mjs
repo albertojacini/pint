@@ -16,9 +16,16 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { one, all, update, insert, inTransaction } from '../db/sql.mjs'
+import { one, all, update, insert, inTransaction, inATransaction } from '../db/sql.mjs'
 import { findEntity, findCategory, KIND_OF } from '../inventory/store.mjs'
-import { checkQuote, describeDocument, TIERS } from '../documents/store.mjs'
+import {
+  checkQuote,
+  describeDocument,
+  fetchDocument,
+  supplyDocument as supplyText,
+  ownSites,
+  TIERS,
+} from '../documents/store.mjs'
 import { proposeEdits, decideEdits } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
@@ -453,6 +460,119 @@ export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
     const [edit] = await decideEdits(db, { ids: [recorded.edit.id], decision: 'approved', by })
     return { gap: await gapById(db, gapId), edit, warnings: recorded.warnings }
   })
+}
+
+// ============================================================================
+// Finding and reading
+// ============================================================================
+
+/**
+ * Everything the reader of one record needs, from the store alone: the
+ * record; its Gaps in the Pass; where to look, in order: `documents`, the
+ * Documents already linked to it (its sources), then `own_sites`, the hosts
+ * its Entity declared its own in its Sweeps, then the web; and `collected`,
+ * the Documents the Pass collected for its Gaps so far.
+ * @param {{ passId: string, recordId: string }} options
+ * @returns {{ record, gaps: object[], documents: object[], own_sites: string[],
+ *   collected: object[] }}  documents and collected as describeDocument
+ *   (../documents/store.mjs: publisher, own, tier), collected with
+ *   `gap_fields`, the fields of the Gaps each was collected for.
+ */
+export async function recordBrief(db, { passId, recordId }) {
+  const gaps = (await passGaps(db, passId)).filter((g) => g.record_id === recordId)
+  if (!gaps.length) throw new Error(`Record ${recordId} has no Gap in Pass ${passId}`)
+  const table = gaps[0].record_table
+  const record = await one(db, `SELECT * FROM ${table} WHERE id = $1`, [recordId])
+  const sources = await all(
+    db,
+    `SELECT l.document_id FROM gov_record_documents l JOIN sou_documents d ON d.id = l.document_id
+     WHERE l.${KIND_OF[table]}_id = $1 ORDER BY d.fetched_at DESC NULLS LAST, d.created_at DESC`,
+    [recordId]
+  )
+  const collected = await all(
+    db,
+    `SELECT l.document_id, array_agg(g.field ORDER BY g.field) AS gap_fields, min(l.created_at) AS first
+     FROM enrichment_gap_documents l JOIN enrichment_gaps g ON g.id = l.gap_id
+     WHERE g.pass_id = $1 AND g.record_id = $2 GROUP BY l.document_id ORDER BY first`,
+    [passId, recordId]
+  )
+  return {
+    record,
+    gaps,
+    documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
+    own_sites: await ownSites(db, record.entity_id),
+    collected: await Promise.all(
+      collected.map(async (c) => ({ ...(await describeDocument(db, c.document_id, record.entity_id)), gap_fields: c.gap_fields }))
+    ),
+  }
+}
+
+// The open Gaps named, all of one Pass. @returns { pass, gaps }
+async function gapsOfOnePass(db, gapIds) {
+  if (!gapIds?.length) throw new Error('Name the Gaps the Document is collected for (gapIds)')
+  const gaps = await Promise.all(gapIds.map((id) => gapById(db, id)))
+  const passIds = [...new Set(gaps.map((g) => g.pass_id))]
+  if (passIds.length > 1) throw new Error('The Gaps a Document is collected for are of one Pass')
+  return { pass: await openPass(db, passIds[0]), gaps }
+}
+
+// Link a Document to the Gaps it was collected for, and log it. The same
+// Document for the same Gap is linked once, with what was found the first time.
+async function collectedFor(db, pass, gaps, { id, change, obtained }) {
+  for (const gap of gaps) {
+    await db.query(`INSERT INTO enrichment_gap_documents (gap_id, document_id, change) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [gap.id, id, change])
+  }
+  const document = { ...(await describeDocument(db, id, pass.entity.id)), change }
+  const what = [...new Set(gaps.map((g) => `${g.record.title}: ${g.field}`))].join(', ')
+  await logToPass(db, pass.id, `document.${change}`, `${document.url} for ${what}: ${change} (${obtained})`, {
+    document_id: id,
+    url: document.url,
+    gap_ids: gaps.map((g) => g.id),
+    obtained,
+  })
+  return document
+}
+
+/**
+ * Fetch an address as a browser would and store its text as a Document
+ * (fetchDocument in ../documents/store.mjs: an unchanged text stores
+ * nothing), linked to the Gaps it was collected for. A fetch that fails
+ * stores nothing, is logged, and throws saying how the address answered: the
+ * page is then supplied (supplyDocument), or the Gap waits for a Document.
+ * Refused inside a caller's transaction, whose rollback would lose the
+ * failure's log line.
+ * @param {{ gapIds: string[], url: string, offline?: boolean }} options
+ *   gapIds: open Gaps of one Pass, usually of one record.
+ *   offline: fetch nothing; serve the address's last stored Document.
+ * @returns the Document without its text: `publisher`, `own`, `tier`,
+ *   `obtained`, and `change`: new, changed or unchanged.
+ */
+export async function collectDocument(db, { gapIds, url, offline = false }) {
+  if (inATransaction(db)) throw new Error('Collect a Document outside any transaction: a failed fetch is logged, and a rollback would lose the line')
+  const { pass, gaps } = await gapsOfOnePass(db, gapIds)
+  let stored
+  try {
+    stored = await fetchDocument(db, { url, offline })
+  } catch (error) {
+    if (!offline) await logToPass(db, pass.id, 'document.failed', `${url}: ${error.message}`, { url, gap_ids: gapIds })
+    throw error
+  }
+  return inTransaction(db, () => collectedFor(db, pass, gaps, stored))
+}
+
+/**
+ * Store a page or file obtained another way (read through the user's
+ * browser, or supplied by the user when a site refuses fetching) as the
+ * Document of an address, exactly as if it had been fetched, linked to the
+ * Gaps it was collected for.
+ * @param {{ gapIds: string[], url: string, file: string, bytes: Buffer,
+ *   obtained?: 'browser'|'supplied', title?: string }} options
+ *   file: its name, whose extension says how to read it (.html, .pdf, else text).
+ * @returns the Document, as collectDocument.
+ */
+export async function supplyDocument(db, { gapIds, url, file, bytes, obtained = 'supplied', title }) {
+  const { pass, gaps } = await gapsOfOnePass(db, gapIds)
+  return inTransaction(db, async () => collectedFor(db, pass, gaps, await supplyText(db, { url, file, bytes, obtained, title })))
 }
 
 // ============================================================================
