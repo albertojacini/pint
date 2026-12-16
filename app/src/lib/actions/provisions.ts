@@ -4,6 +4,9 @@ import { db } from '@/lib/db/client'
 import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
 import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
 import type { ProvisionStatus } from '@/lib/domain/government'
+import type { ProvisionIconSpec } from '@/lib/icons/spec'
+import { rootCategoryKey } from '@/lib/db/root-category'
+
 
 // Tag type definition
 export type Tag = {
@@ -30,7 +33,9 @@ export type ProvisionWithTags = {
   slug: string
   title: string
   tagline: string | null
-  avatarUrl: string | null
+  // Null until Enrichment sets it; drawn in the root Category's color
+  icon: ProvisionIconSpec | null
+  rootCategory: string | null
   types: ProvisionType[]
   // Null when no Document read states it
   status: ProvisionStatus | null
@@ -85,7 +90,8 @@ export async function getProvisionsByEntity(entityId: string) {
       id: provisions.id,
       title: provisions.title,
       tagline: provisions.tagline,
-      avatarUrl: provisions.avatarUrl,
+      icon: provisions.icon,
+      rootCategory: rootCategoryKey,
       status: provisions.status,
       relevance: provisions.relevance,
       ideaId: ideas.id,
@@ -237,7 +243,8 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
       slug: provisions.slug,
       title: provisions.title,
       tagline: provisions.tagline,
-      avatarUrl: provisions.avatarUrl,
+      icon: provisions.icon,
+      rootCategory: rootCategoryKey,
       status: provisions.status,
       relevance: provisions.relevance,
       ideaId: ideas.id,
@@ -280,7 +287,8 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
     slug: provision.slug,
     title: provision.title,
     tagline: provision.tagline,
-    avatarUrl: provision.avatarUrl,
+    icon: provision.icon,
+    rootCategory: provision.rootCategory,
     types: typesByProvision[provisionId] || [],
     status: provision.status,
     relevance: provision.relevance,
@@ -381,7 +389,8 @@ export async function getFilteredProvisions(
       slug: provisions.slug,
       title: provisions.title,
       tagline: provisions.tagline,
-      avatarUrl: provisions.avatarUrl,
+      icon: provisions.icon,
+      rootCategory: rootCategoryKey,
       status: provisions.status,
       relevance: provisions.relevance,
       ideaId: ideas.id,
@@ -464,7 +473,8 @@ export async function getFilteredProvisions(
     slug: p.slug,
     title: p.title,
     tagline: p.tagline,
-    avatarUrl: p.avatarUrl,
+    icon: p.icon,
+    rootCategory: p.rootCategory,
     types: typesByProvision[p.id] || [],
     status: p.status,
     relevance: p.relevance,
@@ -482,7 +492,8 @@ export type TemporalProvision = {
   slug: string
   title: string
   tagline: string | null
-  avatarUrl: string | null
+  icon: ProvisionIconSpec | null
+  rootCategory: string | null
   // Null when no Document read states it
   status: ProvisionStatus | null
   relevance: number | null
@@ -514,7 +525,8 @@ export async function getTemporalProvisions(entityId: string): Promise<TemporalP
       slug: provisions.slug,
       title: provisions.title,
       tagline: provisions.tagline,
-      avatarUrl: provisions.avatarUrl,
+      icon: provisions.icon,
+      rootCategory: rootCategoryKey,
       status: provisions.status,
       relevance: provisions.relevance,
       startsOn: provisions.startsOn,
