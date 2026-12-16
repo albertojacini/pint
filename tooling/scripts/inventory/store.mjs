@@ -161,7 +161,8 @@ export async function approveSweep(db, { sweepId, by }) {
     )
   }
   return inTransaction(db, async () => {
-    await update(db, 'inventory_sweeps', sweepId, { approved_by: by, approved_at: new Date() })
+    // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
+    await db.query(`UPDATE inventory_sweeps SET approved_by = $2, approved_at = now() WHERE id = $1`, [sweepId, by])
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
     return sweepById(db, sweepId)
   })

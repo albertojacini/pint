@@ -217,7 +217,8 @@ export async function approvePass(db, { passId, by }) {
       const basis = await basisOf(db, fieldOf(gap.record_table, gap.field), gap.record_table, gap.record_id)
       await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
     }
-    await update(db, 'enrichment_passes', passId, { approved_by: by, approved_at: new Date() })
+    // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
+    await db.query(`UPDATE enrichment_passes SET approved_by = $2, approved_at = now() WHERE id = $1`, [passId, by])
     await logToPass(db, passId, 'pass.approved', `Approved by ${by}`)
     return passById(db, passId)
   })
