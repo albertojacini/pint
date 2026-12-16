@@ -180,6 +180,9 @@ const UPDATABLE = {
 // The days an update may set, as YYYY-MM-DD.
 const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'first_named_on']
 
+// The costs an update may set: whole units of the record's currency.
+const COSTS = ['planned_cost', 'actual_cost']
+
 // A description is 2 to 4 plain sentences (the Enrichment skill's read step):
 // held to this many characters.
 export const DESCRIPTION_MAX = 600
@@ -232,6 +235,12 @@ async function updatePayload(db, { table, row }, payload) {
     const day = checked[f]
     if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
   }
+  for (const f of fields.filter((f) => COSTS.includes(f))) {
+    if (checked[f] !== null && !(Number.isSafeInteger(checked[f]) && checked[f] >= 0)) throw new Error(`${f} ${checked[f]}: a cost is a whole number of units of its currency, 0 or more`)
+  }
+  if ('currency' in checked && checked.currency !== null && !/^[A-Z]{3}$/.test(checked.currency)) throw new Error(`currency "${checked.currency}" is not an ISO 4217 code (EUR)`)
+  const currency = 'currency' in checked ? checked.currency : row.currency
+  if (fields.some((f) => COSTS.includes(f) && checked[f] !== null) && !currency) throw new Error(`${row.title} has no currency: a cost names it (currency, EUR)`)
   if ('first_named_on' in checked) await launchedBy(db, row, checked.first_named_on)
   if (checked.parent_id) {
     if (checked.parent_id === row.id) throw new Error('A Provision cannot be its own parent')
@@ -239,7 +248,9 @@ async function updatePayload(db, { table, row }, payload) {
     if (!parent) throw new Error(`No record ${checked.parent_id} in gov_provisions to be the parent`)
     if (parent.entity_id !== row.entity_id) throw new Error('A parent is a Provision of the same Entity')
   }
-  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => comparable(row[f]) !== comparable(v)))
+  // pg reads a bigint (a cost) as a string.
+  const current = (f) => (COSTS.includes(f) && row[f] !== null ? Number(row[f]) : row[f])
+  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => comparable(current(f)) !== comparable(v)))
   if (!Object.keys(changed).length) throw new Error(`An update that writes nothing: ${row.title} already has these values`)
   return changed
 }

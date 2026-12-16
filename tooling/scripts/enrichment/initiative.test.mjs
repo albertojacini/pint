@@ -42,3 +42,26 @@ test('applying a first-named day sets the Administration in office that day; wit
 
   await assert.rejects(proposeEdits(db, { by, edits: [firstNamed('2010-01-01')] }), /No Administration of .* in office on 2010-01-01/)
 })
+
+test('costs are whole units of a currency: a cost names its currency, a fraction or a negative is refused', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const i = await initiative(db, e, { title: 'Riqualificazione piazzale', category: 'surface-networks' })
+  const { id: doc } = await document(db, tag, { text: 'Il Comune stanzia 1.200.000 euro; spesi finora 300.000 euro.' })
+  const update = (payload, target = i) => proposeEdits(db, { by, edits: [{ operation: 'update', target_id: target.id, confidence: 0.8, payload, document_ids: [doc] }] })
+
+  await assert.rejects(update({ planned_cost: 1200000 }), /currency/)
+  await assert.rejects(update({ planned_cost: 1200000.5, currency: 'EUR' }), /whole/)
+  await assert.rejects(update({ actual_cost: -3, currency: 'EUR' }), /whole/)
+  await assert.rejects(update({ planned_cost: 1200000, currency: 'euro' }), /ISO 4217/)
+  const p = await provision(db, e, { title: 'Piazzale', category: 'surface-networks' })
+  await assert.rejects(update({ planned_cost: 1200000, currency: 'EUR' }, p), /not planned_cost/)
+
+  await applied([{ operation: 'update', target_id: i.id, confidence: 0.8, payload: { planned_cost: 1200000, actual_cost: 300000, currency: 'EUR' }, document_ids: [doc] }])
+  const done = await row('gov_initiatives', i.id)
+  assert.deepEqual([Number(done.planned_cost), Number(done.actual_cost), done.currency], [1200000, 300000, 'EUR'])
+  await assert.rejects(update({ planned_cost: 1200000 }), /writes nothing/)
+  // The record has its currency now: a later cost needs none.
+  const [later] = await update({ actual_cost: 350000 })
+  assert.deepEqual(later.payload, { actual_cost: 350000 })
+})
