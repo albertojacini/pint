@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
 import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport, approvePass } from './store.mjs'
 import { startSite } from '../documents/test-site.mjs'
+import { approvalTable } from './approval.mjs'
 import { setUp, entity, provision, initiative, document, linkSource, cleanUp } from './test-fixtures.mjs'
 
 let ctx
@@ -277,4 +278,27 @@ test('a repeated Pass with nothing changed proposes nothing: it rechecks only wh
   await linkSource(db, p, newer)
   const third = await startPass(db, { entity: e.slug, category: ROOT, by })
   assert.deepEqual((await passGaps(db, third.id)).map((g) => g.field).sort(), ['ends_on', 'status'])
+})
+
+test('approval shows each read value next to its quote and Document, and what it replaces', async () => {
+  const { db, tag, by } = ctx
+  let e
+  const { pass, gap } = await passOver(async (made) => {
+    e = made
+    await initiative(db, made, { title: 'Nuovo Ponte', category: 'surface-networks', status: 'in_progress', started_on: '2020-01-01', description: 'x' })
+  })
+  const official = await document(db, tag, { site: 'palazzo', text: 'Il Nuovo Ponte sarà aperto entro il 30 aprile 2029.', own: e })
+  const paper = await document(db, tag, { site: 'cronaca', text: 'Il Nuovo Ponte aprirà a fine 2028.' })
+  await recordGap(db, {
+    gapId: gap('Nuovo Ponte', 'target_on').id, by, outcome: 'proposed', confidence: 0.7,
+    readings: [
+      { value: '2029-04-30', quote: 'aperto entro il 30 aprile 2029', document_id: official.id },
+      { value: '2028-12-31', quote: 'aprirà a fine 2028', document_id: paper.id },
+    ],
+  })
+  const [row] = (await approvalTable(db, pass.id)).edits
+  assert.deepEqual(row.payload, { target_on: '2029-04-30' })
+  assert.equal(row.gap.quote, 'aperto entro il 30 aprile 2029')
+  assert.deepEqual([row.gap.document.url, row.gap.document.tier], [official.url, 'official'])
+  assert.deepEqual(row.gap.superseded.map((r) => r.value), ['2028-12-31'])
 })
