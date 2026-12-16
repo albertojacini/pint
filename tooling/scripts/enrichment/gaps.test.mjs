@@ -28,7 +28,7 @@ async function passOver(titles) {
   return { e, pass, gaps }
 }
 
-test('a proposed icon proposes its Edit, carrying the Pass and the Gap; saying it again writes nothing', async () => {
+test('a proposed icon proposes its Edit, carrying the Pass and the Gap; saying it again writes nothing, saying another replaces it', async () => {
   const { db, by } = ctx
   const { pass, gaps } = await passOver([['Rete ciclabile', 'cycling']])
   const gap = gaps['Rete ciclabile']
@@ -45,8 +45,17 @@ test('a proposed icon proposes its Edit, carrying the Pass and the Gap; saying i
   assert.equal(again.edit, undefined)
   assert.equal((await pendingEdits(db, { passId: pass.id })).length, 1)
 
-  // While its Edit is pending, a Gap says nothing else.
-  await assert.rejects(recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.5 }), /pending/)
+  // Saying something else withdraws the pending Edit; the Gap takes the new outcome.
+  const { gap: replaced, edit: next } = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.5 })
+  assert.deepEqual(replaced.value, { mark: { glyph: 'Bus' } })
+  assert.equal(replaced.outcome, 'proposed')
+  assert.deepEqual((await pendingEdits(db, { passId: pass.id })).map((e) => e.id), [next.id])
+  const { rows } = await db.query(`SELECT state FROM research_edits WHERE id = $1`, [edit.id])
+  assert.equal(rows[0].state, 'rejected')
+
+  // An approved Edit is the user's decision: the Gap says nothing else.
+  await decideEdits(db, { ids: [next.id], decision: 'approved', by })
+  await assert.rejects(recordGap(db, { gapId: gap.id, by, outcome: 'no-fit', reason: 'x' }), /approved Edit/)
 })
 
 test('an icon outside the vocabulary proposes nothing and leaves the Gap open', async () => {

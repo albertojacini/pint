@@ -69,8 +69,9 @@ Commands
         not-applicable  "reason".
         waiting         "waiting_for": document | answer, "waiting_on": what
                         the Document should hold and where, or the question.
-      Saying it again as stored writes nothing. A Gap whose Edit is pending
-      or approved is refused: reject the Edit first.
+      Saying it again as stored writes nothing; saying something else
+      replaces it and withdraws its pending Edit. A Gap whose Edit the user
+      approved is refused.
 
   gaps answer --gap <id>                                          (JSON input)
       The user's right value for a Gap (input: the value): becomes its Edit,

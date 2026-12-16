@@ -285,8 +285,8 @@ const told = (g) =>
 
 /**
  * Say how a Gap ended. Saying it again as stored writes nothing; saying
- * something else replaces it, except a value whose Edit is pending or
- * approved: reject that Edit first.
+ * something else replaces it, and withdraws its pending Edit (rejected, by
+ * `by`). A Gap whose Edit the user approved is refused.
  *
  * proposed: the value proposes an `update` Edit of the record's field,
  * carrying the Pass and the Gap (the Edit's checks apply: an icon outside the
@@ -310,10 +310,12 @@ export async function recordGap(db, { gapId, by, ...o }) {
   const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (f === 'consulted_ids' ? [] : null)]))
   const unchanged = OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
   if (unchanged) return { gap, warnings: [] }
-  if (gap.edit && ['pending', 'approved'].includes(gap.edit.state)) {
-    throw new Error(`Gap ${gap.record.title}: ${gap.field} has an Edit ${gap.edit.state} (${gap.edit.id}): reject it before saying something else`)
+  if (gap.edit?.state === 'approved') {
+    throw new Error(`Gap ${gap.record.title}: ${gap.field} has an approved Edit (${gap.edit.id}): the user decided; apply it or reject it`)
   }
   return inTransaction(db, async () => {
+    // Its pending Edit is withdrawn: rejected by the proposer, the new outcome in its place.
+    if (gap.edit?.state === 'pending') await decideEdits(db, { ids: [gap.edit.id], decision: 'rejected', by })
     await update(db, 'enrichment_gaps', gap.id, {
       ...fields,
       value: fields.value === null ? null : JSON.stringify(fields.value),
@@ -366,14 +368,12 @@ export async function gapRejected(db, edit) {
 /**
  * The user's answer to a Gap: the right value, which becomes the Gap's Edit
  * with the user as proposer, approved by them. A pending Edit of the Gap is
- * rejected first.
+ * rejected.
  * @param {{ gapId: string, value: any, by: string }} options  by: the user.
  * @returns {{ gap, edit, warnings: string[] }}  edit: approved, to apply.
  */
 export async function answerGap(db, { gapId, value, by }) {
-  const gap = await gapById(db, gapId)
   return inTransaction(db, async () => {
-    if (gap.edit?.state === 'pending') await decideEdits(db, { ids: [gap.edit.id], decision: 'rejected', by })
     const recorded = await recordGap(db, { gapId, by, outcome: 'proposed', value, confidence: 1 })
     const [edit] = await decideEdits(db, { ids: [recorded.edit.id], decision: 'approved', by })
     return { gap: await gapById(db, gapId), edit, warnings: recorded.warnings }
