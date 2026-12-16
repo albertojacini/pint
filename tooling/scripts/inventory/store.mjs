@@ -83,7 +83,8 @@ const log = (db, sweepId, action, message, detail = {}) =>
 /**
  * The open Sweep of an Entity and a root Category: the one already open, or a
  * new one. An Entity has at most one open Sweep per root Category, so this is
- * also how an interrupted Sweep is resumed.
+ * also how an interrupted Sweep is resumed. Refused while a Pass of
+ * Enrichment of the same Entity and root is open: it is describing the records.
  * @param {{ entity: string, category: string, by: string }} options
  *   entity: id, slug or name. category: id, key or title of a root Category.
  *   by: who is asking, a person's name or the name of the skill or agent.
@@ -93,6 +94,9 @@ export async function startSweep(db, { entity, category, by }) {
   const e = await findEntity(db, entity)
   const c = await findCategory(db, category)
   if (c.parent_id) throw new Error(`"${c.title}" is not a root Category: a Sweep covers one root Category and everything beneath it`)
+  // The records stay put while Enrichment describes them (enrichment/store.mjs, startPass).
+  const pass = await one(db, `SELECT id FROM enrichment_passes WHERE entity_id = $1 AND category_id = $2 AND approved_at IS NULL`, [e.id, c.id])
+  if (pass) throw new Error(`A Pass of ${e.name}, ${c.title} is open (${pass.id}): approve it before a Sweep changes its records`)
   return inTransaction(db, async () => {
     // Two sessions asking at once get the same Sweep: the second insert gives way.
     const started = await one(

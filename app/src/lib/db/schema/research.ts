@@ -1,6 +1,7 @@
 import { pgTable, text, uuid, timestamp, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { inventorySweeps, inventoryCandidates } from './inventory'
+import { enrichmentPasses, enrichmentGaps } from './enrichment'
 
 // ============================================================================
 // RESEARCH (research_)
@@ -26,7 +27,7 @@ export const researchEdits = pgTable(
     // them in it: a later Edit can depend on an earlier one.
     seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
     // create: insert a row; update: set title, tagline, Category or parent
-    // on a row; status: set only the status of a row (it ended or was dropped
+    // on a row, or a field Enrichment fills (icon, on a Provision); status: set only the status of a row (it ended or was dropped
     // in the world; the row stays); merge: fold the row merge_source_id into
     // target_id, re-pointing everything that pointed at it; remove: delete a
     // row that was never right (its Candidate keeps a rejecting Verdict).
@@ -41,7 +42,8 @@ export const researchEdits = pgTable(
     // Column name -> value. On a create, set over what comes from the Candidate.
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
     // The Documents (sou_documents) that show what the Edit changes: required
-    // on update and status, which change a record already made. Applied, they
+    // on update and status, which change a record already made, except an
+    // update that sets only icon (a choice by Pint's rules, not a fact). Applied, they
     // become sources of the record (gov_record_documents). No foreign key on
     // an array: checked when the Edit is proposed.
     documentIds: uuid('document_ids').array().notNull().default(sql`'{}'::uuid[]`),
@@ -53,10 +55,13 @@ export const researchEdits = pgTable(
     // Who proposed it: a person's name, or the name of the skill or agent.
     proposedBy: text('proposed_by').notNull(),
     // Where the Edit comes from, when the Inventory proposed it: the Sweep,
-    // and the Candidate it is about. Another pipeline leaves these empty and
-    // adds its own.
+    // and the Candidate it is about.
     sweepId: uuid('sweep_id').references(() => inventorySweeps.id, { onDelete: 'set null' }),
     candidateId: uuid('candidate_id').references(() => inventoryCandidates.id, { onDelete: 'set null' }),
+    // Where the Edit comes from, when Enrichment proposed it: the Pass, and
+    // the Gap it fills. Rejecting it puts the Gap back to waiting for an answer.
+    passId: uuid('pass_id').references(() => enrichmentPasses.id, { onDelete: 'set null' }),
+    gapId: uuid('gap_id').references(() => enrichmentGaps.id, { onDelete: 'set null' }),
     // Who approved or rejected it, and when.
     decidedBy: text('decided_by'),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -68,6 +73,8 @@ export const researchEdits = pgTable(
     index('idx_research_edits_target').on(table.targetTable, table.targetId),
     index('idx_research_edits_sweep_id').on(table.sweepId),
     index('idx_research_edits_candidate_id').on(table.candidateId),
+    index('idx_research_edits_pass_id').on(table.passId),
+    index('idx_research_edits_gap_id').on(table.gapId),
     check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove')`),
     check('research_edits_state_check', sql`${table.state} IN ('pending', 'approved', 'applied', 'rejected')`),
     check('research_edits_confidence_check', sql`${table.confidence} >= 0 AND ${table.confidence} <= 1`),
