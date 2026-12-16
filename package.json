@@ -12,7 +12,7 @@
     "test": "turbo run test && pnpm test:seed && pnpm test:categories && pnpm test:inventory && pnpm test:research && pnpm test:enrichment && pnpm test:lab",
     "test:seed": "node --test \"tooling/scripts/seed/**/*.test.mjs\"",
     "test:categories": "node --test \"tooling/scripts/categories/**/*.test.mjs\" \"tooling/scripts/db/**/*.test.mjs\"",
-    "test:inventory": "node --test \"tooling/scripts/inventory/**/*.test.mjs\"",
+    "test:inventory": "node --test \"tooling/scripts/inventory/**/*.test.mjs\" \"tooling/scripts/documents/**/*.test.mjs\"",
     "test:research": "node --test \"tooling/scripts/research/**/*.test.mjs\"",
     "test:enrichment": "node --test \"tooling/scripts/enrichment/**/*.test.mjs\"",
     "test:lab": "node --test \"tooling/scripts/lab/**/*.test.mjs\"",

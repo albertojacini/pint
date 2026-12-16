@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
 import { inTransaction } from '../db/sql.mjs'
-import { startSite, PAGE, PAGE_TEXT } from './test-site.mjs'
+import { startSite, PAGE, PAGE_TEXT } from '../documents/test-site.mjs'
 import {
   startSweep,
   approveSweep,
