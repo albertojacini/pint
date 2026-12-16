@@ -153,3 +153,102 @@ test("a Pass makes Gaps for an Initiative's first-named day, costs and targets w
     ['A nuova: actual_cost', 'A nuova: first_named_on', 'A nuova: planned_cost', 'A nuova: targets', 'B in corso: actual_cost', 'B in corso: planned_cost']
   )
 })
+
+test('a first-named day proposes its Edit when an Administration covers it, and waits for an answer when none does', async () => {
+  const { db, tag, by } = ctx
+  const { e, gap } = await passOver(async (e) => {
+    await administration(db, e, { from: '2016-06-20' })
+    await initiative(db, e, { title: 'Nuova', category: 'surface-networks' })
+    await initiative(db, e, { title: 'Vecchia', category: 'surface-networks' })
+  })
+  const { id: doc } = await document(db, tag, { text: 'Il progetto fu presentato il 3 marzo 2018. Il primo annuncio risale al 5 maggio 2009.' })
+
+  const { gap: proposed, edit } = await recordGap(db, {
+    gapId: gap('Nuova', 'first_named_on').id,
+    by,
+    outcome: 'proposed',
+    value: '2018-03-03',
+    confidence: 0.8,
+    document_id: doc,
+    quote: 'presentato il 3 marzo 2018',
+  })
+  assert.equal(proposed.outcome, 'proposed')
+  assert.deepEqual(edit.payload, { first_named_on: '2018-03-03' })
+
+  const { gap: waiting, edit: none } = await recordGap(db, {
+    gapId: gap('Vecchia', 'first_named_on').id,
+    by,
+    outcome: 'proposed',
+    value: '2009-05-05',
+    confidence: 0.8,
+    document_id: doc,
+    quote: 'Il primo annuncio risale al 5 maggio 2009',
+  })
+  assert.equal(none, undefined)
+  assert.equal(waiting.outcome, 'waiting')
+  assert.equal(waiting.waiting_for, 'answer')
+  assert.match(waiting.waiting_on, /No Administration of .* in office on 2009-05-05/)
+  assert.equal(waiting.value, '2009-05-05')
+})
+
+test('a cost is proposed in whole euros, with its currency when the record has none', async () => {
+  const { db, tag, by } = ctx
+  const { gap } = await passOver((e) => initiative(db, e, { title: 'Piazzale', category: 'surface-networks', status: 'in_progress' }))
+  const { id: doc } = await document(db, tag, { text: 'Il Comune finanzia la sua quota di 1.200.000 euro.' })
+  const { edit } = await recordGap(db, {
+    gapId: gap('Piazzale', 'planned_cost').id,
+    by,
+    outcome: 'proposed',
+    value: 1200000,
+    confidence: 0.7,
+    document_id: doc,
+    quote: 'la sua quota di 1.200.000 euro',
+  })
+  assert.deepEqual(edit.payload, { planned_cost: 1200000, currency: 'EUR' })
+})
+
+test('targets are proposed one Edit each, with their own quote; one rejected puts the Gap back to waiting and leaves the others', async () => {
+  const { db, tag, by } = ctx
+  let m5, bus
+  const { gap } = await passOver(async (e) => {
+    await initiative(db, e, { title: 'Prolungamento M5', category: 'surface-networks' })
+    m5 = await provision(db, e, { title: 'M5', category: 'surface-networks' })
+    bus = await provision(db, await entity(db, tag, 'Monza'), { title: 'Linea z221', category: 'surface-networks' })
+  })
+  const { id: a } = await document(db, tag, { text: 'La linea M5 arriverà fino a Monza Bettola.' })
+  const { id: b } = await document(db, tag, { text: 'Con la M5 a Monza la linea z221 sarà soppressa.' })
+  const targetsGap = gap('Prolungamento M5', 'targets')
+  const value = [
+    { provision_id: m5.id, effect: 'changes', document_id: a, quote: 'La linea M5 arriverà fino a Monza' },
+    { provision_id: bus.id, effect: 'ends', document_id: b, quote: 'la linea z221 sarà soppressa' },
+  ]
+  await assert.rejects(
+    recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value: [{ ...value[0], quote: 'arriverà a Lecco' }] }),
+    /quote is not in Document/
+  )
+  await assert.rejects(recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value: [{ provision_id: m5.id, effect: 'changes' }] }), /document_id/)
+
+  const { gap: proposed, edits } = await recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value })
+  assert.equal(proposed.outcome, 'proposed')
+  assert.deepEqual(
+    edits.map((e) => [e.operation, e.payload, e.document_ids]),
+    [
+      ['target', { provision_id: m5.id, effect: 'changes' }, [a]],
+      ['target', { provision_id: bus.id, effect: 'ends' }, [b]],
+    ]
+  )
+  // The same outcome again writes nothing.
+  assert.equal((await recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value })).edits, undefined)
+
+  await decideEdits(db, { ids: [edits[0].id], decision: 'approved', by })
+  await decideEdits(db, { ids: [edits[1].id], decision: 'rejected', by })
+  await applyEdits(db, { ids: [edits[0].id] })
+  const [after] = (await passGaps(db, proposed.pass_id)).filter((g) => g.id === targetsGap.id)
+  assert.equal(after.outcome, 'waiting')
+  assert.match(after.waiting_on, /Linea z221.*rejected/)
+  assert.deepEqual(after.record.value, [{ provision_id: m5.id, effect: 'changes' }])
+
+  // The user's answer: no target for the bus line after all, the M5 one kept.
+  const answered = await answerGap(db, { gapId: targetsGap.id, by, value: [{ provision_id: m5.id, effect: 'changes' }], document_ids: [a] })
+  assert.equal(answered.gap.outcome, 'confirmed')
+})

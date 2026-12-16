@@ -26,7 +26,7 @@ import {
   ownSites,
   TIERS,
 } from '../documents/store.mjs'
-import { proposeEdits, decideEdits } from '../research/edits.mjs'
+import { proposeEdits, decideEdits, administrationOn } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -313,7 +313,16 @@ async function checkOutcome(db, entry, gap, o) {
     if (o.value === undefined || o.value === null) throw new Error(`${where}: proposed needs the value`)
     if (typeof o.confidence !== 'number') throw new Error(`${where}: proposed needs the confidence, 0 to 1`)
     if (entry.kind === 'read' && entry.composed && !o.cited_ids?.length) throw new Error(`${where} is composed from Documents: name them (cited_ids)`)
-    if (entry.kind === 'read' && !entry.composed && !o.answered) {
+    if (gap.field === 'targets') {
+      // Each target is read on its own, in its own Document.
+      if (!Array.isArray(o.value) || !o.value.length) throw new Error(`${where}: the targets found, [{ provision_id, effect, document_id, quote }]`)
+      for (const t of o.value) {
+        if (!t.provision_id || !t.effect) throw new Error(`${where}: each target has its provision_id and effect`)
+        if (o.answered) continue
+        if (!t.document_id) throw new Error(`${where}: each target names its Document (document_id)`)
+        await checkQuote(db, t.document_id, t.quote)
+      }
+    } else if (entry.kind === 'read' && !entry.composed && !o.answered) {
       if (!o.document_id) throw new Error(`${where}: a read value names its Document (document_id)`)
       await checkQuote(db, o.document_id, o.quote)
     }
@@ -413,16 +422,30 @@ export async function recordGap(db, { gapId, by, ...given }) {
   }
   await checkOutcome(db, entry, gap, o)
   // The Documents state what the record already says: nothing to propose.
-  if (o.outcome === 'proposed' && same(gap.record.value, o.value)) o = { ...o, outcome: 'confirmed' }
+  const proposing = o.outcome === 'proposed' && (gap.field === 'targets' ? newTargets(gap, o.value) : [o.value])
+  if (proposing && !proposing.length) o = { ...o, outcome: 'confirmed' }
+  else if (o.outcome === 'proposed' && same(gap.record.value, o.value)) o = { ...o, outcome: 'confirmed' }
+  // The first-named day gives the Initiative its Administration: with none in
+  // office that day, the user is asked (adding Administrations is not the Pass's).
+  if (o.outcome === 'proposed' && gap.field === 'first_named_on' && !(await administrationOn(db, gap.record.entity_id, o.value))) {
+    o = {
+      ...o,
+      outcome: 'waiting',
+      waiting_for: 'answer',
+      waiting_on: `No Administration of the Entity in office on ${o.value}, the first-named day of ${gap.record.title} ("${o.quote}"): add the Administration, or give another day?`,
+    }
+  }
   const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (ARRAYS.includes(f) ? [] : null)]))
   const unchanged = OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
   if (unchanged) return { gap, warnings: [] }
-  if (gap.edit?.state === 'approved') {
-    throw new Error(`Gap ${gap.record.title}: ${gap.field} has an approved Edit (${gap.edit.id}): the user decided; apply it or reject it`)
+  const waiting = await all(db, `SELECT id, state FROM research_edits WHERE gap_id = $1 AND state IN ('pending', 'approved') ORDER BY seq`, [gap.id])
+  const approved = waiting.find((e) => e.state === 'approved')
+  if (approved) {
+    throw new Error(`Gap ${gap.record.title}: ${gap.field} has an approved Edit (${approved.id}): the user decided; apply it or reject it`)
   }
   return inTransaction(db, async () => {
-    // Its pending Edit is withdrawn: rejected by the proposer, the new outcome in its place.
-    if (gap.edit?.state === 'pending') await decideEdits(db, { ids: [gap.edit.id], decision: 'rejected', by })
+    // Its pending Edits are withdrawn: rejected by the proposer, the new outcome in their place.
+    if (waiting.length) await decideEdits(db, { ids: waiting.map((e) => e.id), decision: 'rejected', by })
     await update(db, 'enrichment_gaps', gap.id, {
       ...fields,
       value: fields.value === null ? null : JSON.stringify(fields.value),
@@ -431,26 +454,41 @@ export async function recordGap(db, { gapId, by, ...given }) {
       updated_at: new Date(),
     })
     await logToPass(db, gap.pass_id, `gap.${o.outcome}`, `${gap.record.title}: ${gap.field} ${told(fields)}`, { gap_id: gap.id })
-    let edit
-    if (o.outcome === 'proposed') {
-      ;[edit] = await proposeEdits(db, {
-        by,
-        passId: gap.pass_id,
-        edits: [
-          {
-            // Status has its own operation.
-            operation: gap.field === 'status' ? 'status' : 'update',
-            target_id: gap.record_id,
-            gap_id: gap.id,
-            confidence: o.confidence,
-            payload: { [gap.field]: o.value },
-            document_ids: o.cited_ids?.length ? o.cited_ids : o.document_id ? [o.document_id] : [],
-          },
-        ],
-      })
-    }
-    return { gap: await gapById(db, gap.id), ...(edit && { edit }), warnings: edit?.warnings ?? [] }
+    if (o.outcome !== 'proposed') return { gap: await gapById(db, gap.id), warnings: [] }
+    const documentIds = (t) => (o.cited_ids?.length ? o.cited_ids : t.document_id ? [t.document_id] : [])
+    const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence }
+    // Each target is its own Edit, approved or rejected on its own.
+    const edits = await proposeEdits(db, {
+      by,
+      passId: gap.pass_id,
+      edits:
+        gap.field === 'targets'
+          ? proposing.map((t) => ({ ...base, operation: 'target', payload: { provision_id: t.provision_id, effect: t.effect }, document_ids: documentIds(t) }))
+          : [
+              {
+                ...base,
+                // Status has its own operation.
+                operation: gap.field === 'status' ? 'status' : 'update',
+                payload: { [gap.field]: o.value, ...(await currencyFor(db, gap, o)) },
+                document_ids: documentIds(o),
+              },
+            ],
+    })
+    const warnings = edits.flatMap((e) => e.warnings)
+    return { gap: await gapById(db, gap.id), ...(gap.field === 'targets' ? { edits } : { edit: edits[0] }), warnings }
   })
+}
+
+// The targets of a value the Initiative does not have yet, as they are.
+const newTargets = (gap, value) => value.filter((t) => !(gap.record.value ?? []).some((r) => r.provision_id === t.provision_id && r.effect === t.effect))
+
+// The currency a cost comes with: `currency` as given (EUR by default), set
+// with the cost when the record has another or none.
+async function currencyFor(db, gap, o) {
+  if (!['planned_cost', 'actual_cost'].includes(gap.field)) return {}
+  const { currency } = await one(db, `SELECT currency FROM gov_initiatives WHERE id = $1`, [gap.record_id])
+  const given = o.currency ?? currency ?? 'EUR'
+  return given === currency ? {} : { currency: given }
 }
 
 /**
@@ -460,7 +498,10 @@ export async function recordGap(db, { gapId, by, ...given }) {
  */
 export async function gapRejected(db, edit) {
   const gap = await gapById(db, edit.gap_id)
-  const value = JSON.stringify(edit.payload[gap.field])
+  const value =
+    edit.operation === 'target'
+      ? `The target ${(await one(db, `SELECT title FROM gov_provisions WHERE id = $1`, [edit.payload.provision_id]))?.title ?? edit.payload.provision_id} (${edit.payload.effect ?? 'removed'})`
+      : JSON.stringify(edit.payload[gap.field])
   await update(db, 'enrichment_gaps', gap.id, {
     outcome: 'waiting',
     waiting_for: 'answer',
@@ -485,8 +526,9 @@ export async function gapRejected(db, edit) {
 export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
   return inTransaction(db, async () => {
     const recorded = await recordGap(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids, answered: true })
-    const [edit] = await decideEdits(db, { ids: [recorded.edit.id], decision: 'approved', by })
-    return { gap: await gapById(db, gapId), edit, warnings: recorded.warnings }
+    const proposed = recorded.edits ?? (recorded.edit ? [recorded.edit] : [])
+    const edits = proposed.length ? await decideEdits(db, { ids: proposed.map((e) => e.id), decision: 'approved', by }) : []
+    return { gap: await gapById(db, gapId), ...(recorded.edits ? { edits } : { edit: edits[0] }), warnings: recorded.warnings }
   })
 }
 
