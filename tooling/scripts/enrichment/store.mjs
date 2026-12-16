@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { one, all, update, insert, inTransaction } from '../db/sql.mjs'
 import { findEntity, findCategory, KIND_OF } from '../inventory/store.mjs'
+import { checkQuote, describeDocument, TIERS } from '../documents/store.mjs'
 import { proposeEdits, decideEdits } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
@@ -209,14 +210,16 @@ export async function approvePass(db, { passId, by }) {
 // Gaps
 // ============================================================================
 
-export const GAP_OUTCOMES = ['proposed', 'not-found', 'no-fit', 'not-applicable', 'waiting']
+export const GAP_OUTCOMES = ['proposed', 'confirmed', 'not-found', 'no-fit', 'not-applicable', 'waiting']
+// confirmed is the store's: a value proposed that the record already has.
+const RECORDED = GAP_OUTCOMES.filter((o) => o !== 'confirmed')
 export const GAP_WAITING_FOR = ['document', 'answer']
 
 // A Gap with its record (id, title, slug, Category, the field's current
 // value) and its latest Edit.
 const GAP = `
   SELECT g.id, g.pass_id, g.record_table, g.record_id, g.field, g.outcome, g.reason, g.waiting_for, g.waiting_on,
-         g.value, g.quote, g.document_id, g.consulted_ids, g.superseded, g.basis, g.created_at, g.updated_at,
+         g.value, g.quote, g.document_id, g.consulted_ids, g.cited_ids, g.superseded, g.basis, g.created_at, g.updated_at,
          jsonb_build_object('id', r.id, 'title', r.title, 'slug', r.slug, 'entity_id', r.entity_id, 'value', r.j -> g.field,
                             'category', jsonb_build_object('id', k.id, 'key', k.key, 'title', k.title)) AS record,
          (SELECT jsonb_build_object('id', e.id, 'state', e.state, 'payload', e.payload, 'confidence', e.confidence,
@@ -255,12 +258,13 @@ export function passGaps(db, passId, { outcome } = {}) {
 }
 
 // The fields of a Gap an outcome sets; the others are cleared.
-const OUTCOME_FIELDS = ['outcome', 'reason', 'waiting_for', 'waiting_on', 'value', 'quote', 'document_id', 'consulted_ids', 'superseded']
+const OUTCOME_FIELDS = ['outcome', 'reason', 'waiting_for', 'waiting_on', 'value', 'quote', 'document_id', 'consulted_ids', 'cited_ids', 'superseded']
+const ARRAYS = ['consulted_ids', 'cited_ids']
 
 // What an outcome must say for itself.
 async function checkOutcome(db, entry, gap, o) {
   const where = `Gap ${gap.record.title}: ${gap.field}`
-  if (!GAP_OUTCOMES.includes(o.outcome)) throw new Error(`${where}: outcome "${o.outcome}" is not one of ${GAP_OUTCOMES.join(', ')}`)
+  if (!RECORDED.includes(o.outcome)) throw new Error(`${where}: outcome "${o.outcome}" is not one of ${RECORDED.join(', ')}`)
   if (o.outcome === 'not-found') {
     if (entry.kind === 'judged') throw new Error(`${where} is judged: it is proposed or no fit, never not found`)
     if (!o.consulted_ids?.length) throw new Error(`${where}: not found needs the Documents consulted (consulted_ids)`)
@@ -279,16 +283,65 @@ async function checkOutcome(db, entry, gap, o) {
   if (o.outcome === 'proposed') {
     if (o.value === undefined || o.value === null) throw new Error(`${where}: proposed needs the value`)
     if (typeof o.confidence !== 'number') throw new Error(`${where}: proposed needs the confidence, 0 to 1`)
+    if (entry.kind === 'read' && entry.composed && !o.cited_ids?.length) throw new Error(`${where} is composed from Documents: name them (cited_ids)`)
+    if (entry.kind === 'read' && !entry.composed && !o.answered) {
+      if (!o.document_id) throw new Error(`${where}: a read value names its Document (document_id)`)
+      await checkQuote(db, o.document_id, o.quote)
+    }
   }
-  for (const id of [...(o.consulted_ids ?? []), ...(o.document_id ? [o.document_id] : [])]) {
+  for (const id of [...(o.consulted_ids ?? []), ...(o.cited_ids ?? []), ...(o.document_id ? [o.document_id] : [])]) {
     if (!(await one(db, `SELECT 1 FROM sou_documents WHERE id = $1`, [id]))) throw new Error(`No Document ${id}`)
   }
+}
+
+// Two Documents of one tier dated this close are "of about the same date".
+const SAME_DATE_DAYS = 31
+
+const daysBetween = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000
+
+/**
+ * Settle what the Documents read for a Gap say (`readings`), when they may
+ * disagree: a higher Publisher tier wins (official > verified > unverified);
+ * within the top tier the most recent Document wins, and the values it
+ * replaces are noted on the Gap (superseded); two official Documents of about
+ * the same date that contradict each other make the Gap wait for an answer.
+ * Each reading's quote is checked against its Document.
+ * @returns the outcome to record in place of the readings.
+ */
+async function settle(db, gap, { readings, ...o }) {
+  const where = `Gap ${gap.record.title}: ${gap.field}`
+  if (!readings.length) throw new Error(`${where}: readings, when given, are at least one`)
+  const read = []
+  for (const r of readings) {
+    if (r.value === undefined || r.value === null) throw new Error(`${where}: each reading has its value`)
+    if (!r.document_id) throw new Error(`${where}: each reading names its Document (document_id)`)
+    if (r.dated && !/^\d{4}-\d{2}-\d{2}$/.test(r.dated)) throw new Error(`${where}: a reading is dated YYYY-MM-DD, not "${r.dated}"`)
+    await checkQuote(db, r.document_id, r.quote)
+    const d = await describeDocument(db, r.document_id, gap.record.entity_id)
+    // Undated, a Document is as recent as the day it was fetched.
+    read.push({ value: r.value, quote: r.quote, document_id: r.document_id, url: d.url, tier: d.tier, dated: r.dated ?? d.fetched_at.toISOString().slice(0, 10) })
+  }
+  const ranked = read.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || b.dated.localeCompare(a.dated))
+  const [winner] = ranked
+  const others = ranked.filter((r) => !same(r.value, winner.value))
+  const rival = others.find((r) => r.tier === 'official' && winner.tier === 'official' && daysBetween(r.dated, winner.dated) <= SAME_DATE_DAYS)
+  if (rival) {
+    return {
+      ...o,
+      outcome: 'waiting',
+      waiting_for: 'answer',
+      waiting_on: `Official Documents of about the same date disagree on ${gap.field} of ${gap.record.title}: ${JSON.stringify(winner.value)} ("${winner.quote}", ${winner.url}, ${winner.dated}) or ${JSON.stringify(rival.value)} ("${rival.quote}", ${rival.url}, ${rival.dated})?`,
+      superseded: ranked,
+    }
+  }
+  return { ...o, value: winner.value, quote: winner.quote, document_id: winner.document_id, superseded: others.length ? others : null }
 }
 
 // One line for the log: how a Gap ended.
 const told = (g) =>
   ({
     proposed: () => `proposed ${JSON.stringify(g.value)}`,
+    confirmed: () => `confirmed ${JSON.stringify(g.value)}, as the record has it`,
     'not-found': () => `not found in ${g.consulted_ids.length} Document${g.consulted_ids.length === 1 ? '' : 's'}`,
     'no-fit': () => `no fit: ${g.reason}`,
     'not-applicable': () => `not applicable: ${g.reason}`,
@@ -314,12 +367,19 @@ const told = (g) =>
  * @returns {{ gap, edit?: object, warnings: string[] }}  edit: the Edit
  *   proposed; warnings: the Edit's (two siblings that would look the same).
  */
-export async function recordGap(db, { gapId, by, ...o }) {
+export async function recordGap(db, { gapId, by, ...given }) {
+  let o = given
   const gap = await gapById(db, gapId)
   await openPass(db, gap.pass_id)
   const entry = fieldOf(gap.record_table, gap.field)
+  if (o.readings) {
+    if (entry.kind !== 'read' || entry.composed || o.outcome !== 'proposed') throw new Error(`Gap ${gap.record.title}: ${gap.field}: readings are for a read value proposed from its quotes`)
+    o = await settle(db, gap, o)
+  }
   await checkOutcome(db, entry, gap, o)
-  const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (f === 'consulted_ids' ? [] : null)]))
+  // The Documents state what the record already says: nothing to propose.
+  if (o.outcome === 'proposed' && same(gap.record.value, o.value)) o = { ...o, outcome: 'confirmed' }
+  const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (ARRAYS.includes(f) ? [] : null)]))
   const unchanged = OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
   if (unchanged) return { gap, warnings: [] }
   if (gap.edit?.state === 'approved') {
@@ -343,12 +403,13 @@ export async function recordGap(db, { gapId, by, ...o }) {
         passId: gap.pass_id,
         edits: [
           {
-            operation: 'update',
+            // Status has its own operation.
+            operation: gap.field === 'status' ? 'status' : 'update',
             target_id: gap.record_id,
             gap_id: gap.id,
             confidence: o.confidence,
             payload: { [gap.field]: o.value },
-            document_ids: o.document_id ? [o.document_id] : [],
+            document_ids: o.cited_ids?.length ? o.cited_ids : o.document_id ? [o.document_id] : [],
           },
         ],
       })
@@ -380,13 +441,15 @@ export async function gapRejected(db, edit) {
 /**
  * The user's answer to a Gap: the right value, which becomes the Gap's Edit
  * with the user as proposer, approved by them. A pending Edit of the Gap is
- * rejected.
- * @param {{ gapId: string, value: any, by: string }} options  by: the user.
+ * rejected. A read field's answer names the Documents that show it, with no
+ * quote: the user vouches for it.
+ * @param {{ gapId: string, value: any, by: string, document_ids?: string[] }} options
+ *   by: the user. document_ids: required for a read field.
  * @returns {{ gap, edit, warnings: string[] }}  edit: approved, to apply.
  */
-export async function answerGap(db, { gapId, value, by }) {
+export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
   return inTransaction(db, async () => {
-    const recorded = await recordGap(db, { gapId, by, outcome: 'proposed', value, confidence: 1 })
+    const recorded = await recordGap(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids, answered: true })
     const [edit] = await decideEdits(db, { ids: [recorded.edit.id], decision: 'approved', by })
     return { gap: await gapById(db, gapId), edit, warnings: recorded.warnings }
   })

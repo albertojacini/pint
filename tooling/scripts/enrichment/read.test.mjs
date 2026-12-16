@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { proposeEdits } from '../research/edits.mjs'
-import { startPass, passGaps } from './store.mjs'
+import { startPass, passGaps, recordGap } from './store.mjs'
 import { setUp, entity, provision, initiative, document, cleanUp } from './test-fixtures.mjs'
 
 let ctx
@@ -89,4 +89,116 @@ test('a Pass makes a Gap for each read field that is empty, or filled and out of
     'F ignota: status',
     'F ignota: target_on',
   ])
+})
+
+// A Pass over one new Entity's records. @returns { e, pass, gap: (title, field) => gap }
+async function passOver(make) {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  await make(e)
+  const pass = await startPass(db, { entity: e.slug, category: ROOT, by })
+  const gaps = await passGaps(db, pass.id)
+  return { e, pass, gap: (title, field) => gaps.find((g) => g.record.title === title && g.field === field) }
+}
+
+test('a read value is proposed with its quote, which must be in its Document; a status proposes a status Edit', async () => {
+  const { db, tag, by } = ctx
+  const { gap } = await passOver((e) => provision(db, e, { title: 'Area C', category: 'traffic-control-and-information', described: false }))
+  const { id: doc } = await document(db, tag, { text: 'Area C\nLa ztl Area C è attiva dal 16 gennaio 2012,\nnei giorni feriali.' })
+
+  const starts = gap('Area C', 'starts_on')
+  await assert.rejects(
+    recordGap(db, { gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, document_id: doc, quote: 'attiva dal 15 gennaio 2012' }),
+    /quote is not in Document/
+  )
+  await assert.rejects(recordGap(db, { gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, document_id: doc }), /quote/)
+  await assert.rejects(recordGap(db, { gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, quote: 'attiva dal 16 gennaio 2012' }), /document_id/)
+
+  // Line breaks and curly quotes in the page are not the reader's to reproduce.
+  const { gap: proposed, edit } = await recordGap(db, {
+    gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, document_id: doc, quote: 'attiva dal 16 gennaio 2012, nei giorni feriali',
+  })
+  assert.equal(proposed.quote, 'attiva dal 16 gennaio 2012, nei giorni feriali')
+  assert.equal(proposed.document_id, doc)
+  assert.deepEqual([edit.operation, edit.payload, edit.document_ids], ['update', { starts_on: '2012-01-16' }, [doc]])
+
+  const { edit: status } = await recordGap(db, {
+    gapId: gap('Area C', 'status').id, by, outcome: 'proposed', value: 'active', confidence: 0.8, document_id: doc, quote: 'La ztl Area C è attiva',
+  })
+  assert.deepEqual([status.operation, status.payload], ['status', { status: 'active' }])
+})
+
+test('a description cites its Documents, with no quote; a value the record already has is confirmed, with no Edit', async () => {
+  const { db, tag, by } = ctx
+  const { gap } = await passOver((e) =>
+    initiative(db, e, { title: 'Metrotranvia Seregno', category: 'surface-networks', status: 'in_progress', started_on: '2022-05-01', target_on: '2027-12-31' })
+  )
+  const { id: doc } = await document(db, tag, { text: 'La metrotranvia Milano-Seregno sarà completata entro il 31 dicembre 2027.' })
+  const description = 'La metrotranvia collega Milano a Seregno. I lavori sono in corso.'
+  await assert.rejects(recordGap(db, { gapId: gap('Metrotranvia Seregno', 'description').id, by, outcome: 'proposed', value: description, confidence: 0.7 }), /cited_ids/)
+  const { gap: described, edit } = await recordGap(db, {
+    gapId: gap('Metrotranvia Seregno', 'description').id, by, outcome: 'proposed', value: description, confidence: 0.7, cited_ids: [doc],
+  })
+  assert.deepEqual(described.cited_ids, [doc])
+  assert.deepEqual(edit.document_ids, [doc])
+
+  const { gap: confirmed, edit: none } = await recordGap(db, {
+    gapId: gap('Metrotranvia Seregno', 'target_on').id, by, outcome: 'proposed', value: '2027-12-31', confidence: 0.9, document_id: doc, quote: 'completata entro il 31 dicembre 2027',
+  })
+  assert.equal(confirmed.outcome, 'confirmed')
+  assert.equal(none, undefined)
+  assert.equal(confirmed.edit, null)
+})
+
+test('Documents that disagree: a higher tier wins; within a tier the latest, the older value noted; two official ones of about the same date wait for an answer', async () => {
+  const { db, tag, by } = ctx
+  let e
+  const { gap } = await passOver(async (made) => {
+    e = made
+    for (const title of ['M4', 'M6', 'Circle line']) {
+      await initiative(db, made, { title, category: 'surface-networks', status: 'in_progress', started_on: '2015-01-01', description: 'x' })
+    }
+  })
+  const own = (text) => document(db, tag, { site: 'comune', text, own: e })
+  const news = (text) => document(db, tag, { site: 'giornale', text, tier: 'unverified' })
+  const reading = (doc, value, quote, dated) => ({ value, quote, document_id: doc.id, ...(dated && { dated }) })
+
+  // The Entity's own site over a newspaper, however recent the newspaper.
+  const official = await own('La M4 sarà completata nel 2026, il 30 giugno 2026.')
+  const paper = await news('Slitta ancora la M4: fine lavori il 31 dicembre 2027.')
+  const { gap: m4, edit } = await recordGap(db, {
+    gapId: gap('M4', 'target_on').id, by, outcome: 'proposed', confidence: 0.8,
+    readings: [reading(paper, '2027-12-31', 'fine lavori il 31 dicembre 2027', '2025-06-01'), reading(official, '2026-06-30', 'il 30 giugno 2026', '2024-01-10')],
+  })
+  assert.deepEqual([m4.outcome, m4.value, m4.document_id], ['proposed', '2026-06-30', official.id])
+  assert.deepEqual(edit.payload, { target_on: '2026-06-30' })
+  assert.deepEqual(m4.superseded.map((r) => [r.value, r.tier]), [['2027-12-31', 'unverified']])
+
+  // Within a tier, the most recent Document that states something new; the older value is noted.
+  const older = await own('Il cantiere della M6 si chiuderà il 31 marzo 2032.')
+  const newer = await own('Nuovo cronoprogramma: la M6 si chiuderà il 30 settembre 2033.')
+  const { gap: m6 } = await recordGap(db, {
+    gapId: gap('M6', 'target_on').id, by, outcome: 'proposed', confidence: 0.8,
+    readings: [reading(older, '2032-03-31', 'si chiuderà il 31 marzo 2032', '2023-02-01'), reading(newer, '2033-09-30', 'si chiuderà il 30 settembre 2033', '2025-02-01')],
+  })
+  assert.deepEqual([m6.value, m6.document_id], ['2033-09-30', newer.id])
+  assert.deepEqual(m6.superseded.map((r) => [r.value, r.document_id, r.dated]), [['2032-03-31', older.id, '2023-02-01']])
+
+  // Two official Documents of about the same date that contradict each other: the user decides.
+  const one = await own('La Circle line aprirà il 1 marzo 2030.')
+  const two = await own('La Circle line aprirà il 1 settembre 2031.')
+  const { gap: circle, edit: none } = await recordGap(db, {
+    gapId: gap('Circle line', 'target_on').id, by, outcome: 'proposed', confidence: 0.8,
+    readings: [reading(one, '2030-03-01', 'aprirà il 1 marzo 2030', '2025-04-01'), reading(two, '2031-09-01', 'aprirà il 1 settembre 2031', '2025-04-20')],
+  })
+  assert.equal(none, undefined)
+  assert.deepEqual([circle.outcome, circle.waiting_for], ['waiting', 'answer'])
+  assert.match(circle.waiting_on, /2030-03-01.*2031-09-01|2031-09-01.*2030-03-01/)
+  assert.equal(circle.superseded.length, 2)
+
+  // Every reading's quote is checked.
+  await assert.rejects(
+    recordGap(db, { gapId: gap('Circle line', 'started_on')?.id ?? gap('Circle line', 'status').id, by, outcome: 'proposed', confidence: 0.5, readings: [reading(one, 'in_progress', 'lavori in corso')] }),
+    /quote is not in Document/
+  )
 })
