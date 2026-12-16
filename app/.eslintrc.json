@@ -1,3 +1,22 @@
 {
-  "extends": ["@pint/eslint-config/next"]
+  "extends": ["@pint/eslint-config/next"],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["@/lab", "@/lab/*", "**/lab", "**/lab/*"],
+            "message": "The lab (src/lab) is throwaway: nothing outside it may import from it. Promote a chosen variant into components/ instead."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/lab/**", ".storybook/**"],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
 }
