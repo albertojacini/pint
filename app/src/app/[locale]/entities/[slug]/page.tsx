@@ -120,6 +120,8 @@ export default async function EntityPage({ params }: EntityPageProps) {
           title: item.provision.title,
           type: item.provision.types[0]?.code ?? 'hosting',
           avatarUrl: item.provision.avatarUrl,
+          icon: item.provision.icon,
+          rootCategory: item.provision.rootCategory,
         }}
       />
     ) : (
@@ -364,6 +366,8 @@ export default async function EntityPage({ params }: EntityPageProps) {
                         title: p.title,
                         type: p.types[0]?.code ?? 'regulation',
                         avatarUrl: p.avatarUrl,
+                        icon: p.icon,
+                        rootCategory: p.rootCategory,
                       }}
                       className="max-w-[180px]"
                     />

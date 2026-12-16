@@ -9,6 +9,8 @@ import { SectionL2Title } from '@/components/custom-ui/typography'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
 import { getStorageUrl } from '@/lib/storage'
 import { ProvisionChangesDensity } from './provision-changes-density'
+import { ProvisionIcon } from './provision-icon'
+import type { ProvisionIconSpec } from '@/lib/icons/spec'
 
 // Formats a date string (YYYY-MM-DD) into a short display label (e.g. "Feb 2026")
 function formatShortDate(date: string): string {
@@ -31,6 +33,9 @@ interface ProvisionCardProps {
     title: string
     tagline: string | null
     avatarUrl: string | null
+    // The icon, drawn in the root Category's color; the old image while it has none
+    icon: ProvisionIconSpec | null
+    rootCategory: string | null
     types: ProvisionType[]
     // Null when no Document read states it: no icon is shown
     status: string | null
@@ -89,10 +94,11 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
         </div>
       </div>
 
-      {/* Row 3: Avatar Image + Description */}
+      {/* Row 3: Icon + Description */}
       <div className="flex gap-3 mb-6">
-        {/* Avatar image (only show if exists) */}
-        {mediaUrl && (
+        {provision.icon ? (
+          <ProvisionIcon icon={provision.icon} root={provision.rootCategory} size={40} />
+        ) : mediaUrl && (
           <img
             src={mediaUrl}
             alt={provision.title}
@@ -237,6 +243,8 @@ interface ProvisionCardExtraSmallProps {
     title: string
     type: string // primary provision type code (e.g. 'taxation', 'regulation')
     avatarUrl?: string | null
+    icon?: ProvisionIconSpec | null
+    rootCategory?: string | null
   }
   className?: string
 }
@@ -251,7 +259,9 @@ export function ProvisionCardExtraSmall({ provision, className }: ProvisionCardE
         className="w-2 h-2 rounded-full shrink-0"
         style={{ backgroundColor: dotColor }}
       />
-      {mediaUrl ? (
+      {provision.icon ? (
+        <ProvisionIcon icon={provision.icon} root={provision.rootCategory ?? null} size={16} />
+      ) : mediaUrl ? (
         <img
           src={mediaUrl}
           alt=""

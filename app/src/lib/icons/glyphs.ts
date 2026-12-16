@@ -117,7 +117,7 @@ type IconNode = Parameters<typeof createLucideIcon>[1]
 const drawn = Object.fromEntries(
   Object.entries(custom).map(([name, node]) => [
     name,
-    createLucideIcon(name, node.map(([tag, attrs], i) => [tag, { ...attrs, key: `${name}-${i}` }]) as IconNode),
+    createLucideIcon(name, (node as unknown as IconNode).map(([tag, attrs], i) => [tag, { ...attrs, key: `${name}-${i}` }])),
   ])
 ) as Record<keyof typeof custom, LucideIcon>
 
