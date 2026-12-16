@@ -21,7 +21,8 @@ import { SectionL1 } from '@/components/custom-ui/section'
 import { PageTitle } from '@/components/custom-ui/typography'
 import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/utils'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
-import { getStorageUrl } from '@/lib/storage'
+import { rootCategoryKey } from '@/lib/db/root-category'
+import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { ProvisionTimeline } from '@/components/provisions/provision-timeline'
 import { ProvisionChangesHeatmap } from '@/components/provisions/provision-changes-heatmap'
 import { EvaluationConsole } from '@/components/provisions/evaluation-console'
@@ -321,7 +322,8 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       description: provisions.description,
       tagline: provisions.tagline,
       analysis: provisions.analysis,
-      avatarUrl: provisions.avatarUrl,
+      icon: provisions.icon,
+      rootCategory: rootCategoryKey,
       relevance: provisions.relevance,
       highlights: provisions.highlights,
       console: provisions.console,
@@ -420,7 +422,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
     console: provisionResult.console,
   }
 
-  const mediaUrl = getStorageUrl('avatars', provision.avatarUrl)
   const visibleTags = provision.tags.filter(
     (tag) => tag.category === 'policy-topic' || tag.category === 'impact-area'
   )
@@ -448,12 +449,8 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center gap-4 mb-3">
-          {mediaUrl && (
-            <img
-              src={mediaUrl}
-              alt={provision.title}
-              className="w-16 h-16 flex-shrink-0 rounded-lg object-cover"
-            />
+          {provision.icon && (
+            <ProvisionIcon icon={provision.icon} root={provision.rootCategory} size={64} />
           )}
           <div className="flex-1">
             <div className="flex items-start gap-3 mb-1">
