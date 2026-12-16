@@ -11,7 +11,7 @@
 - **Database Seeding**: Scripts at `/tooling/scripts/seed/`, data at `tooling/scripts/seed/data/base/`
 - **Researched data** (Provisions, Initiatives) reaches product tables only by applying approved Edits; Documents and record-to-Document links are written by the Inventory's store directly (`docs/adr/0001-prod-is-the-source-of-truth.md`).
   - **Inventory**: `pnpm inventory --help`, store at `tooling/scripts/inventory/`, run by the `inventory-sweep` skill. Scoring against a gold file: `pnpm evaluation`.
-  - **Enrichment**: `pnpm enrichment --help`, store at `tooling/scripts/enrichment/`, run by the `enrichment-pass` skill. The fields it fills are `tooling/scripts/enrichment/fields.mjs`; the Provision icon vocabulary is `app/src/lib/icons/vocabulary.mjs` (grown only in a pull request).
+  - **Enrichment**: `pnpm enrichment --help`, store at `tooling/scripts/enrichment/`, run by the `enrichment-pass` skill. The fields it fills are `tooling/scripts/enrichment/fields.mjs`; the Provision icon vocabulary is `app/src/lib/icons/vocabulary.mjs` (grown only in a pull request). Scoring its read fields against a gold file: `pnpm evaluation enrichment`.
   - **Edits**: `pnpm research edits --help` (`tooling/scripts/research/`).
   - Their tests (`pnpm test:inventory`, `test:research`, `test:enrichment`) need the local database, seeded.
 - **Category tree**: `tooling/scripts/categories/tree.mjs` is the tree. Change the file, then `pnpm categories sync` (dry run; `--commit` writes, `--prod` targets production). Never edit `tax_categories` rows directly. Its tests (`pnpm test:categories`) need the local database, seeded.
