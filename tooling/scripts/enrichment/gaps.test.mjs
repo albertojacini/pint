@@ -126,7 +126,7 @@ test('a Pass closes only when no Edit is pending and every Gap has an outcome', 
   const approved = await approvePass(db, { passId: pass.id, by })
   assert.equal(approved.open, false)
   const report = await passReport(db, pass.id)
-  assert.deepEqual(report.counts, { open: 0, proposed: 1, 'not-found': 0, 'no-fit': 1, 'not-applicable': 0, waiting: 0 })
+  assert.deepEqual(report.counts, { open: 0, proposed: 1, confirmed: 0, 'not-found': 0, 'no-fit': 1, 'not-applicable': 0, waiting: 0 })
   assert.deepEqual(
     report.log.map((l) => l.action),
     ['pass.started', 'gap.opened', 'gap.opened', 'gap.proposed', 'edit.proposed', 'gap.no-fit', 'edit.approved', 'edit.applied', 'pass.approved']

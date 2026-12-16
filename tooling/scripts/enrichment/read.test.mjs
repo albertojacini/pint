@@ -6,8 +6,8 @@
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { proposeEdits } from '../research/edits.mjs'
-import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport } from './store.mjs'
+import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
+import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport, approvePass } from './store.mjs'
 import { startSite } from '../documents/test-site.mjs'
 import { setUp, entity, provision, initiative, document, linkSource, cleanUp } from './test-fixtures.mjs'
 
@@ -243,4 +243,38 @@ test("a record's brief says where to look: its Documents, then its Entity's own 
     site.close()
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${site.url}/%`])
   }
+})
+
+test('a repeated Pass with nothing changed proposes nothing: it rechecks only what goes out of date; a new Document reopens a not found', async () => {
+  const { db, tag, by } = ctx
+  let p
+  const { e, pass, gap } = await passOver(async (made) => {
+    p = await provision(db, made, { title: 'Bikemi', category: 'cycling', described: false, icon: { mark: { glyph: 'Bike' } } })
+  })
+  const { id: doc } = await document(db, tag, { text: 'BikeMi è il servizio di bike sharing di Milano, attivo dal 2 dicembre 2008.' })
+  const read = (field, value, quote) => recordGap(db, { gapId: gap('Bikemi', field).id, by, outcome: 'proposed', confidence: 0.9, value, document_id: doc, quote })
+  await read('status', 'active', 'attivo dal 2 dicembre 2008')
+  await read('starts_on', '2008-12-02', 'attivo dal 2 dicembre 2008')
+  await recordGap(db, { gapId: gap('Bikemi', 'description').id, by, outcome: 'proposed', confidence: 0.8, value: 'BikeMi è il bike sharing di Milano. È attivo dal 2008.', cited_ids: [doc] })
+  await recordGap(db, { gapId: gap('Bikemi', 'ends_on').id, by, outcome: 'not-found', consulted_ids: [doc] })
+  await decideEdits(db, { passId: pass.id, decision: 'approved', by })
+  await applyEdits(db, { passId: pass.id })
+  await approvePass(db, { passId: pass.id, by })
+  const { rows: sources } = await db.query(`SELECT document_id FROM gov_record_documents WHERE provision_id = $1`, [p.id])
+  assert.deepEqual(sources.map((s) => s.document_id), [doc])
+
+  // Only the status goes out of date; read again, it is what the record says.
+  const again = await startPass(db, { entity: e.slug, category: ROOT, by })
+  const [status, ...none] = await passGaps(db, again.id)
+  assert.deepEqual([status.field, none], ['status', []])
+  const { gap: confirmed } = await recordGap(db, { gapId: status.id, by, outcome: 'proposed', confidence: 0.9, value: 'active', document_id: doc, quote: 'attivo dal 2 dicembre 2008' })
+  assert.equal(confirmed.outcome, 'confirmed')
+  await approvePass(db, { passId: again.id, by })
+  assert.deepEqual((await passReport(db, again.id)).edits, [])
+
+  // A Document added to the record since: the end date is looked for again.
+  const { id: newer } = await document(db, tag, { text: 'BikeMi: il contratto scade il 31 dicembre 2030.' })
+  await linkSource(db, p, newer)
+  const third = await startPass(db, { entity: e.slug, category: ROOT, by })
+  assert.deepEqual((await passGaps(db, third.id)).map((g) => g.field).sort(), ['ends_on', 'status'])
 })

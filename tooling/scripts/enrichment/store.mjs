@@ -93,7 +93,10 @@ async function basisOf(db, entry, table, recordId) {
   return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status }
 }
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+// Two values alike, objects whatever their keys' order (jsonb orders them its own way).
+const stable = (v) =>
+  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v
+const same = (a, b) => JSON.stringify(stable(a ?? null)) === JSON.stringify(stable(b ?? null))
 const filled = (v) => v !== null && v !== undefined && !(typeof v === 'string' && !v.trim())
 
 // Whether a record's field needs a Gap in a new Pass: empty, or filled and out
@@ -207,6 +210,13 @@ export async function approvePass(db, { passId, by }) {
   if (pending) throw new Error(`Pass ${passId} has ${pending} pending Edit${pending === 1 ? '' : 's'}: approve or reject them first`)
   if (unapplied) throw new Error(`Pass ${passId} has ${unapplied} approved Edit${unapplied === 1 ? '' : 's'} not applied: apply them first`)
   return inTransaction(db, async () => {
+    // What each outcome rests on, as the Pass leaves the records: its applied
+    // Edits' Documents are sources and its statuses are set by now, so a
+    // repeated Pass with nothing new reopens nothing.
+    for (const gap of await all(db, `SELECT id, record_table, record_id, field FROM enrichment_gaps WHERE pass_id = $1`, [passId])) {
+      const basis = await basisOf(db, fieldOf(gap.record_table, gap.field), gap.record_table, gap.record_id)
+      await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
+    }
     await update(db, 'enrichment_passes', passId, { approved_by: by, approved_at: new Date() })
     await logToPass(db, passId, 'pass.approved', `Approved by ${by}`)
     return passById(db, passId)
