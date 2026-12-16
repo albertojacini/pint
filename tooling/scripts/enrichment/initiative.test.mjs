@@ -164,7 +164,7 @@ test('a first-named day proposes its Edit when an Administration covers it, and 
   })
   const { id: doc } = await document(db, tag, { text: 'Il progetto fu presentato il 3 marzo 2018. Il primo annuncio risale al 5 maggio 2009.' })
 
-  const { gap: proposed, edit } = await recordGap(db, {
+  const { gap: proposed, edits: [edit] } = await recordGap(db, {
     gapId: gap('Nuova', 'first_named_on').id,
     by,
     outcome: 'proposed',
@@ -176,7 +176,7 @@ test('a first-named day proposes its Edit when an Administration covers it, and 
   assert.equal(proposed.outcome, 'proposed')
   assert.deepEqual(edit.payload, { first_named_on: '2018-03-03' })
 
-  const { gap: waiting, edit: none } = await recordGap(db, {
+  const { gap: waiting, edits: none } = await recordGap(db, {
     gapId: gap('Vecchia', 'first_named_on').id,
     by,
     outcome: 'proposed',
@@ -185,18 +185,32 @@ test('a first-named day proposes its Edit when an Administration covers it, and 
     document_id: doc,
     quote: 'Il primo annuncio risale al 5 maggio 2009',
   })
-  assert.equal(none, undefined)
+  assert.deepEqual(none, [])
   assert.equal(waiting.outcome, 'waiting')
   assert.equal(waiting.waiting_for, 'answer')
   assert.match(waiting.waiting_on, /No Administration of .* in office on 2009-05-05/)
   assert.equal(waiting.value, '2009-05-05')
 })
 
+test('an answered first-named day with no Administration that day waits, asking for one, and proposes nothing', async () => {
+  const { db, tag, by } = ctx
+  const { gap } = await passOver(async (e) => {
+    await administration(db, e, { from: '2016-06-20' })
+    await initiative(db, e, { title: 'Antica', category: 'surface-networks' })
+  })
+  const { id: doc } = await document(db, tag, { text: 'Il primo annuncio risale al 5 maggio 2009.' })
+  const answered = await answerGap(db, { gapId: gap('Antica', 'first_named_on').id, by, value: '2009-05-05', document_ids: [doc] })
+  assert.deepEqual(answered.edits, [])
+  assert.deepEqual([answered.gap.outcome, answered.gap.waiting_for], ['waiting', 'answer'])
+  assert.doesNotMatch(answered.gap.waiting_on, /undefined/)
+  assert.match(answered.gap.waiting_on, /No Administration of .* in office on 2009-05-05.*Antica/)
+})
+
 test('a cost is proposed in whole euros, with its currency when the record has none', async () => {
   const { db, tag, by } = ctx
   const { gap } = await passOver((e) => initiative(db, e, { title: 'Piazzale', category: 'surface-networks', status: 'in_progress' }))
   const { id: doc } = await document(db, tag, { text: 'Il Comune finanzia la sua quota di 1.200.000 euro.' })
-  const { edit } = await recordGap(db, {
+  const { edits: [edit] } = await recordGap(db, {
     gapId: gap('Piazzale', 'planned_cost').id,
     by,
     outcome: 'proposed',
@@ -251,7 +265,7 @@ test('targets are proposed one Edit each, with their own quote; one rejected put
     ]
   )
   // The same outcome again writes nothing.
-  assert.equal((await recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value })).edits, undefined)
+  assert.deepEqual((await recordGap(db, { gapId: targetsGap.id, by, outcome: 'proposed', confidence: 0.7, value })).edits, [])
 
   await decideEdits(db, { ids: [edits[0].id], decision: 'approved', by })
   await decideEdits(db, { ids: [edits[1].id], decision: 'rejected', by })

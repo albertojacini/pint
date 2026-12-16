@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { one, all, update, insert, inTransaction, inATransaction } from '../db/sql.mjs'
-import { findEntity, findCategory, KIND_OF } from '../inventory/store.mjs'
+import { findEntity, findCategory, linkSources, KIND_OF } from '../inventory/store.mjs'
 import {
   checkQuote,
   describeDocument,
@@ -26,7 +26,7 @@ import {
   ownSites,
   TIERS,
 } from '../documents/store.mjs'
-import { proposeEdits, decideEdits, administrationOn } from '../research/edits.mjs'
+import { proposeEdits, decideEdits, withdrawEdits, onEditRejected, administrationOn } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -56,8 +56,8 @@ async function openPass(db, passId) {
   return pass
 }
 
-/** Append a line to a Pass's log. */
-export const logToPass = (db, passId, action, message, detail = {}) =>
+// Append a line to a Pass's log.
+const logToPass = (db, passId, action, message, detail = {}) =>
   insert(db, 'enrichment_pass_log', { pass_id: passId, action, message, detail })
 
 // The ids of a root Category and every Category beneath it.
@@ -81,12 +81,15 @@ const recordsUnder = (db, table, entityId, rootId) =>
   )
 
 // What a field's outcomes on a record rest on now: for a judged field, its
-// vocabulary as it stands; for a read field, the record's Documents (its
-// sources) and its status. A Gap closed on another basis is looked at again:
-// a "not found" when a Document has been added to the record since, a "not
-// applicable" when the status has moved.
+// vocabulary as it stands; for a read field, its status and the Documents it
+// could be read in: the record's sources and those consulted or collected
+// for its Gap (`gap.id`, when there is one), each as its address's latest
+// snapshot. A Gap closed on another basis is looked at again: a "not found"
+// when a Document has been added to the record since, or one consulted has
+// changed (a new snapshot of its address), a "not applicable" when the
+// status has moved.
 const vocabularies = new Map()
-async function basisOf(db, entry, table, recordId) {
+async function basisOf(db, entry, { record_table: table, record_id: recordId, id: gapId = null }) {
   if (entry.vocabulary) {
     if (!vocabularies.has(entry.vocabulary)) {
       const hash = createHash('sha256').update(readFileSync(ROOT + entry.vocabulary)).digest('hex').slice(0, 16)
@@ -94,12 +97,17 @@ async function basisOf(db, entry, table, recordId) {
     }
     return vocabularies.get(entry.vocabulary)
   }
-  const link = `${KIND_OF[table]}_id`
   const { documents, status } = await one(
     db,
-    `SELECT (SELECT coalesce(string_agg(document_id::text, ',' ORDER BY document_id), '') FROM gov_record_documents WHERE ${link} = $1) AS documents,
+    `WITH looked AS (SELECT document_id FROM gov_record_documents WHERE ${KIND_OF[table]}_id = $1
+                     UNION SELECT unnest(consulted_ids) FROM enrichment_gaps WHERE id = $2::uuid
+                     UNION SELECT document_id FROM enrichment_gap_documents WHERE gap_id = $2::uuid)
+     SELECT (SELECT coalesce(string_agg(latest.id::text, ',' ORDER BY latest.id), '')
+             FROM (SELECT DISTINCT d.url FROM sou_documents d JOIN looked l ON l.document_id = d.id) a
+             CROSS JOIN LATERAL (SELECT id FROM sou_documents WHERE url = a.url AND content_hash IS NOT NULL
+                                 ORDER BY fetched_at DESC, created_at DESC LIMIT 1) latest) AS documents,
             (SELECT status FROM ${table} WHERE id = $1) AS status`,
-    [recordId]
+    [recordId, gapId]
   )
   return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status }
 }
@@ -112,18 +120,24 @@ const filled = (v) => v !== null && v !== undefined && !(typeof v === 'string' &
 
 // Whether a record's field needs a Gap in a new Pass: empty, or filled and out
 // of date; and not settled by an earlier Pass's Gap (not found, no fit, not
-// applicable) on the same basis.
+// applicable) on the same basis. An empty field rechecked while out of date
+// (fields.mjs, recheckEmpty: a status) is never settled.
 async function needsGap(db, entry, table, record) {
-  if (filled(record[entry.field]) && !entry.outOfDate?.(record)) return false
+  const outOfDate = !!entry.outOfDate?.(record)
+  if (filled(record[entry.field])) return outOfDate
+  if (entry.recheckEmpty && outOfDate) return true
   const last = await one(
     db,
-    `SELECT g.outcome, g.basis FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
+    `SELECT g.id, g.outcome, g.basis FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
      WHERE g.record_table = $1 AND g.record_id = $2 AND g.field = $3 AND p.approved_at IS NOT NULL
      ORDER BY p.approved_at DESC LIMIT 1`,
     [table, record.id, entry.field]
   )
-  return !(last && ['not-found', 'no-fit', 'not-applicable'].includes(last.outcome) && same(last.basis, await basisOf(db, entry, table, record.id)))
+  return !(last && SETTLED.includes(last.outcome) && same(last.basis, await basisOf(db, entry, { record_table: table, record_id: record.id, id: last.id })))
 }
+
+// The outcomes a later Pass leaves alone while their basis holds.
+const SETTLED = ['not-found', 'no-fit', 'not-applicable']
 
 // Make the Gaps of a Pass from the field list. A field that does not apply to
 // a record is made already accounted for, not applicable.
@@ -138,7 +152,7 @@ async function makeGaps(db, pass) {
         db,
         `INSERT INTO enrichment_gaps (pass_id, record_table, record_id, field, outcome, reason, basis)
          VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
-        [pass.id, table, record.id, entry.field, notApplicable ? 'not-applicable' : null, notApplicable, notApplicable ? await basisOf(db, entry, table, record.id) : null]
+        [pass.id, table, record.id, entry.field, notApplicable ? 'not-applicable' : null, notApplicable, notApplicable ? await basisOf(db, entry, { record_table: table, record_id: record.id }) : null]
       )
       if (!gap) continue
       made++
@@ -225,7 +239,7 @@ export async function approvePass(db, { passId, by }) {
     // Edits' Documents are sources and its statuses are set by now, so a
     // repeated Pass with nothing new reopens nothing.
     for (const gap of await all(db, `SELECT id, record_table, record_id, field FROM enrichment_gaps WHERE pass_id = $1`, [passId])) {
-      const basis = await basisOf(db, fieldOf(gap.record_table, gap.field), gap.record_table, gap.record_id)
+      const basis = await basisOf(db, fieldOf(gap.record_table, gap.field), gap)
       await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
     }
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
@@ -399,7 +413,8 @@ const told = (g) =>
  * it; or gives `readings`, what each Document read says, settled by the tier
  * rule (settle). A composed one (a description) names the Documents it is
  * written from (cited_ids), with no quote. A value the record already has is
- * recorded as confirmed, with no Edit.
+ * recorded as confirmed, with no Edit, and its Documents become sources of
+ * the record at once.
  * @param {{ gapId: string, by: string, outcome: string, value?: any, confidence?: number,
  *   reason?: string, waiting_for?: 'document'|'answer', waiting_on?: string,
  *   quote?: string, document_id?: string, readings?: { value, quote, document_id, dated? }[],
@@ -408,11 +423,18 @@ const told = (g) =>
  *   not-found (read fields; consulted_ids) | no-fit (judged fields; reason: the
  *   missing vocabulary entry) | not-applicable (reason) | waiting
  *   (waiting_for, waiting_on: what the Document should hold, or the question).
- * @returns {{ gap, edit?: object, warnings: string[] }}  edit: the Edit
- *   proposed; warnings: the Edit's (two siblings that would look the same).
+ * @returns {{ gap, edits: object[], warnings: string[] }}  edits: the Edits
+ *   proposed, none unless proposed (one per target new to an Initiative,
+ *   else one); warnings: theirs (two siblings that would look the same).
  */
-export async function recordGap(db, { gapId, by, ...given }) {
-  let o = given
+export function recordGap(db, { gapId, by, answered: _, ...given }) {
+  return recordOutcome(db, { gapId, by, ...given })
+}
+
+// Record a Gap's outcome; `answered`: the user's answer (answerGap), whose
+// read values need no quote. Only answerGap says so.
+async function recordOutcome(db, { gapId, by, ...given }, { answered = false } = {}) {
+  let o = { ...given, answered }
   const gap = await gapById(db, gapId)
   await openPass(db, gap.pass_id)
   const entry = fieldOf(gap.record_table, gap.field)
@@ -421,66 +443,82 @@ export async function recordGap(db, { gapId, by, ...given }) {
     o = await settle(db, gap, o)
   }
   await checkOutcome(db, entry, gap, o)
-  // The Documents state what the record already says: nothing to propose.
-  const proposing = o.outcome === 'proposed' && (gap.field === 'targets' ? newTargets(gap, o.value) : [o.value])
-  if (proposing && !proposing.length) o = { ...o, outcome: 'confirmed' }
-  else if (o.outcome === 'proposed' && same(gap.record.value, o.value)) o = { ...o, outcome: 'confirmed' }
+  // What the value adds to the record: each a separate Edit. None, and the
+  // Documents state what the record already says: confirmed.
+  const proposing = o.outcome === 'proposed' ? newEntries(gap, o.value) : []
+  if (o.outcome === 'proposed' && !proposing.length) o = { ...o, outcome: 'confirmed' }
   // The first-named day gives the Initiative its Administration: with none in
   // office that day, the user is asked (adding Administrations is not the Pass's).
+  // An answered day waits the same: the Administration comes first.
   if (o.outcome === 'proposed' && gap.field === 'first_named_on' && !(await administrationOn(db, gap.record.entity_id, o.value))) {
+    const { name } = await one(db, `SELECT name FROM gov_entities WHERE id = $1`, [gap.record.entity_id])
+    const read = o.quote ? `, read in "${o.quote}"` : ', as answered'
     o = {
       ...o,
       outcome: 'waiting',
       waiting_for: 'answer',
-      waiting_on: `No Administration of the Entity in office on ${o.value}, the first-named day of ${gap.record.title} ("${o.quote}"): add the Administration, or give another day?`,
+      waiting_on: `No Administration of ${name} in office on ${o.value}, the first-named day of ${gap.record.title}${read}: add the Administration, then answer again; or give another day?`,
     }
   }
   const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (ARRAYS.includes(f) ? [] : null)]))
   const unchanged = OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
-  if (unchanged) return { gap, warnings: [] }
+  if (unchanged) return { gap, edits: [], warnings: [] }
   const waiting = await all(db, `SELECT id, state FROM research_edits WHERE gap_id = $1 AND state IN ('pending', 'approved') ORDER BY seq`, [gap.id])
   const approved = waiting.find((e) => e.state === 'approved')
   if (approved) {
     throw new Error(`Gap ${gap.record.title}: ${gap.field} has an approved Edit (${approved.id}): the user decided; apply it or reject it`)
   }
   return inTransaction(db, async () => {
-    // Its pending Edits are withdrawn: rejected by the proposer, the new outcome in their place.
-    if (waiting.length) await decideEdits(db, { ids: waiting.map((e) => e.id), decision: 'rejected', by })
+    // Its pending Edits are withdrawn by the proposer, the new outcome in their place.
+    if (waiting.length) await withdrawEdits(db, { ids: waiting.map((e) => e.id), by })
     await update(db, 'enrichment_gaps', gap.id, {
       ...fields,
       value: fields.value === null ? null : JSON.stringify(fields.value),
       superseded: fields.superseded === null ? null : JSON.stringify(fields.superseded),
-      basis: await basisOf(db, entry, gap.record_table, gap.record_id),
       updated_at: new Date(),
     })
+    // Taken again when the Pass is approved, as the Pass leaves the record.
+    await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, await basisOf(db, entry, gap)])
     await logToPass(db, gap.pass_id, `gap.${o.outcome}`, `${gap.record.title}: ${gap.field} ${told(fields)}`, { gap_id: gap.id })
-    if (o.outcome !== 'proposed') return { gap: await gapById(db, gap.id), warnings: [] }
-    const documentIds = (t) => (o.cited_ids?.length ? o.cited_ids : t.document_id ? [t.document_id] : [])
-    const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence }
-    // Each target is its own Edit, approved or rejected on its own.
-    const edits = await proposeEdits(db, {
-      by,
-      passId: gap.pass_id,
-      edits:
-        gap.field === 'targets'
-          ? proposing.map((t) => ({ ...base, operation: 'target', payload: { provision_id: t.provision_id, effect: t.effect }, document_ids: documentIds(t) }))
-          : [
-              {
-                ...base,
-                // Status has its own operation.
-                operation: gap.field === 'status' ? 'status' : 'update',
-                payload: { [gap.field]: o.value, ...(await currencyFor(db, gap, o)) },
-                document_ids: documentIds(o),
-              },
-            ],
-    })
-    const warnings = edits.flatMap((e) => e.warnings)
-    return { gap: await gapById(db, gap.id), ...(gap.field === 'targets' ? { edits } : { edit: edits[0] }), warnings }
+    // Confirmed, the value has no Edit to make its Documents sources of the
+    // record: they are linked here (Documents and their links are evidence,
+    // written directly: docs/adr/0001-prod-is-the-source-of-truth.md).
+    if (o.outcome === 'confirmed') {
+      const shown = gap.field === 'targets' ? o.value.flatMap((t) => documentsOf(o, t)) : documentsOf(o, o)
+      await linkSources(db, KIND_OF[gap.record_table], gap.record_id, [...new Set(shown)])
+    }
+    if (o.outcome !== 'proposed') return { gap: await gapById(db, gap.id), edits: [], warnings: [] }
+    const edits = await proposeEdits(db, { by, passId: gap.pass_id, edits: await Promise.all(proposing.map((v) => editOf(db, gap, o, v))) })
+    return { gap: await gapById(db, gap.id), edits, warnings: edits.flatMap((e) => e.warnings) }
   })
 }
 
-// The targets of a value the Initiative does not have yet, as they are.
-const newTargets = (gap, value) => value.filter((t) => !(gap.record.value ?? []).some((r) => r.provision_id === t.provision_id && r.effect === t.effect))
+// What a value proposes for the record, as the entries its Edits carry: each
+// target the Initiative does not have yet, one Edit each (approved or
+// rejected on its own); for any other field the value itself, unless the
+// record already has it.
+const newEntries = (gap, value) =>
+  gap.field === 'targets'
+    ? value.filter((t) => !(gap.record.value ?? []).some((r) => r.provision_id === t.provision_id && r.effect === t.effect))
+    : same(gap.record.value, value)
+      ? []
+      : [value]
+
+// The Edit proposing one entry of a Gap's value (newEntries), with the
+// Documents that show it: the cited ones, else the entry's own.
+async function editOf(db, gap, o, entry) {
+  const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence }
+  if (gap.field === 'targets') {
+    return { ...base, operation: 'target', payload: { provision_id: entry.provision_id, effect: entry.effect }, document_ids: documentsOf(o, entry) }
+  }
+  // Status has its own operation.
+  const operation = gap.field === 'status' ? 'status' : 'update'
+  return { ...base, operation, payload: { [gap.field]: entry, ...(await currencyFor(db, gap, o)) }, document_ids: documentsOf(o, o) }
+}
+
+// The Documents behind an outcome's value: the cited ones (a description,
+// an answer), else the one its quote is in (`read`: the outcome, or a target).
+const documentsOf = (o, read) => (o.cited_ids?.length ? o.cited_ids : read.document_id ? [read.document_id] : [])
 
 // The currency a cost comes with: `currency` as given (EUR by default), set
 // with the cost when the record has another or none.
@@ -494,9 +532,10 @@ async function currencyFor(db, gap, o) {
 /**
  * An Edit of a Gap was rejected: the Gap goes back to waiting for the user's
  * answer, so a rejection is never silently lost. Called by decideEdits
- * (../research/edits.mjs) for each rejected Edit that carries a Gap.
+ * (../research/edits.mjs) for each rejected Edit, once this module is loaded.
  */
-export async function gapRejected(db, edit) {
+async function gapRejected(db, edit) {
+  if (!edit.gap_id) return
   const gap = await gapById(db, edit.gap_id)
   const value =
     edit.operation === 'target'
@@ -518,19 +557,23 @@ export async function gapRejected(db, edit) {
  * The user's answer to a Gap: the right value, which becomes the Gap's Edit
  * with the user as proposer, approved by them. A pending Edit of the Gap is
  * rejected. A read field's answer names the Documents that show it, with no
- * quote: the user vouches for it.
+ * quote: the user vouches for it. A first-named day no Administration of
+ * the Entity covers proposes nothing: the Gap waits, asking for the
+ * Administration (outcome waiting, the question in waiting_on).
  * @param {{ gapId: string, value: any, by: string, document_ids?: string[] }} options
  *   by: the user. document_ids: required for a read field.
- * @returns {{ gap, edit, warnings: string[] }}  edit: approved, to apply.
+ * @returns {{ gap, edits: object[], warnings: string[] }}  edits: approved, to
+ *   apply; none when the Gap is left waiting or confirmed (gap.outcome).
  */
 export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
   return inTransaction(db, async () => {
-    const recorded = await recordGap(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids, answered: true })
-    const proposed = recorded.edits ?? (recorded.edit ? [recorded.edit] : [])
-    const edits = proposed.length ? await decideEdits(db, { ids: proposed.map((e) => e.id), decision: 'approved', by }) : []
-    return { gap: await gapById(db, gapId), ...(recorded.edits ? { edits } : { edit: edits[0] }), warnings: recorded.warnings }
+    const recorded = await recordOutcome(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids }, { answered: true })
+    const edits = recorded.edits.length ? await decideEdits(db, { ids: recorded.edits.map((e) => e.id), decision: 'approved', by }) : []
+    return { gap: await gapById(db, gapId), edits, warnings: recorded.warnings }
   })
 }
+
+onEditRejected(gapRejected)
 
 // ============================================================================
 // Finding and reading
@@ -540,13 +583,18 @@ export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
  * Everything the reader of one record needs, from the store alone: the
  * record; its Gaps in the Pass; where to look, in order: `documents`, the
  * Documents already linked to it (its sources), then `own_sites`, the hosts
- * its Entity declared its own in its Sweeps, then the web; and `collected`,
- * the Documents the Pass collected for its Gaps so far.
+ * its Entity declared its own in its Sweeps, then the web; `consulted_before`,
+ * where an earlier Pass looked for the same fields and did not find them (a
+ * repeated Pass reads those Documents again only when they have changed);
+ * and `collected`, the Documents the Pass collected for its Gaps so far.
  * @param {{ passId: string, recordId: string }} options
  * @returns {{ record, gaps: object[], documents: object[], own_sites: string[],
- *   collected: object[] }}  documents and collected as describeDocument
- *   (../documents/store.mjs: publisher, own, tier), collected with
- *   `gap_fields`, the fields of the Gaps each was collected for.
+ *   consulted_before: object[], collected: object[] }}  each Document as
+ *   describeDocument (../documents/store.mjs: publisher, own, tier);
+ *   consulted_before with `fields`, those it was consulted for, and `newer`,
+ *   the id of its address's latest snapshot when the text has changed since
+ *   (else null); collected with `gap_fields`, the fields of the Gaps each was
+ *   collected for.
  */
 export async function recordBrief(db, { passId, recordId }) {
   const gaps = (await passGaps(db, passId)).filter((g) => g.record_id === recordId)
@@ -566,10 +614,34 @@ export async function recordBrief(db, { passId, recordId }) {
      WHERE g.pass_id = $1 AND g.record_id = $2 GROUP BY l.document_id ORDER BY first`,
     [passId, recordId]
   )
+  // Where the fields of its Gaps were last looked for and not found, by an
+  // approved Pass: each Document consulted, and its address's latest
+  // snapshot when that is another.
+  const before = await all(
+    db,
+    `SELECT c.document_id, array_agg(last.field ORDER BY last.field) AS fields,
+            (SELECT n.id FROM sou_documents d JOIN sou_documents n ON n.url = d.url AND n.content_hash IS NOT NULL
+             WHERE d.id = c.document_id ORDER BY n.fetched_at DESC, n.created_at DESC LIMIT 1) AS latest
+     FROM (SELECT DISTINCT ON (g.field) g.field, g.outcome, g.consulted_ids
+           FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
+           WHERE g.record_table = $1 AND g.record_id = $2 AND g.field = ANY($3::text[]) AND p.approved_at IS NOT NULL
+           ORDER BY g.field, p.approved_at DESC) last
+     CROSS JOIN LATERAL unnest(last.consulted_ids) AS c(document_id)
+     WHERE last.outcome = 'not-found'
+     GROUP BY c.document_id ORDER BY c.document_id`,
+    [table, recordId, gaps.map((g) => g.field)]
+  )
   return {
     record,
     gaps,
     documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
+    consulted_before: await Promise.all(
+      before.map(async (b) => ({
+        ...(await describeDocument(db, b.document_id, record.entity_id)),
+        fields: b.fields,
+        newer: b.latest === b.document_id ? null : b.latest,
+      }))
+    ),
     own_sites: await ownSites(db, record.entity_id),
     collected: await Promise.all(
       collected.map(async (c) => ({ ...(await describeDocument(db, c.document_id, record.entity_id)), gap_fields: c.gap_fields }))

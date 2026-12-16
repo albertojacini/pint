@@ -118,14 +118,14 @@ test('a read value is proposed with its quote, which must be in its Document; a 
   await assert.rejects(recordGap(db, { gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, quote: 'attiva dal 16 gennaio 2012' }), /document_id/)
 
   // Line breaks and curly quotes in the page are not the reader's to reproduce.
-  const { gap: proposed, edit } = await recordGap(db, {
+  const { gap: proposed, edits: [edit] } = await recordGap(db, {
     gapId: starts.id, by, outcome: 'proposed', value: '2012-01-16', confidence: 0.9, document_id: doc, quote: 'attiva dal 16 gennaio 2012, nei giorni feriali',
   })
   assert.equal(proposed.quote, 'attiva dal 16 gennaio 2012, nei giorni feriali')
   assert.equal(proposed.document_id, doc)
   assert.deepEqual([edit.operation, edit.payload, edit.document_ids], ['update', { starts_on: '2012-01-16' }, [doc]])
 
-  const { edit: status } = await recordGap(db, {
+  const { edits: [status] } = await recordGap(db, {
     gapId: gap('Area C', 'status').id, by, outcome: 'proposed', value: 'active', confidence: 0.8, document_id: doc, quote: 'La ztl Area C è attiva',
   })
   assert.deepEqual([status.operation, status.payload], ['status', { status: 'active' }])
@@ -139,17 +139,17 @@ test('a description cites its Documents, with no quote; a value the record alrea
   const { id: doc } = await document(db, tag, { text: 'La metrotranvia Milano-Seregno sarà completata entro il 31 dicembre 2027.' })
   const description = 'La metrotranvia collega Milano a Seregno. I lavori sono in corso.'
   await assert.rejects(recordGap(db, { gapId: gap('Metrotranvia Seregno', 'description').id, by, outcome: 'proposed', value: description, confidence: 0.7 }), /cited_ids/)
-  const { gap: described, edit } = await recordGap(db, {
+  const { gap: described, edits: [edit] } = await recordGap(db, {
     gapId: gap('Metrotranvia Seregno', 'description').id, by, outcome: 'proposed', value: description, confidence: 0.7, cited_ids: [doc],
   })
   assert.deepEqual(described.cited_ids, [doc])
   assert.deepEqual(edit.document_ids, [doc])
 
-  const { gap: confirmed, edit: none } = await recordGap(db, {
+  const { gap: confirmed, edits: none } = await recordGap(db, {
     gapId: gap('Metrotranvia Seregno', 'target_on').id, by, outcome: 'proposed', value: '2027-12-31', confidence: 0.9, document_id: doc, quote: 'completata entro il 31 dicembre 2027',
   })
   assert.equal(confirmed.outcome, 'confirmed')
-  assert.equal(none, undefined)
+  assert.deepEqual(none, [])
   assert.equal(confirmed.edit, null)
 })
 
@@ -169,7 +169,7 @@ test('Documents that disagree: a higher tier wins; within a tier the latest, the
   // The Entity's own site over a newspaper, however recent the newspaper.
   const official = await own('La M4 sarà completata nel 2026, il 30 giugno 2026.')
   const paper = await news('Slitta ancora la M4: fine lavori il 31 dicembre 2027.')
-  const { gap: m4, edit } = await recordGap(db, {
+  const { gap: m4, edits: [edit] } = await recordGap(db, {
     gapId: gap('M4', 'target_on').id, by, outcome: 'proposed', confidence: 0.8,
     readings: [reading(paper, '2027-12-31', 'fine lavori il 31 dicembre 2027', '2025-06-01'), reading(official, '2026-06-30', 'il 30 giugno 2026', '2024-01-10')],
   })
@@ -190,11 +190,11 @@ test('Documents that disagree: a higher tier wins; within a tier the latest, the
   // Two official Documents of about the same date that contradict each other: the user decides.
   const one = await own('La Circle line aprirà il 1 marzo 2030.')
   const two = await own('La Circle line aprirà il 1 settembre 2031.')
-  const { gap: circle, edit: none } = await recordGap(db, {
+  const { gap: circle, edits: none } = await recordGap(db, {
     gapId: gap('Circle line', 'target_on').id, by, outcome: 'proposed', confidence: 0.8,
     readings: [reading(one, '2030-03-01', 'aprirà il 1 marzo 2030', '2025-04-01'), reading(two, '2031-09-01', 'aprirà il 1 settembre 2031', '2025-04-20')],
   })
-  assert.equal(none, undefined)
+  assert.deepEqual(none, [])
   assert.deepEqual([circle.outcome, circle.waiting_for], ['waiting', 'answer'])
   assert.match(circle.waiting_on, /2030-03-01.*2031-09-01|2031-09-01.*2030-03-01/)
   assert.equal(circle.superseded.length, 2)
@@ -302,4 +302,56 @@ test('approval shows each read value next to its quote and Document, and what it
   assert.equal(row.gap.quote, 'aperto entro il 30 aprile 2029')
   assert.deepEqual([row.gap.document.url, row.gap.document.tier], [official.url, 'official'])
   assert.deepEqual(row.gap.superseded.map((r) => r.value), ['2028-12-31'])
+})
+
+test('a recorded value cannot pass itself off as an answer: its quote is checked all the same', async () => {
+  const { db, tag, by } = ctx
+  const { gap } = await passOver((e) => provision(db, e, { title: 'Area D', category: 'traffic-control-and-information', described: false }))
+  const { id: doc } = await document(db, tag, { text: 'Area D è attiva dal 1 marzo 2020.' })
+  await assert.rejects(
+    recordGap(db, { gapId: gap('Area D', 'starts_on').id, by, outcome: 'proposed', value: '2020-03-02', confidence: 0.9, document_id: doc, quote: 'attiva dal 2 marzo 2020', answered: true }),
+    /quote is not in Document/
+  )
+})
+
+test("a confirmed value makes its Document a source of the record, as an applied Edit's would", async () => {
+  const { db, tag, by } = ctx
+  let i
+  const { gap } = await passOver(async (e) => {
+    i = await initiative(db, e, { title: 'Ponte Lambro', category: 'surface-networks', status: 'in_progress', started_on: '2022-05-01', target_on: '2027-12-31' })
+  })
+  const { id: doc } = await document(db, tag, { text: 'Il Ponte Lambro sarà completato entro il 31 dicembre 2027.' })
+  const { gap: confirmed } = await recordGap(db, {
+    gapId: gap('Ponte Lambro', 'target_on').id, by, outcome: 'proposed', value: '2027-12-31', confidence: 0.9, document_id: doc, quote: 'completato entro il 31 dicembre 2027',
+  })
+  assert.equal(confirmed.outcome, 'confirmed')
+  const { rows } = await db.query(`SELECT document_id FROM gov_record_documents WHERE initiative_id = $1`, [i.id])
+  assert.deepEqual(rows.map((r) => r.document_id), [doc])
+})
+
+test('a not found is looked for again when a Document consulted for it has changed; an empty status, on every Pass while the record is not over', async () => {
+  const { db, tag, by } = ctx
+  const { e, pass, gap } = await passOver((made) => provision(db, made, { title: 'Navigli', category: 'cycling', described: false, icon: { mark: { glyph: 'Bike' } } }))
+  const { id: doc } = await document(db, tag, { path: 'navigli', text: 'I Navigli sono i canali di Milano.' })
+  for (const field of ['status', 'starts_on', 'ends_on', 'description']) {
+    await recordGap(db, { gapId: gap('Navigli', field).id, by, outcome: 'not-found', consulted_ids: [doc] })
+  }
+  await approvePass(db, { passId: pass.id, by })
+
+  // Nothing new: only the empty status is looked for again.
+  const again = await startPass(db, { entity: e.slug, category: ROOT, by })
+  const [status, ...none] = await passGaps(db, again.id)
+  assert.deepEqual([status.field, none], ['status', []])
+  // The brief says where it was looked for before, and that nothing there has changed.
+  const brief = await recordBrief(db, { passId: again.id, recordId: status.record_id })
+  assert.deepEqual(brief.consulted_before.map((d) => [d.id, d.fields, d.newer]), [[doc, ['status'], null]])
+  await recordGap(db, { gapId: status.id, by, outcome: 'not-found', consulted_ids: [doc] })
+  await approvePass(db, { passId: again.id, by })
+
+  // The page consulted says something else now: everything it was consulted for is looked for again.
+  const { id: changed } = await document(db, tag, { path: 'navigli', text: 'I Navigli: la nuova ciclabile è aperta dal 1 aprile 2024.' })
+  const third = await startPass(db, { entity: e.slug, category: ROOT, by })
+  assert.deepEqual((await passGaps(db, third.id)).map((g) => g.field).sort(), ['description', 'ends_on', 'starts_on', 'status'])
+  const { consulted_before } = await recordBrief(db, { passId: third.id, recordId: status.record_id })
+  assert.deepEqual(consulted_before.map((d) => [d.id, d.fields, d.newer]), [[doc, ['description', 'ends_on', 'starts_on', 'status'], changed]])
 })

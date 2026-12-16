@@ -33,7 +33,7 @@ test('a proposed icon proposes its Edit, carrying the Pass and the Gap; saying i
   const { pass, gaps } = await passOver([['Rete ciclabile', 'cycling']])
   const gap = gaps['Rete ciclabile']
   const icon = { mark: { glyph: 'Bike' } }
-  const { gap: proposed, edit } = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: icon, confidence: 0.9 })
+  const { gap: proposed, edits: [edit] } = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: icon, confidence: 0.9 })
   assert.equal(proposed.outcome, 'proposed')
   assert.deepEqual(proposed.value, icon)
   assert.equal(edit.pass_id, pass.id)
@@ -42,16 +42,21 @@ test('a proposed icon proposes its Edit, carrying the Pass and the Gap; saying i
   assert.deepEqual(edit.payload, { icon })
 
   const again = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: icon, confidence: 0.9 })
-  assert.equal(again.edit, undefined)
+  assert.deepEqual(again.edits, [])
   assert.equal((await pendingEdits(db, { passId: pass.id })).length, 1)
 
   // Saying something else withdraws the pending Edit; the Gap takes the new outcome.
-  const { gap: replaced, edit: next } = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.5 })
+  const { gap: replaced, edits: [next] } = await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.5 })
   assert.deepEqual(replaced.value, { mark: { glyph: 'Bus' } })
   assert.equal(replaced.outcome, 'proposed')
   assert.deepEqual((await pendingEdits(db, { passId: pass.id })).map((e) => e.id), [next.id])
   const { rows } = await db.query(`SELECT state FROM research_edits WHERE id = $1`, [edit.id])
   assert.equal(rows[0].state, 'rejected')
+  // Withdrawn by its proposer, not rejected by the user: the Gap never waited for an answer.
+  const log = (await passReport(db, pass.id)).log.map((l) => l.action)
+  assert.ok(log.includes('edit.withdrawn'))
+  assert.ok(!log.includes('gap.waiting'))
+  assert.ok(!log.includes('edit.rejected'))
 
   // An approved Edit is the user's decision: the Gap says nothing else.
   await decideEdits(db, { ids: [next.id], decision: 'approved', by })
@@ -90,7 +95,7 @@ test('a rejected value puts its Gap back to waiting for an answer; the right val
   const { db, by } = ctx
   const { pass, gaps } = await passOver([['Rete tranviaria', 'surface-networks']])
   const gap = gaps['Rete tranviaria']
-  const { edit } = await recordGap(db, { gapId: gap.id, by: 'enrichment-pass', outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.4 })
+  const { edits: [edit] } = await recordGap(db, { gapId: gap.id, by: 'enrichment-pass', outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.4 })
   await decideEdits(db, { ids: [edit.id], decision: 'rejected', by })
 
   const [rejected] = await passGaps(db, pass.id)
@@ -101,9 +106,9 @@ test('a rejected value puts its Gap back to waiting for an answer; the right val
 
   const answered = await answerGap(db, { gapId: gap.id, value: { mark: { glyph: 'TramFront' } }, by })
   assert.equal(answered.gap.outcome, 'proposed')
-  assert.equal(answered.edit.state, 'approved')
-  assert.equal(answered.edit.proposed_by, by)
-  assert.equal(answered.edit.decided_by, by)
+  assert.equal(answered.edits[0].state, 'approved')
+  assert.equal(answered.edits[0].proposed_by, by)
+  assert.equal(answered.edits[0].decided_by, by)
   await applyEdits(db, { passId: pass.id })
   const { rows } = await db.query(`SELECT icon FROM gov_provisions WHERE id = $1`, [gap.record_id])
   assert.deepEqual(rows[0].icon, { mark: { glyph: 'TramFront' } })
@@ -116,7 +121,7 @@ test('a Pass closes only when no Edit is pending and every Gap has an outcome', 
     ['Impianti semaforici', 'traffic-control-and-information'],
   ])
   await assert.rejects(approvePass(db, { passId: pass.id, by }), /2 Gaps with no outcome/)
-  const { edit } = await recordGap(db, { gapId: gaps['Rete ciclabile'].id, by, outcome: 'proposed', value: { mark: { glyph: 'Bike' } }, confidence: 0.9 })
+  const { edits: [edit] } = await recordGap(db, { gapId: gaps['Rete ciclabile'].id, by, outcome: 'proposed', value: { mark: { glyph: 'Bike' } }, confidence: 0.9 })
   await recordGap(db, { gapId: gaps['Impianti semaforici'].id, by, outcome: 'no-fit', reason: 'No glyph for a traffic light' })
   await assert.rejects(approvePass(db, { passId: pass.id, by }), /1 pending Edit/)
   await decideEdits(db, { passId: pass.id, decision: 'approved', by })

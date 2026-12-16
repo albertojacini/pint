@@ -6,6 +6,8 @@
 
 import { run } from '../db/command-line.mjs'
 import { proposeEdits, pendingEdits, decideEdits, approveThrough, applyEdits } from './edits.mjs'
+// The pipelines whose Edits the user decides here, so each reacts to a rejection (onEditRejected).
+import '../enrichment/store.mjs'
 
 export const HELP = `pnpm research <command> [options]
 

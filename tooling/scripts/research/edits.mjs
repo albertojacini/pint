@@ -25,7 +25,6 @@ import {
   KIND_OF,
   TAGLINE_MAX,
 } from '../inventory/store.mjs'
-import { gapRejected, logToPass } from '../enrichment/store.mjs'
 import { checkIcon, iconWarnings } from './icons.mjs'
 
 // A record as approval shows it: id, title, slug.
@@ -45,11 +44,26 @@ const EDIT = `
 // (enrichment_pass_log, read by Enrichment's passReport).
 async function logToPassOf(db, edit, step, title) {
   if (!edit.pass_id) return
-  await logToPass(db, edit.pass_id, `edit.${step}`, `${edit.operation} ${title} in ${edit.target_table}: ${step}`, {
-    edit_id: edit.id,
-    gap_id: edit.gap_id,
-    target_id: edit.target_id ?? null,
+  await insert(db, 'enrichment_pass_log', {
+    pass_id: edit.pass_id,
+    action: `edit.${step}`,
+    message: `${edit.operation} ${title} in ${edit.target_table}: ${step}`,
+    detail: { edit_id: edit.id, gap_id: edit.gap_id, target_id: edit.target_id ?? null },
   })
+}
+
+// What the pipelines do when the user rejects an Edit they proposed
+// (onEditRejected).
+const rejectedHooks = []
+
+/**
+ * Have `hook(db, edit)` called, in decideEdits' transaction, for each Edit
+ * the user rejects: how a pipeline keeps a rejection from being silently
+ * lost (Enrichment puts the Edit's Gap back to waiting for an answer). A
+ * withdrawn Edit (withdrawEdits) calls nothing.
+ */
+export function onEditRejected(hook) {
+  if (!rejectedHooks.includes(hook)) rejectedHooks.push(hook)
 }
 
 // An Edit a Sweep proposed is part of that Sweep's story: each step of its life
@@ -449,8 +463,8 @@ export function pendingEdits(db, { sweepId, passId } = {}) {
 
 /**
  * Approve or reject pending Edits: the ones named, or all pending Edits of a
- * Sweep or a Pass. Deciding writes nothing to the tables Pint shows. A
- * rejected Edit of a Gap puts the Gap back to waiting for the user's answer.
+ * Sweep or a Pass. Deciding writes nothing to the tables Pint shows. Each
+ * Edit rejected is handed to the pipelines' hooks (onEditRejected).
  * @param {{ ids?: string[], sweepId?: string, passId?: string, decision: 'approved'|'rejected', by: string }} options
  * @returns the Edits decided, with who decided and when.
  */
@@ -468,7 +482,30 @@ export async function decideEdits(db, { ids, sweepId, passId, decision, by }) {
     for (const edit of edits) {
       await logToSweep(db, edit, decision, titleOf(edit))
       await logToPassOf(db, edit, decision, titleOf(edit))
-      if (decision === 'rejected' && edit.gap_id) await gapRejected(db, edit)
+      if (decision === 'rejected') for (const hook of rejectedHooks) await hook(db, edit)
+    }
+    return edits
+  })
+}
+
+/**
+ * Withdraw pending Edits: their proposer replaces them, so the user never
+ * decides them. Stored as rejected, by the proposer, and logged as
+ * withdrawn; no pipeline reacts as to a rejection (onEditRejected).
+ * @param {{ ids: string[], by: string }} options  by: the proposer withdrawing them.
+ * @returns the Edits withdrawn.
+ */
+export async function withdrawEdits(db, { ids, by }) {
+  return inTransaction(db, async () => {
+    const withdrawn = await all(
+      db,
+      `UPDATE research_edits SET state = 'rejected', decided_by = $1, decided_at = now() WHERE state = 'pending' AND id = ANY($2::uuid[]) RETURNING id`,
+      [by, ids]
+    )
+    const edits = await all(db, `${EDIT} WHERE e.id = ANY($1::uuid[]) ORDER BY e.seq`, [withdrawn.map((e) => e.id)])
+    for (const edit of edits) {
+      await logToSweep(db, edit, 'withdrawn', titleOf(edit))
+      await logToPassOf(db, edit, 'withdrawn', titleOf(edit))
     }
     return edits
   })

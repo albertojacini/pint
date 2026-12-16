@@ -70,7 +70,8 @@ export const enrichmentGaps = pgTable(
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
     // carries gap_id); confirmed: a read value the record already has, so no
-    // Edit (set by the store, not the reader); not-found: a read field no consulted Document states
+    // Edit, its Documents linked as sources directly (set by the store, not
+    // the reader); not-found: a read field no consulted Document states
     // (consulted_ids); no-fit: a judged field nothing in its vocabulary fits
     // (reason: the missing entry); not-applicable: the field does not apply
     // (reason); waiting: for a Document or an answer (waiting_for, waiting_on).
@@ -99,7 +100,8 @@ export const enrichmentGaps = pgTable(
     // What the outcome rested on, taken when the Pass is approved, so a
     // repeated Pass knows whether anything changed since: for a judged field,
     // { vocabulary: <hash> }; for a read field, { documents: <hash of the
-    // record's sources>, status }.
+    // latest snapshot of each address among the record's sources and the
+    // Documents consulted or collected for the Gap>, status }.
     basis: jsonb('basis').$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .default(sql`clock_timestamp()`)

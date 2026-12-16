@@ -8,6 +8,7 @@ One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Document
 - The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`. The record as it stands, its Gaps in the Pass, and where to look:
   - `documents`: the Documents already linked to the record (its sources), most recent first, each with its Publisher, `own` and `tier`;
   - `own_sites`: the hosts the Entity declared its own in its Sweeps;
+  - `consulted_before`: in a repeated Pass, the Documents an earlier Pass consulted for the same fields and did not find them in, each with its `fields` and `newer` (the id of its address's latest snapshot when the text has changed since, else null);
   - `collected`: the Documents the Pass already collected for its Gaps (a resumed Pass).
 
 ## Output
@@ -15,6 +16,8 @@ One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Document
 - Documents collected for the record's open read Gaps: `pnpm -s enrichment documents fetch --gaps <gap id>,<gap id> --url <url>`. One fetch serves every Gap it was collected for: name them all.
 
 ## Steps
+
+In a repeated Pass, a Gap left not found before is looked for only in Documents that are new or changed since: first the `newer` snapshot of each Document of `consulted_before` (read it, it is stored), then any of `documents` not in `consulted_before`, then new addresses. A Document of `consulted_before` for that Gap's field with `newer` null is not read again, and an address it was at is fetched again only to see whether it changed (`documents fetch`: read it only when `change` is `changed`). The places below are looked in on those terms.
 
 Look in this order, and stop for a Gap once its value is stated by an official Document:
 
@@ -32,7 +35,7 @@ For each address:
 
 - Collect the page that states the fact, not a search page or a listing.
 - A Gap is not found only after all three places were looked in; the Documents consulted are what it was looked for in.
-- In a repeated Pass, a Gap reopened by a new Document on the record: read that Document first.
+- In a repeated Pass, a Gap reopened by a new or changed Document: read that Document first. Its "not found" again lists every Document consulted, those of the earlier Pass included.
 
 ## Done when
 

@@ -91,7 +91,8 @@ Commands
                         disagree make the Gap wait for an answer. A
                         description gives "cited_ids", the Documents it is
                         written from, and no quote. A value the record
-                        already has is recorded as confirmed, with no Edit.
+                        already has is recorded as confirmed, with no Edit;
+                        its Documents become sources of the record.
                         A cost is whole units, in EUR unless "currency" says
                         otherwise. targets: "value" is [{ provision_id,
                         effect, document_id, quote }], each its own target
@@ -103,20 +104,26 @@ Commands
         not-applicable  "reason".
         waiting         "waiting_for": document | answer, "waiting_on": what
                         the Document should hold and where, or the question.
-      Saying it again as stored writes nothing; saying something else
-      replaces it and withdraws its pending Edit. A Gap whose Edit the user
-      approved is refused.
+      Prints the Gap, "edits" (the Edits proposed: none unless proposed, one
+      per target) and "warnings". Saying it again as stored writes nothing;
+      saying something else replaces it and withdraws its pending Edits. A
+      Gap whose Edit the user approved is refused.
 
   gaps answer --gap <id> [--documents <id,...>]                   (JSON input)
       The user's right value for a Gap (input: the value): becomes its Edit,
       proposed and approved by the user (--by). A read field names the
       Documents that show it (--documents). A pending Edit of the Gap is
-      rejected first. Apply it with \`pnpm research edits apply\`.
+      withdrawn first. Prints the Gap and "edits", to apply with
+      \`pnpm research edits apply\`: none when the value is the record's
+      (confirmed), or a first-named day no Administration covers (the Gap
+      waits, asking for the Administration).
 
   record brief --pass <id> --record <id>
       What the reader of one record needs: the record, its Gaps, and where to
       look, in order: its Documents (sources), its Entity's own sites, then
-      the web; plus the Documents collected for its Gaps so far.
+      the web; the Documents an earlier Pass consulted for the same fields
+      and did not find them in (consulted_before, with the newer snapshot of
+      each that has changed); and the Documents collected for its Gaps so far.
 
   record targets --pass <id> [--entity <id|slug|name>]
       The Provisions an Initiative of the Pass may target: its Entity's

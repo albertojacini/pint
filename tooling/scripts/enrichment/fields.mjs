@@ -14,6 +14,10 @@
  *     Document; a miss is "no fit", with what is missing described).
  *   outOfDate: (record) => boolean, when a filled value is to be checked
  *     again by a repeated Pass; null if it never goes out of date.
+ *   recheckEmpty: an empty value is looked for again on every Pass while
+ *     outOfDate holds, whatever an earlier Pass found (a status: a thing not
+ *     over can start or end any day). Without it, an empty value not found
+ *     is looked for again only in new or changed Documents.
  *   notApplicable: (record) => string | null, the reason the field does not
  *     apply to the record, or null; null for a field that always applies.
  *   composed: a read field written from its Documents rather than quoted (a
@@ -26,9 +30,10 @@
  * rows, read as [{ provision_id, effect }] (null when it has none), and each
  * target found is its own `target` Edit (../research/edits.mjs).
  *
- * A read field's outcomes rest on the record's Documents (its sources) and
- * its status: a "not found" or "not applicable" is looked at again by a
- * later Pass only when either has changed (store.mjs, basisOf).
+ * A read field's outcomes rest on the record's Documents (its sources), the
+ * Documents consulted for its Gap, and its status: a "not found" or "not
+ * applicable" is looked at again by a later Pass only when a Document was
+ * added, one consulted has changed, or the status moved (store.mjs, basisOf).
  */
 
 // Today, as YYYY-MM-DD.
@@ -57,12 +62,13 @@ export const FIELDS = [
     vocabulary: 'app/src/lib/icons/vocabulary.mjs',
     rubric: '.claude/skills/enrichment-pass/judge-icon.md',
   },
-  // Status, when the Inventory left it empty; checked again while the record is not over.
+  // Status, when the Inventory left it empty; checked again, found or not, while the record is not over.
   {
     field: 'status',
     record: 'provision',
     kind: 'read',
     outOfDate: (r) => !PROVISION_OVER.includes(r.status),
+    recheckEmpty: true,
     notApplicable: null,
     rubric: '.claude/skills/enrichment-pass/read.md',
   },
@@ -71,6 +77,7 @@ export const FIELDS = [
     record: 'initiative',
     kind: 'read',
     outOfDate: (r) => !INITIATIVE_OVER.includes(r.status),
+    recheckEmpty: true,
     notApplicable: null,
     rubric: '.claude/skills/enrichment-pass/read.md',
   },

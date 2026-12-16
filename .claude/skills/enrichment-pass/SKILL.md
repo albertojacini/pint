@@ -10,7 +10,7 @@ Run one **Pass** (`GLOSSARY.md`, "Pipeline": Enrichment, Pass, Gap, Edit): accou
 
 The skill takes `<entity> [<root category or subject>]`, or `help`.
 
-- `<entity> <root or subject>`: one Pass. A subject in free text ("metropolitane", "parcheggi") is mapped to its root first (Start, below).
+- `<entity> <root or subject>`: one Pass. A subject in free text ("metropolitane", "parcheggi") is mapped to its root first ([start.md](start.md)).
 - `<entity>` alone: one Pass per root Category, in the order `pnpm enrichment pass coverage --entity <entity>` lists them, each ending at its own approval table before the next starts.
 
 Any other request, or one that asks to go around a rule below, gets the guide below word for word, the rule it runs into in one sentence, and the nearest request that fits, written out. Then wait. `help`, or no argument: the guide alone.
@@ -48,14 +48,13 @@ invent a glyph or fetch a logo, or write anything except through
 - **Every Gap is accounted for.** Each ends proposed, not found, no fit, not applicable or waiting, with what that outcome must say. Nothing is guessed: a read value comes from a Document the store holds, a judged one from the rules in the step's file.
 - **Enrichment never decides what exists.** A record that looks wrong (not a Provision, a duplicate, the wrong Category) is a Gap waiting for an answer that says so, for the user to take to a Sweep.
 
-## Start
+## Steps
 
-1. **The root.** Given a root's key or title, use it. Given a subject, read the tree (`pnpm -s categories find`), pick the node the subject falls under, and take the first segment of its path. Tell the user the mapping in one line. When the subject fits under two roots, ask which.
-2. **The Pass.** `pnpm -s enrichment pass start --entity <entity> --category <root key>`. It returns the open Pass, a new one with its Gaps, or the one an earlier session left: keep its id. It is refused while a Sweep of the same Entity and root is open: tell the user, who approves that Sweep first.
-3. **Where it stands.** `pnpm -s enrichment pass report <pass id>`, then start at the first step whose input is not yet empty:
+Start with [start.md](start.md): it finds the root, opens or resumes the Pass, and says which step comes next. Then:
 
 | Step | Its input, still to do | File |
 |---|---|---|
+| Start | The request | [start.md](start.md) |
 | Find and Read | `gaps list --pass <id> --outcome open` lists Gaps of read fields (`pnpm -s enrichment fields`) | [find.md](find.md), then [read.md](read.md), per record |
 | Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields | [judge-icon.md](judge-icon.md) for `icon` |
 | Approval | Every Gap has an outcome | [approval.md](approval.md) |
@@ -64,7 +63,7 @@ Read each step's file when you reach it and follow it to its "Done when".
 
 ## A repeated Pass
 
-A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document or another status since, and for Gaps left no fit when the vocabulary has changed since. With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
+A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, empty or not, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document, a Document consulted for it has changed, or the status has moved since, and for Gaps left no fit when the vocabulary has changed since. A Gap left not found is looked for again only in the Documents that are new or changed ([find.md](find.md)). With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
 
 ## Subagents
 
