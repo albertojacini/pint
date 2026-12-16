@@ -1,34 +1,92 @@
-import type { Meta, StoryObj } from '@storybook/react'
-import { AdministrationTimeline, type AdministrationTimelineProps } from './administration-timeline'
+// Administration timeline: hand-written Milano data, partly from the Dec 2026
+// deep-research run (PGT 2030 quota, Piano Casa, ERP recovery, morosità
+// incolpevole, food hubs, 2025 investigation, OCA rents), partly from general
+// knowledge, with approximate days. Not verified.
+//
+// All data is plain serializable (ISO dates 'YYYY-MM-DD').
 
-const meta = {
-  title: 'Administrations/AdministrationTimelineExperiments',
-  component: AdministrationTimeline,
-  parameters: {
-    layout: 'padded',
-  },
-  decorators: [
-    (Story) => (
-      <div className="space-y-3">
-        <p className="text-xs text-muted-foreground max-w-3xl">
-          Prototype. Milan data is illustrative: partly from the Dec 2026 deep-research run (PGT 2030 quota, Piano
-          Casa, ERP recovery, morosità incolpevole, food hubs, 2025 investigation, OCA rents), partly from general
-          knowledge, with approximate days. Not verified for production.
-        </p>
-        <Story />
-      </div>
-    ),
-  ],
-} satisfies Meta<typeof AdministrationTimeline>
+export type TimelineAdministration = {
+  id: string
+  name: string
+  mayor?: string
+  termStart: string
+  termEnd: string | null // null = ongoing, drawn up to the timeline end
+}
 
-export default meta
-type Story = StoryObj<typeof meta>
+export type TimelineMemberChange = {
+  id: string
+  date: string
+  person: string
+  role: string
+  kind: 'in' | 'out'
+  relevance?: number
+}
 
-// ============================================================================
-// Milan sample data
-// ============================================================================
+export type TimelineChange = {
+  id: string
+  date: string
+  type: 'actual' | 'planned'
+  label: string
+  relevance?: number
+}
 
-const milan: AdministrationTimelineProps = {
+export type TimelineSegment = {
+  from: string // segment runs until the next segment's `from` (or the bar end)
+  label?: string // e.g. "35%"
+  intensity: number // 0-1, mapped to bar opacity (e.g. parameter level)
+}
+
+export type TimelineProvision = {
+  id: string
+  title: string
+  theme: string // TimelineTheme.id
+  startsOn: string | null // null = started before the visible window
+  endsOn: string | null // null = open-ended
+  relevance?: number
+  segments?: TimelineSegment[]
+  changes: TimelineChange[]
+}
+
+export type TimelineEventType = 'ruling' | 'resolution' | 'announcement' | 'investigation' | 'election' | 'milestone'
+
+export type TimelineEvent = {
+  id: string
+  date: string
+  type: TimelineEventType
+  title: string
+  relevance?: number
+}
+
+export type TimelineIndicator = {
+  id: string
+  label: string
+  unit: string
+  points: Array<{ date: string; value: number }>
+  note?: string // e.g. "dati parziali"
+}
+
+export type TimelineTheme = {
+  id: string
+  label: string
+  color: 'purple' | 'blue' | 'cyan' | 'teal' | 'green' | 'orange' | 'pink' | 'slate'
+}
+
+export interface AdministrationTimelineProps {
+  now: string
+  administrations: TimelineAdministration[]
+  elections?: Array<{ date: string; label: string; planned?: boolean }>
+  members: TimelineMemberChange[]
+  themes: TimelineTheme[]
+  provisions: TimelineProvision[]
+  events: TimelineEvent[]
+  indicators?: TimelineIndicator[]
+  // Initial visible window; defaults to the administration active at `now`.
+  initialWindow?: { from: string; to: string }
+  // Initial digest range in days ending at `now`; defaults to 7.
+  initialDigestDays?: number
+}
+
+export const milan: AdministrationTimelineProps = {
   now: '2026-12-06',
   administrations: [
     { id: 'pisapia', name: 'Giunta Pisapia', mayor: 'Giuliano Pisapia', termStart: '2011-06-01', termEnd: '2016-06-21' },
@@ -179,51 +237,4 @@ const milan: AdministrationTimelineProps = {
       ],
     },
   ],
-}
-
-// ============================================================================
-// Stories
-// ============================================================================
-
-/** Default landing: current term + this week's digest. */
-export const MilanCurrentTerm: Story = {
-  args: milan,
-}
-
-/** Ten years: semantic zoom hides low-relevance changes; terms become visible as a sequence. */
-export const MilanTenYears: Story = {
-  args: { ...milan, initialWindow: { from: '2016-01-01', to: '2028-01-01' }, initialDigestDays: 365 },
-}
-
-/** Since 2008: the full history of the seeded provisions. */
-export const MilanFullHistory: Story = {
-  args: { ...milan, initialWindow: { from: '2007-06-01', to: '2035-06-01' }, initialDigestDays: 365 },
-}
-
-/**
- * A busy week, with synthetic "(demo)" items to judge the digest's density.
- * Shows what the weekly reading mode looks like when the data pipeline is live.
- */
-export const BusyWeekDemo: Story = {
-  args: {
-    ...milan,
-    provisions: milan.provisions.map((p) =>
-      p.id === 'piano-casa'
-        ? {
-            ...p,
-            changes: [
-              ...p.changes,
-              { id: 'demo-1', date: '2026-12-02', type: 'actual', label: '(demo) Firmata convenzione area Via Esempio', relevance: 6 },
-              { id: 'demo-2', date: '2027-02-01', type: 'planned', label: '(demo) Nuovo bando su 6 aree', relevance: 5 },
-            ],
-          }
-        : p.id === 'erp-sfitti'
-          ? { ...p, changes: [...p.changes, { id: 'demo-3', date: '2026-12-04', type: 'actual', label: '(demo) Consegnati 120 alloggi ristrutturati', relevance: 5 }] }
-          : p
-    ),
-    events: [
-      ...milan.events,
-      { id: 'demo-ev', date: '2026-12-03', type: 'resolution', title: '(demo) Consiglio approva bilancio 2027', relevance: 6 },
-    ],
-  },
 }

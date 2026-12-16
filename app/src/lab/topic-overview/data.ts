@@ -1,24 +1,55 @@
-import type { Meta, StoryObj } from '@storybook/react'
-import { TOPIC_PALETTES, TopicCards, TopicFrontPage, TopicImpactMap, TopicMasonry, type TopicOverviewProps } from './topic-overview'
+// Topic overview: the first view of "what matters" on a topic in an Entity.
+//
+// Heterogeneous measures (regulations, funds, programmes, 10-year plans) are
+// compared only on shared dimensions: reach, depth, tense, confidence.
+// Unknowns are shown as unknown, never filled in.
+//
+// Milano · Casa, hand-written. Reach/depth scores are editorial guesses.
+// Figures partly from the Dec 2026 deep-research run (quota ERS, Piano Casa,
+// ERP recovery, morosità, OCA), partly illustrative (student housing, Covid
+// rent support, budgets). Not verified.
 
-const meta: Meta = {
-  title: 'Provisions/TopicOverviewExperiments',
-  parameters: {
-    layout: 'padded',
-  },
+export type Tense = 'active' | 'planned' | 'ended'
+export type Confidence = 'high' | 'medium' | 'low' | 'none'
+
+export type TopicMeasure = {
+  id: string
+  title: string
+  shortTitle?: string // used where space is tight (impact map labels)
+  tense: Tense
+  oneLiner: string // what it does for people, plain language
+  explanation?: string // simplified cards: one sentence with the key number in context
+  forWhom?: string // simplified cards: who it is for, very short
+  figure: { value: string; label: string } // the single standout number
+  reach: 1 | 2 | 3 | 4 | 5 // how many people it touches
+  depth: 1 | 2 | 3 | 4 | 5 // how much it changes life for those touched
+  period: string // e.g. "dal 2020", "2024 → 2034", "2012 – 2020"
+  budgetEur?: number | null // money involved; null = no direct spending (e.g. regulation)
+  verdict: {
+    tone: 'positive' | 'mixed' | 'negative' | 'unknown'
+    label: string // e.g. "Dati assenti", "Primo bando debole"
+    confidence: Confidence
+  }
+  href?: string
 }
 
-export default meta
-type Story = StoryObj
+export type TopicState = {
+  topic: string // e.g. "Casa"
+  entity: string // e.g. "Milano"
+  headline: string // e.g. "Affitti +6,8% · salari +4,2%"
+  headlineContext: string // e.g. "2024, nuovi contratti · Politecnico OCA"
+  takeaway: string // e.g. "Il divario si allarga"
+  takeawayTone: 'positive' | 'negative' | 'neutral'
+  background: Array<{ label: string; tone?: 'negative' | 'neutral' }>
+}
 
-// ============================================================================
-// Milan · Casa — sample data
-// Reach/depth scores are editorial guesses for the prototype. Figures partly
-// from the Dec 2026 deep-research run (quota ERS, Piano Casa, ERP recovery,
-// morosità, OCA), partly illustrative (student housing, Covid rent support).
-// ============================================================================
+export interface TopicOverviewProps {
+  state: TopicState
+  measures: TopicMeasure[]
+  totalMeasures?: number // shown in the "see all" link
+}
 
-const milanCasa: TopicOverviewProps = {
+export const milanCasa: TopicOverviewProps = {
   state: {
     topic: 'Casa',
     entity: 'Milano',
@@ -184,90 +215,4 @@ const milanCasa: TopicOverviewProps = {
       verdict: { tone: 'unknown', label: 'Dati illustrativi', confidence: 'none' },
     },
   ],
-}
-
-// ============================================================================
-// Stories
-// ============================================================================
-
-function Note() {
-  return (
-    <p className="mb-3 max-w-3xl text-xs text-muted-foreground">
-      Prototype. Reach and depth scores are editorial guesses. Figures partly from the deep-research run, partly
-      illustrative (student housing, Covid rent support, budgets). Not verified.
-    </p>
-  )
-}
-
-export const SideBySide: Story = {
-  render: () => (
-    <div>
-      <Note />
-      <div className="grid gap-6 2xl:grid-cols-[3fr_2fr]">
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">A + D · Front page (problem → response)</h4>
-          <TopicFrontPage {...milanCasa} />
-        </div>
-        <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">B · Impact map</h4>
-          <TopicImpactMap {...milanCasa} />
-        </div>
-      </div>
-    </div>
-  ),
-  parameters: { layout: 'fullscreen' },
-  decorators: [(Story) => <div className="p-6"><Story /></div>],
-}
-
-export const FrontPage: Story = {
-  render: () => (
-    <div className="max-w-5xl">
-      <Note />
-      <TopicFrontPage {...milanCasa} />
-    </div>
-  ),
-}
-
-export const ImpactMap: Story = {
-  render: () => (
-    <div className="max-w-2xl">
-      <Note />
-      <TopicImpactMap {...milanCasa} />
-    </div>
-  ),
-}
-
-/** Simplified: one sequence of uniform cards, colour intensity = relevance. */
-export const SimplifiedCards: Story = {
-  render: () => (
-    <div className="max-w-5xl">
-      <Note />
-      <TopicCards {...milanCasa} />
-    </div>
-  ),
-}
-
-/** Masonry tiles with impact score, default palette (Salvia). */
-export const Masonry: Story = {
-  render: () => (
-    <div className="max-w-5xl">
-      <Note />
-      <TopicMasonry {...milanCasa} />
-    </div>
-  ),
-}
-
-/** Same masonry in every palette, stacked for comparison. */
-export const MasonryPalettes: Story = {
-  render: () => (
-    <div className="max-w-5xl space-y-14">
-      <Note />
-      {TOPIC_PALETTES.map((p) => (
-        <div key={p.name} className="space-y-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Palette · {p.name}</h4>
-          <TopicMasonry {...milanCasa} palette={p} />
-        </div>
-      ))}
-    </div>
-  ),
 }
