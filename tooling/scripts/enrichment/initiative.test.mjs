@@ -65,3 +65,59 @@ test('costs are whole units of a currency: a cost names its currency, a fraction
   const [later] = await update({ actual_cost: 350000 })
   assert.deepEqual(later.payload, { actual_cost: 350000 })
 })
+
+// An Initiative's targets, as "provision title: effect", sorted.
+const targets = async (i) =>
+  (
+    await ctx.db.query(
+      `SELECT p.title, t.effect FROM gov_initiative_provisions t JOIN gov_provisions p ON p.id = t.provision_id WHERE t.initiative_id = $1`,
+      [i.id]
+    )
+  ).rows
+    .map((t) => `${t.title}: ${t.effect}`)
+    .sort()
+
+test('a target Edit adds, changes or removes one target of an Initiative, which may be a Provision of another Entity', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const other = await entity(db, tag, 'Monza')
+  const i = await initiative(db, e, { title: 'Prolungamento M5', category: 'surface-networks' })
+  const m5 = await provision(db, e, { title: 'M5', category: 'surface-networks' })
+  const bus = await provision(db, other, { title: 'Linea z221', category: 'surface-networks' })
+  const { id: doc } = await document(db, tag, { text: 'La M5 arriverà a Monza; la linea z221 sarà soppressa.' })
+  const target = (provision_id, effect, more = {}) => ({ operation: 'target', target_id: i.id, confidence: 0.7, payload: { provision_id, effect }, document_ids: [doc], ...more })
+
+  const [added] = await applied([target(m5.id, 'creates'), target(bus.id, 'ends')])
+  assert.equal(added.target_table, 'gov_initiatives')
+  assert.deepEqual(await targets(i), ['Linea z221: ends', 'M5: creates'])
+  const sources = (await db.query(`SELECT document_id FROM gov_record_documents WHERE initiative_id = $1`, [i.id])).rows
+  assert.deepEqual(sources.map((s) => s.document_id), [doc])
+
+  await applied([target(m5.id, 'changes')])
+  assert.deepEqual(await targets(i), ['Linea z221: ends', 'M5: changes'])
+  // Removing a target that was never right names no Document.
+  await applied([target(bus.id, null, { document_ids: [] })])
+  assert.deepEqual(await targets(i), ['M5: changes'])
+})
+
+test('a target Edit is refused when a record is missing, the effect is not one, or it writes a row there is already', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const i = await initiative(db, e, { title: 'Ciclabile Monza', category: 'surface-networks' })
+  const p = await provision(db, e, { title: 'Ciclabile viale Monza', category: 'cycling' })
+  const { id: doc } = await document(db, tag, { text: 'Nasce la ciclabile di viale Monza.' })
+  const propose = (edit) => proposeEdits(db, { by, edits: [{ operation: 'target', target_id: i.id, confidence: 0.7, document_ids: [doc], ...edit }] })
+  const missing = '00000000-0000-4000-8000-000000000000'
+
+  await assert.rejects(propose({ payload: { provision_id: missing, effect: 'creates' } }), /No Provision/)
+  await assert.rejects(propose({ target_id: p.id, payload: { provision_id: p.id, effect: 'creates' } }), /Initiative/)
+  await assert.rejects(propose({ payload: { provision_id: p.id, effect: 'improves' } }), /creates, changes or ends/)
+  await assert.rejects(propose({ payload: { provision_id: p.id, effect: 'creates' }, document_ids: [] }), /document_ids/)
+  await assert.rejects(propose({ payload: { provision_id: p.id, effect: null } }), /not a target/)
+
+  const [first] = await propose({ payload: { provision_id: p.id, effect: 'creates' } })
+  await assert.rejects(propose({ payload: { provision_id: p.id, effect: 'changes' } }), /already has a target Edit waiting/)
+  await decideEdits(db, { ids: [first.id], decision: 'approved', by })
+  await applyEdits(db, { ids: [first.id] })
+  await assert.rejects(propose({ payload: { provision_id: p.id, effect: 'creates' } }), /already/)
+})

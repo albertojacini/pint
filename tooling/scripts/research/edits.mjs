@@ -149,7 +149,9 @@ async function targetOf(db, { target_id, candidate }) {
 // a fact a Document states.
 async function checkDocuments(db, operation, ids = [], payload = {}) {
   const judgedOnly = operation === 'update' && Object.keys(payload).length && Object.keys(payload).every((f) => JUDGED.includes(f))
-  if (['update', 'status'].includes(operation) && !ids.length && !judgedOnly) {
+  // A target added or changed is read in a Document; one removed was never right.
+  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null)
+  if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
   for (const id of ids) {
@@ -255,6 +257,35 @@ async function updatePayload(db, { table, row }, payload) {
   return changed
 }
 
+// What an Initiative can do to a Provision it targets.
+export const EFFECTS = ['creates', 'changes', 'ends']
+
+// The payload of a target Edit, checked: { provision_id, effect }, effect
+// null to remove the target. Refused when it writes nothing (the row is
+// already so, or there is none to remove) or another target Edit of the same
+// pair waits. @returns the payload, and the row it changes, if any.
+async function targetPayload(db, { table, row }, payload, { applying = false } = {}) {
+  if (table !== 'gov_initiatives') throw new Error(`A target Edit is on an Initiative: ${row.title} is a ${KIND_OF[table]}`)
+  const unknown = Object.keys(payload).filter((f) => !['provision_id', 'effect'].includes(f))
+  if (unknown.length || !('effect' in payload)) throw new Error('A target Edit sets { provision_id, effect }, effect null to remove the target')
+  const { provision_id, effect } = payload
+  const provision = provision_id && (await one(db, `SELECT id, title FROM gov_provisions WHERE id = $1`, [provision_id]))
+  if (!provision) throw new Error(`No Provision ${provision_id} to be a target`)
+  if (effect !== null && !EFFECTS.includes(effect)) throw new Error(`effect "${effect}": creates, changes or ends (null removes the target)`)
+  const existing = await one(db, `SELECT id, effect FROM gov_initiative_provisions WHERE initiative_id = $1 AND provision_id = $2`, [row.id, provision.id])
+  if (effect === null && !existing) throw new Error(`${provision.title} is not a target of ${row.title}: nothing to remove`)
+  if (existing && existing.effect === effect) throw new Error(`${row.title} already ${effect} ${provision.title}`)
+  if (!applying) {
+    const waiting = await one(
+      db,
+      `SELECT id FROM research_edits WHERE operation = 'target' AND target_id = $1 AND payload ->> 'provision_id' = $2 AND state IN ('pending', 'approved')`,
+      [row.id, provision.id]
+    )
+    if (waiting) throw new Error(`${row.title} already has a target Edit waiting for ${provision.title} (${waiting.id})`)
+  }
+  return { payload: { provision_id: provision.id, effect }, existing }
+}
+
 // A record given status announced passes the test its Candidate would.
 const checkAnnouncedRecord = async (db, { table, row, status }) =>
   checkAnnounced(db, { kind: KIND_OF[table], status, candidateIds: await candidatesOf(db, table, row.id), entityId: row.entity_id, what: `"${row.title}"` })
@@ -287,7 +318,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  if (!['update', 'status', 'merge', 'remove'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge or remove`)
+  if (!['update', 'status', 'merge', 'remove', 'target'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove or target`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
 
@@ -297,6 +328,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     const warnings = 'icon' in changes ? await iconWarnings(db, target.row, changes.icon) : []
     return { ...stored, payload: changes, warnings }
   }
+
+  if (operation === 'target') return { ...stored, payload: (await targetPayload(db, target, payload)).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -513,6 +546,12 @@ async function writeOnRecord(db, edit) {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
     await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation === 'target') {
+    const { payload, existing } = await targetPayload(db, found, edit.payload, { applying: true })
+    if (payload.effect === null) await db.query(`DELETE FROM gov_initiative_provisions WHERE id = $1`, [existing.id])
+    else if (existing) await update(db, 'gov_initiative_provisions', existing.id, { effect: payload.effect })
+    else await insert(db, 'gov_initiative_provisions', { initiative_id: found.row.id, ...payload })
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
