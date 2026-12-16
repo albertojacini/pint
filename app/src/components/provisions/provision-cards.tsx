@@ -7,7 +7,6 @@ import { getProvisionTypeColor, ProvisionClassificationBadge } from '@/component
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL2Title } from '@/components/custom-ui/typography'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
-import { getStorageUrl } from '@/lib/storage'
 import { ProvisionChangesDensity } from './provision-changes-density'
 import { ProvisionIcon } from './provision-icon'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
@@ -32,8 +31,7 @@ interface ProvisionCardProps {
     slug: string
     title: string
     tagline: string | null
-    avatarUrl: string | null
-    // The icon, drawn in the root Category's color; the old image while it has none
+    // The icon, drawn in the root Category's color; nothing while it has none
     icon: ProvisionIconSpec | null
     rootCategory: string | null
     types: ProvisionType[]
@@ -52,8 +50,6 @@ interface ProvisionCardProps {
 }
 
 export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
-  const mediaUrl = getStorageUrl('avatars', provision.avatarUrl)
-
   // Filter tags to only show policy-topic and impact-area categories
   const visibleTags = provision.tags.filter(
     (tag) => tag.category === 'policy-topic' || tag.category === 'impact-area'
@@ -96,14 +92,8 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
 
       {/* Row 3: Icon + Description */}
       <div className="flex gap-3 mb-6">
-        {provision.icon ? (
+        {provision.icon && (
           <ProvisionIcon icon={provision.icon} root={provision.rootCategory} size={40} />
-        ) : mediaUrl && (
-          <img
-            src={mediaUrl}
-            alt={provision.title}
-            className="w-10 h-10 flex-shrink-0 rounded-lg object-cover"
-          />
         )}
 
         {/* Description */}
@@ -242,7 +232,6 @@ interface ProvisionCardExtraSmallProps {
   provision: {
     title: string
     type: string // primary provision type code (e.g. 'taxation', 'regulation')
-    avatarUrl?: string | null
     icon?: ProvisionIconSpec | null
     rootCategory?: string | null
   }
@@ -251,7 +240,6 @@ interface ProvisionCardExtraSmallProps {
 
 export function ProvisionCardExtraSmall({ provision, className }: ProvisionCardExtraSmallProps) {
   const dotColor = getProvisionTypeColor(provision.type)
-  const mediaUrl = getStorageUrl('avatars', provision.avatarUrl ?? null)
 
   return (
     <div className={cn('flex items-center gap-1.5 py-0.5', className)}>
@@ -261,12 +249,6 @@ export function ProvisionCardExtraSmall({ provision, className }: ProvisionCardE
       />
       {provision.icon ? (
         <ProvisionIcon icon={provision.icon} root={provision.rootCategory ?? null} size={16} />
-      ) : mediaUrl ? (
-        <img
-          src={mediaUrl}
-          alt=""
-          className="w-4 h-4 rounded object-cover shrink-0"
-        />
       ) : (
         <div className="w-4 h-4 rounded bg-muted shrink-0" />
       )}

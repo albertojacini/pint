@@ -350,7 +350,6 @@ export const provisions = pgTable('gov_provisions', {
   // Keep data-rich with specific numbers. ~100-150 words.
   // NOTE: This is descriptive (WHAT), not evaluative (HOW WELL) - use analysis for evaluation.
   description: text('description'),
-  avatarUrl: text('avatar_url'),
   // icon: how the Provision is drawn at 16-96px, as a spec built from the
   // vocabulary in src/lib/icons/vocabulary.mjs:
   //   { mark: { glyph } | { text }, badge?: { glyph } | { text }, tone?: '#rrggbb' } | { logo }
