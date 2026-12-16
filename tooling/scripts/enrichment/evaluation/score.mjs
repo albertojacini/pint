@@ -11,7 +11,8 @@
  *   { entity, rootCategory, note?, records: [{ kind, title, names, fields }] }
  *   kind: 'provision' | 'initiative'. title, names: how the record is
  *     matched (below). fields: { <field>: the right value, as the Edit's
- *     payload sets it on the column ('YYYY-MM-DD' for a day), or "not stated"
+ *     payload sets it on the column ('YYYY-MM-DD' for a day; targets as
+ *     [{ provision: <the Provision's slug>, effect }]), or "not stated"
  *     when no Document states it }. A field left out is not known yet and is
  *     not scored.
  *

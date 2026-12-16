@@ -90,8 +90,9 @@ async function scoreCommand(client, entity, root) {
 /**
  * What Enrichment read for the Entity's Provisions and Initiatives under the
  * root: for each record, the outcome of its latest Gap (latest Pass) per field,
- * its value when proposed or confirmed, else null. A field with no Gap is left
- * out. The only place that knows where Enrichment's readings are stored.
+ * its value when proposed or confirmed, else null; targets as
+ * [{ provision: <slug>, effect }], without their quotes. A field with no Gap
+ * is left out. The only place that knows where Enrichment's readings are stored.
  */
 async function loadReadings(client, entity, root) {
   const { rows } = await client.query(
@@ -108,7 +109,11 @@ async function loadReadings(client, entity, root) {
         JOIN gov_entities e ON e.id = r.entity_id WHERE e.slug = $1 AND r.category_id IN (SELECT id FROM under)
      )
      SELECT r.kind, r.title,
-            (SELECT coalesce(jsonb_object_agg(g.field, CASE WHEN g.outcome IN ('proposed', 'confirmed') THEN g.value ELSE 'null'::jsonb END), '{}')
+            (SELECT coalesce(jsonb_object_agg(g.field, CASE WHEN g.outcome NOT IN ('proposed', 'confirmed') THEN 'null'::jsonb
+                                                             WHEN g.field = 'targets' THEN (
+                                                               SELECT jsonb_agg(jsonb_build_object('provision', p.slug, 'effect', t ->> 'effect'))
+                                                               FROM jsonb_array_elements(g.value) t JOIN gov_provisions p ON p.id = (t ->> 'provision_id')::uuid)
+                                                             ELSE g.value END), '{}')
                FROM (SELECT DISTINCT ON (g.field) g.field, g.outcome, g.value
                        FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
                       WHERE g.record_table = r.record_table AND g.record_id = r.id
