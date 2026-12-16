@@ -36,15 +36,13 @@
  * added, one consulted has changed, or the status moved (store.mjs, basisOf).
  */
 
+import { isoDay } from '../db/sql.mjs'
+
 // Today, as YYYY-MM-DD.
 const today = () => new Date().toISOString().slice(0, 10)
 
-// A day as stored (pg gives a date as a Date at local midnight) or given, as YYYY-MM-DD.
-const day = (v) =>
-  v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v
-
 // Still to come: a planned day, which an extension or an early end may move.
-const planned = (v) => v != null && day(v) > today()
+const planned = (v) => v != null && isoDay(v) > today()
 
 // A record whose life is over: nothing about it goes out of date.
 const PROVISION_OVER = ['ended']

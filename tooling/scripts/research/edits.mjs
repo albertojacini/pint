@@ -14,7 +14,7 @@
  * Every function takes `db`, a connected pg client (../db/target.mjs).
  */
 
-import { one, all, insert, update, inTransaction } from '../db/sql.mjs'
+import { one, all, insert, update, inTransaction, isoDay } from '../db/sql.mjs'
 import {
   linkRecordDocuments,
   linkSources,
@@ -196,19 +196,15 @@ const UPDATABLE = {
 // The days an update may set, as YYYY-MM-DD.
 const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'first_named_on']
 
-// The costs an update may set: whole units of the record's currency.
-const COSTS = ['planned_cost', 'actual_cost']
+/** The costs an update may set on an Initiative: whole units of its currency. */
+export const COSTS = ['planned_cost', 'actual_cost']
 
 // A description is 2 to 4 plain sentences (the Enrichment skill's read step):
 // held to this many characters.
 export const DESCRIPTION_MAX = 600
 
-// A value as stored or given, comparable: a day as YYYY-MM-DD (pg reads a
-// date as local midnight), absent as null.
-const comparable = (v) =>
-  v instanceof Date
-    ? JSON.stringify(`${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`)
-    : JSON.stringify(v ?? null)
+// A value as stored or given, comparable: a day as YYYY-MM-DD, absent as null.
+const comparable = (v) => JSON.stringify(isoDay(v) ?? null)
 
 // Fields set by Pint's rules rather than read in a Document: an update that
 // sets only these needs no Documents.

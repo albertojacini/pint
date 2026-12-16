@@ -26,7 +26,7 @@ import {
   ownSites,
   TIERS,
 } from '../documents/store.mjs'
-import { proposeEdits, decideEdits, withdrawEdits, onEditRejected, administrationOn } from '../research/edits.mjs'
+import { proposeEdits, decideEdits, withdrawEdits, onEditRejected, administrationOn, COSTS } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -206,15 +206,6 @@ export async function startPass(db, { entity, category, by }) {
 }
 
 /**
- * Whether a Pass of an Entity and a root Category is open: a Sweep of the
- * same is refused meanwhile (../inventory/store.mjs, startSweep).
- * @returns the open Pass's id, or nothing.
- */
-export async function openPassOn(db, { entityId, categoryId }) {
-  return (await one(db, `SELECT id FROM enrichment_passes WHERE entity_id = $1 AND category_id = $2 AND approved_at IS NULL`, [entityId, categoryId]))?.id
-}
-
-/**
  * Close a Pass: the user has decided on what it proposed. Refused while a Gap
  * has no outcome, or an Edit of the Pass is pending, or approved and not
  * applied. An approved Pass takes no more work.
@@ -256,7 +247,7 @@ export async function approvePass(db, { passId, by }) {
 export const GAP_OUTCOMES = ['proposed', 'confirmed', 'not-found', 'no-fit', 'not-applicable', 'waiting']
 // confirmed is the store's: a value proposed that the record already has.
 const RECORDED = GAP_OUTCOMES.filter((o) => o !== 'confirmed')
-export const GAP_WAITING_FOR = ['document', 'answer']
+const GAP_WAITING_FOR = ['document', 'answer']
 
 // A Gap with its record (id, title, slug, Category, the field's current
 // value) and its latest Edit.
@@ -523,7 +514,7 @@ const documentsOf = (o, read) => (o.cited_ids?.length ? o.cited_ids : read.docum
 // The currency a cost comes with: `currency` as given (EUR by default), set
 // with the cost when the record has another or none.
 async function currencyFor(db, gap, o) {
-  if (!['planned_cost', 'actual_cost'].includes(gap.field)) return {}
+  if (!COSTS.includes(gap.field)) return {}
   const { currency } = await one(db, `SELECT currency FROM gov_initiatives WHERE id = $1`, [gap.record_id])
   const given = o.currency ?? currency ?? 'EUR'
   return given === currency ? {} : { currency: given }
@@ -820,4 +811,3 @@ export async function iconPrecedents(db, { provision, idea, category }) {
   )
 }
 
-export { KIND_OF }

@@ -7,6 +7,8 @@ import type { ProvisionIconSpec } from '../../lib/icons/spec'
 import { ProvisionIcon } from './provision-icon'
 
 export type IconSheetRow = {
+  /** The Provision's. */
+  id: string
   title: string
   root: string | null
   current: ProvisionIconSpec | null
@@ -68,7 +70,7 @@ export function ProvisionIconSheet({ title, groups, logoBase }: Props) {
               </thead>
               <tbody>
                 {group.rows.map((row) => (
-                  <tr key={row.title} style={{ borderTop: '1px solid #e5e7eb', background: row.proposed ? '#fffbeb' : undefined }}>
+                  <tr key={row.id} style={{ borderTop: '1px solid #e5e7eb', background: row.proposed ? '#fffbeb' : undefined }}>
                     <td style={cell}>{row.title}</td>
                     <td style={cell}>
                       <Sizes icon={row.current} root={row.root} logoBase={logoBase} />

@@ -31,7 +31,8 @@ type Props = {
 function Mark({ mark, size, color, strokeWidth = 2 }: { mark: IconMark; size: number; color: string; strokeWidth?: number }) {
   if ('glyph' in mark) {
     const Glyph = GLYPHS[mark.glyph]
-    if (!Glyph) return null
+    // A spec outside the vocabulary is a bug upstream (Edits check icons): fail, never draw nothing.
+    if (!Glyph) throw new Error(`No glyph "${mark.glyph}" in the icon vocabulary`)
     // Lucide scales its stroke with the icon; keep it optically constant when small.
     return <Glyph size={size} color={color} strokeWidth={strokeWidth} absoluteStrokeWidth={size < 20} />
   }
@@ -83,7 +84,7 @@ export function ProvisionIcon({ icon, root, size, logoBase = LOGO_BASE, classNam
 
   if ('logo' in icon) {
     const logo = logos[icon.logo as keyof typeof logos]
-    if (!logo) return null
+    if (!logo) throw new Error(`No logo "${icon.logo}" in the icon vocabulary`)
     const native = logo.treatment === 'native'
     const cover = native && logo.fit === 'cover'
     // Native: edge to edge, the logo's background melting into the tile's.

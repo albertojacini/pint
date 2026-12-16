@@ -15,7 +15,7 @@
  * ../documents/store.mjs, shared with Enrichment.
  */
 
-import { UUID, one, all, update, insert, defined, inTransaction, inATransaction } from '../db/sql.mjs'
+import { UUID, one, all, update, insert, defined, inTransaction, inATransaction, isoDay } from '../db/sql.mjs'
 import { DOCUMENT_CHANGES, declareSite, describeDocument, fetchDocument, supplyDocument as supplyText } from '../documents/store.mjs'
 
 // ============================================================================
@@ -793,10 +793,10 @@ export async function linkSources(db, kind, recordId, documentIds) {
   return added.map((d) => d.document_id)
 }
 
-// A stored or given value, comparable: a day as YYYY-MM-DD (pg reads a date
-// as local midnight), an object with its keys sorted, absent as null.
+// A stored or given value, comparable: a day as YYYY-MM-DD, an object with
+// its keys sorted, absent as null.
 function normal(v) {
-  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`
+  if (v instanceof Date) return isoDay(v)
   if (v && typeof v === 'object' && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
   return v ?? null
 }

@@ -66,6 +66,9 @@ test('the contact sheet groups icon Edits by leaf Category, next to their siblin
     ]
   )
   assert.equal(sheet.groups[0].rows[0].root, 'transport-and-infrastructure')
+  // Each row is its Provision, named by id: two siblings may share a title.
+  const ids = sheet.groups.flatMap((g) => g.rows.map((r) => r.id))
+  assert.equal(new Set(ids.filter((id) => /^[0-9a-f-]{36}$/.test(id))).size, 3)
 
   const out = join(tmpdir(), `${ctx.tag}-sheet.html`)
   try {
@@ -75,6 +78,22 @@ test('the contact sheet groups icon Edits by leaf Category, next to their siblin
     assert.match(html, /Parcheggi di interscambio/)
     assert.match(html, /#1f6fb2/i) // the transport tile
     assert.match(html, /would look the same as its sibling Parcheggi pubblici/)
+  } finally {
+    rmSync(out, { force: true })
+  }
+})
+
+test('an icon the vocabulary does not have is not drawn as nothing: the contact sheet fails', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  await provision(db, e, { title: 'Parcheggio fantasma', category: 'parking', icon: { mark: { glyph: 'NoSuchGlyph' } } })
+  await provision(db, e, { title: 'Parcheggio nuovo', category: 'parking' })
+  const pass = await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
+  const [gap] = await passGaps(db, pass.id)
+  await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'SquareParking' } }, confidence: 0.8 })
+  const out = join(tmpdir(), `${tag}-unknown.html`)
+  try {
+    await assert.rejects(writeIconSheet(db, pass.id, { out }))
   } finally {
     rmSync(out, { force: true })
   }

@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { all } from '../db/sql.mjs'
+import { one, all } from '../db/sql.mjs'
 import { pendingEdits } from '../research/edits.mjs'
 import { iconWarnings } from '../research/icons.mjs'
 import { describeDocument } from '../documents/store.mjs'
@@ -42,7 +42,7 @@ export async function approvalTable(db, passId) {
   const edits = []
   for (const edit of await pendingEdits(db, { passId })) {
     const gap = gapOf[edit.gap_id]
-    const record = (await db.query(`SELECT * FROM ${edit.target_table} WHERE id = $1`, [edit.target_id])).rows[0]
+    const record = await one(db, `SELECT * FROM ${edit.target_table} WHERE id = $1`, [edit.target_id])
     const warnings = 'icon' in edit.payload ? await iconWarnings(db, record, edit.payload.icon) : []
     // A target is read on its own: its quote and Document are its entry in the Gap's value.
     const read = edit.operation === 'target' ? (gap?.value ?? []).find((t) => t.provision_id === edit.payload.provision_id) ?? {} : gap
@@ -58,11 +58,7 @@ export async function approvalTable(db, passId) {
     // The Provision a target Edit names, and its Entity: it may be another's.
     const provision =
       edit.operation === 'target'
-        ? (
-            await db.query(`SELECT p.id, p.title, e.name AS entity FROM gov_provisions p JOIN gov_entities e ON e.id = p.entity_id WHERE p.id = $1`, [
-              edit.payload.provision_id,
-            ])
-          ).rows[0]
+        ? await one(db, `SELECT p.id, p.title, e.name AS entity FROM gov_provisions p JOIN gov_entities e ON e.id = p.entity_id WHERE p.id = $1`, [edit.payload.provision_id])
         : undefined
     edits.push({ ...edit, gap: shown, warnings, ...(provision && { provision }) })
   }
@@ -82,7 +78,7 @@ export async function approvalTable(db, passId) {
  * What the contact sheet draws: each leaf Category with a pending icon Edit
  * of the Pass, with every Provision of the Entity in it, its icon now and the
  * one proposed, so a proposal is judged among its siblings.
- * @returns {{ title, groups: { category, rows: { title, root, current, proposed, editId, confidence, warnings }[] }[] }}
+ * @returns {{ title, groups: { category, rows: { id, title, root, current, proposed, editId, confidence, warnings }[] }[] }}
  */
 export async function iconSheet(db, passId) {
   const { pass, edits } = await approvalTable(db, passId)
@@ -105,6 +101,7 @@ export async function iconSheet(db, passId) {
       rows: provisions.map((p) => {
         const edit = proposedFor[p.id]
         return {
+          id: p.id,
           title: p.title,
           root: p.root,
           current: p.icon,
