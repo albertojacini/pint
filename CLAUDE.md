@@ -46,23 +46,28 @@ IMPORTANT: This is an early stage project:
 ## UI Development
 
 - **Storybook**: `cd app && pnpm storybook`
-- **Stories**: Place `*.stories.tsx` alongside components. Storybook structure mirrors `/components`.
 
-### Prototyping
+### Prototyping: the lab
 
-All UI prototyping happens in Storybook, never in app routes or loose files.
+Storybook is the lab and nothing else: it reads stories only from `app/src/lab/`. All UI prototyping happens there, never in app routes, `components/` or loose files.
 
-- One design question = one experiments file next to the component it explores: `<component>-experiments.stories.tsx` (e.g. `provision-tiles-experiments.stories.tsx`). Throwaway: fake data, palette and variant components live inside it.
-- Title: `<Domain>/<Component>/Experiments` (e.g. `Provisions/ProvisionTiles/Experiments`).
-- Each variant has a permanent letter ID (A, B, …), never renamed or reused. Export `<ID>_<PascalName>`, story name `<ID> · <Name>` written as a literal (Storybook reads names statically).
-- Variants render the same fake data through one shared page frame, so they differ only where they mean to. Side-by-side stories are named `Compare · <Axis>` (e.g. `Compare · Phone`, `Compare · Dark`).
-- When a variant is chosen and built for real, delete the experiments file.
+- **One design question = one kebab-case folder** in `app/src/lab/` (e.g. `lab/topic-overview/`), holding:
+  - `data.ts`: the question's selection or derivation from the snapshot, plus hand-written edge cases (empty, huge, odd).
+  - `frame.tsx` (optional): the question's shared frame. Without one, use `LabFrame` from `lab/frame.tsx` (the app's page width, padding, fonts and tokens).
+  - One file per variant, `<letter>-<kebab-name>.tsx` (e.g. `b-impact-map.tsx`), opening with a one-line comment stating its idea. A variant derives its own props from the data, and may use its own palette, type, motion and any graphics or animation library.
+  - One `<question>.stories.tsx`.
+- **Letter IDs are permanent**: never renamed or reused. A revision keeps its letter, a substantially different take gets a new one.
+- **Stories**: title `Lab/<Question title>`. One story per variant, exported `<ID>_<PascalName>`, named with the literal `<ID> · <Name>` (Storybook reads names statically), with the variant's idea line as `parameters.docs.description.story`. Plus `Compare_Desktop` (`Compare · Desktop`) and `Compare_Phone` (`Compare · Phone`), built with `CompareDesktop` / `ComparePhone` from `lab/frame.tsx`. `ComparePhone` renders each variant in a phone-sized iframe, so breakpoints behave as on a phone.
+- **Data**: variants draw from the Milano snapshot in `app/src/lab/fixtures/`, refreshed with `pnpm lab:snapshot` (local seeded DB; `--prod` reads prod, read-only). Committed, deterministic, domain-shaped.
+- **Nothing outside `src/lab/` imports from it.** Lint enforces this.
+- **Promote, then delete**: when a variant is chosen, rebuild it as a real presentation component in `components/<domain>/` (see Component Architecture) and delete the question folder. Git keeps the losing variants.
+- **Agent loop**: build the variant, run `pnpm build-storybook` (from `app/`), check a screenshot of the variant in Storybook, then hand it over.
 
 ### Component Architecture
 
 Each domain (`provisions`, `events`, `administrations`, ...) lives in `components/<domain>/` — all files flat, no subdirectories.
 
-- **Presentation components** — Receive plain serializable props, render UI. Own display concerns (icon maps, label maps, layout). All can be displayed as Storybook stories.
+- **Presentation components** — Receive plain serializable props, render UI. Own display concerns (icon maps, label maps, layout).
 - **Loaders** (`loaders.tsx`) — Optional. A single `loaders.tsx` file per domain containing all async server components that fetch data, transform it, and render presentation components. Only create a loader when there's real transformation or multi-query orchestration. For simple `getData() → <Component data={data} />`, just fetch in the page and pass props directly.
 
 Naming: name components by their **role in the page** (e.g. `provisions-overview`, not `provision-landscape`).
