@@ -49,10 +49,11 @@ test('an update sets each date on its own kind of record only, and a description
   await assert.rejects(update(p, { description: 'Area B. '.repeat(100) }), /Description of \d+ characters/)
 })
 
-// The read Gaps of a Pass, as "record: field" or "record: field (outcome)", sorted.
+// The read Gaps of a Pass, as "record: field" or "record: field (outcome)",
+// sorted; not the fields only an Initiative has (initiative.test.mjs).
 const readGaps = async (db, passId) =>
   (await passGaps(db, passId))
-    .filter((g) => g.field !== 'icon')
+    .filter((g) => !['icon', 'first_named_on', 'planned_cost', 'actual_cost', 'targets'].includes(g.field))
     .map((g) => `${g.record.title}: ${g.field}${g.outcome ? ` (${g.outcome})` : ''}`)
     .sort()
 

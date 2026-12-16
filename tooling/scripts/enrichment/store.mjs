@@ -64,10 +64,21 @@ export const logToPass = (db, passId, action, message, detail = {}) =>
 const UNDER = `WITH RECURSIVE down AS (SELECT id FROM tax_categories WHERE id = $2
                                      UNION ALL SELECT t.id FROM tax_categories t JOIN down ON t.parent_id = down.id)`
 
+// An Initiative's targets, the field `targets` (fields.mjs): [{ provision_id,
+// effect }], or null when it has none. `i` is the Initiative's alias.
+const TARGETS = `(SELECT jsonb_agg(jsonb_build_object('provision_id', t.provision_id, 'effect', t.effect) ORDER BY t.provision_id)
+                  FROM gov_initiative_provisions t WHERE t.initiative_id = i.id)`
+
 // The records of an Entity of one kind under a root: what a Pass covers. Only
-// records that exist, so only what the Inventory accepted.
+// records that exist, so only what the Inventory accepted. An Initiative
+// comes with its `targets`.
 const recordsUnder = (db, table, entityId, rootId) =>
-  all(db, `${UNDER} SELECT * FROM ${table} WHERE entity_id = $1 AND category_id IN (SELECT id FROM down) ORDER BY title, id`, [entityId, rootId])
+  all(
+    db,
+    `${UNDER} SELECT i.*${table === 'gov_initiatives' ? `, ${TARGETS} AS targets` : ''} FROM ${table} i
+     WHERE entity_id = $1 AND category_id IN (SELECT id FROM down) ORDER BY title, id`,
+    [entityId, rootId]
+  )
 
 // What a field's outcomes on a record rest on now: for a judged field, its
 // vocabulary as it stands; for a read field, the record's Documents (its
@@ -247,7 +258,7 @@ const GAP = `
   JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) AS j FROM gov_provisions p
                 WHERE p.id = g.record_id AND g.record_table = 'gov_provisions'
                 UNION ALL
-                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) FROM gov_initiatives i
+                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}) FROM gov_initiatives i
                 WHERE i.id = g.record_id AND g.record_table = 'gov_initiatives') r ON true
   LEFT JOIN tax_categories k ON k.id = r.category_id`
 

@@ -8,6 +8,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
+import { startPass, passGaps, recordGap, answerGap } from './store.mjs'
 import { setUp, entity, provision, initiative, administration, document, cleanUp } from './test-fixtures.mjs'
 
 let ctx
@@ -120,4 +121,35 @@ test('a target Edit is refused when a record is missing, the effect is not one, 
   await decideEdits(db, { ids: [first.id], decision: 'approved', by })
   await applyEdits(db, { ids: [first.id] })
   await assert.rejects(propose({ payload: { provision_id: p.id, effect: 'creates' } }), /already/)
+})
+
+const ROOT = 'transport-and-infrastructure'
+const INITIATIVE_FIELDS = ['first_named_on', 'planned_cost', 'actual_cost', 'targets']
+
+// A Pass over one new Entity's records. @returns { e, pass, gaps, gap: (title, field) => gap }
+async function passOver(make) {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  await make(e)
+  const pass = await startPass(db, { entity: e.slug, category: ROOT, by })
+  const gaps = await passGaps(db, pass.id)
+  return { e, pass, gaps, gap: (title, field) => gaps.find((g) => g.record.title === title && g.field === field) }
+}
+
+test("a Pass makes Gaps for an Initiative's first-named day, costs and targets when empty; costs again while it is not over", async () => {
+  const { db } = ctx
+  const { gaps } = await passOver(async (e) => {
+    await initiative(db, e, { title: 'A nuova', category: 'surface-networks' })
+    const p = await provision(db, e, { title: 'Tram 7', category: 'surface-networks' })
+    const b = await initiative(db, e, { title: 'B in corso', category: 'surface-networks', status: 'in_progress', first_named_on: '2015-01-01', planned_cost: 10, actual_cost: 5, currency: 'EUR' })
+    const c = await initiative(db, e, { title: 'C consegnata', category: 'surface-networks', status: 'delivered', first_named_on: '2015-01-01', planned_cost: 10, actual_cost: 12, currency: 'EUR' })
+    for (const i of [b, c]) await db.query(`INSERT INTO gov_initiative_provisions (initiative_id, provision_id, effect) VALUES ($1, $2, 'creates')`, [i.id, p.id])
+  })
+  assert.deepEqual(
+    gaps
+      .filter((g) => INITIATIVE_FIELDS.includes(g.field))
+      .map((g) => `${g.record.title}: ${g.field}`)
+      .sort(),
+    ['A nuova: actual_cost', 'A nuova: first_named_on', 'A nuova: planned_cost', 'A nuova: targets', 'B in corso: actual_cost', 'B in corso: planned_cost']
+  )
 })

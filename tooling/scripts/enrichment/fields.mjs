@@ -22,6 +22,10 @@
  *     fit" Gaps (the module's path from the repo root).
  *   rubric: the skill's step file that says how to fill it.
  *
+ * `targets` is not a column: it is the Initiative's gov_initiative_provisions
+ * rows, read as [{ provision_id, effect }] (null when it has none), and each
+ * target found is its own `target` Edit (../research/edits.mjs).
+ *
  * A read field's outcomes rest on the record's Documents (its sources) and
  * its status: a "not found" or "not applicable" is looked at again by a
  * later Pass only when either has changed (store.mjs, basisOf).
@@ -98,6 +102,28 @@ export const FIELDS = [
     notApplicable: (r) => (INITIATIVE_UNDER_WAY.includes(r.status) ? `${r.status.replace('_', ' ')}: it has not ended` : null),
     rubric: '.claude/skills/enrichment-pass/read.md',
   },
+  // The day the Administration first named the end state, when the Inventory
+  // left it empty. Its Edit also sets the Administration in office that day.
+  { field: 'first_named_on', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  // The Entity's own committed share, and what was spent: checked again until the Initiative is over.
+  {
+    field: 'planned_cost',
+    record: 'initiative',
+    kind: 'read',
+    outOfDate: (r) => !INITIATIVE_OVER.includes(r.status),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  {
+    field: 'actual_cost',
+    record: 'initiative',
+    kind: 'read',
+    outOfDate: (r) => !INITIATIVE_OVER.includes(r.status),
+    notApplicable: null,
+    rubric: '.claude/skills/enrichment-pass/read.md',
+  },
+  // The Provisions it creates, changes or ends, when it has none yet.
+  { field: 'targets', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   // Composed from the cited Documents, not quoted.
   { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
