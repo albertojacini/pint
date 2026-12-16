@@ -18,11 +18,11 @@ stderr before anything runs.
 
 Commands
 
-  edits propose [--sweep <id>]                                  (JSON input)
+  edits propose [--sweep <id> | --pass <id>]                    (JSON input)
       Propose Edits. Each is checked before it is stored; one bad Edit stores
       none. They are applied in the order given. Input: an array of
         { "operation", "candidate_id"?, "target_id"?, "merge_source_id"?,
-          "confidence", "payload"?, "document_ids"? }
+          "gap_id"?, "confidence", "payload"?, "document_ids"? }
       operation:
         create   the record of a Candidate (candidate_id) judged a Provision
                  or an Initiative, which has none yet and no create waiting.
@@ -30,8 +30,12 @@ Commands
                  tagline, Category, parent's record; status and first-named
                  day only when read). Applied, the record is linked to the
                  Documents its Candidate's Mentions are in.
-        update   set title, tagline, category_id (id, key or title) or
-                 parent_id (a Provision of the Entity) on a record.
+        update   set title, tagline, category_id (id, key or title) on a
+                 record; on a Provision also parent_id (a Provision of the
+                 Entity) or icon (a spec from the icon vocabulary, checked:
+                 \`pnpm enrichment icons vocabulary\`; a sibling that would
+                 look the same gives a warning). A field on the wrong kind
+                 of record is refused.
         status   set only the status of a record: payload { "status" }. The
                  thing ended or was dropped in the world; the record stays.
         merge    two records found to be one: merge_source_id goes, and
@@ -43,7 +47,10 @@ Commands
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
       document_ids: the Documents that show the change; required on update
-        and status. Applied, they become sources of the record.
+        and status, except an update that sets only icon. Applied, they
+        become sources of the record.
+      Enrichment proposes its Edits through \`pnpm enrichment gaps record\`,
+        which sets --pass and gap_id.
       An Edit giving an Initiative status announced needs a Mention of it
         from a Document published outside the Entity's own sites.
       confidence: 0 to 1, how sure you are.
@@ -51,19 +58,21 @@ Commands
         category_id, set over what comes from the Candidate: status and
         first-named day come from the Candidate alone.
 
-  edits pending [--sweep <id>]
+  edits pending [--sweep <id> | --pass <id>]
       Pending Edits for approval, least sure first, each with its Candidate.
 
-  edits approve <edit id>... | --sweep <id>
-  edits reject  <edit id>... | --sweep <id>
-      Decide pending Edits: the ones named, or all pending Edits of a Sweep.
+  edits approve <edit id>... | --sweep <id> | --pass <id>
+  edits reject  <edit id>... | --sweep <id> | --pass <id>
+      Decide pending Edits: the ones named, or all pending Edits of a Sweep
+      or a Pass. A rejected Edit of a Pass puts its Gap back to waiting for
+      the user's answer.
 
-  edits approve --sweep <id> --through <edit id>
-      "Approve everything above this line": the Sweep's pending Edits in the
+  edits approve (--sweep <id> | --pass <id>) --through <edit id>
+      "Approve everything above this line": the pending Edits in the
       approval table's order (least sure first, then as proposed), up to and
       including that Edit. The ones below stay pending.
 
-  edits apply <edit id>... | --sweep <id>
+  edits apply <edit id>... | --sweep <id> | --pass <id>
       Write approved Edits to the tables Pint shows, one transaction each, in
       the order they were proposed. Only approved Edits are written, so
       applying again writes nothing.
@@ -78,17 +87,17 @@ Options
   --help          Print this.
 `
 
-const named = ({ values, positionals }) => (positionals.length ? { ids: positionals } : { sweepId: values.sweep })
+const named = ({ values, positionals }) => (positionals.length ? { ids: positionals } : { sweepId: values.sweep, passId: values.pass })
 
 const commands = {
-  'edits propose': (db, { values, input, by }) => proposeEdits(db, { by, sweepId: values.sweep, edits: input() }),
-  'edits pending': (db, { values }) => pendingEdits(db, { sweepId: values.sweep }),
+  'edits propose': (db, { values, input, by }) => proposeEdits(db, { by, sweepId: values.sweep, passId: values.pass, edits: input() }),
+  'edits pending': (db, { values }) => pendingEdits(db, { sweepId: values.sweep, passId: values.pass }),
   'edits approve': (db, args) =>
     args.values.through
-      ? approveThrough(db, { sweepId: args.values.sweep, editId: args.values.through, by: args.by })
+      ? approveThrough(db, { sweepId: args.values.sweep, passId: args.values.pass, editId: args.values.through, by: args.by })
       : decideEdits(db, { ...named(args), decision: 'approved', by: args.by }),
   'edits reject': (db, args) => decideEdits(db, { ...named(args), decision: 'rejected', by: args.by }),
   'edits apply': (db, args) => applyEdits(db, named(args)),
 }
 
-await run({ argv: process.argv.slice(2), help: HELP, options: { sweep: { type: 'string' }, through: { type: 'string' } }, commands })
+await run({ argv: process.argv.slice(2), help: HELP, options: { sweep: { type: 'string' }, pass: { type: 'string' }, through: { type: 'string' } }, commands })

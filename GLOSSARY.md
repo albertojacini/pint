@@ -128,6 +128,14 @@ _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets. It never decides what counts as one Provision or one Initiative, nor its Category.
 _Avoid_: Completion, detailing
 
+**Pass**:
+One run of Enrichment over one Entity and one root Category, covering the records beneath it that the Inventory accepted. A Pass is open from its start until the user has approved what it proposes, and an Entity has at most one open Pass per root Category. A Pass and a Sweep of the same Entity and root Category never run at once. Repeating a Pass with nothing changed in the world changes nothing.
+_Avoid_: Run, job, session, Sweep (that is the Inventory's)
+
+**Gap**:
+One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon). The Pass accounts for every Gap: proposed, not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's rules fits), not applicable, or waiting for a Document or an answer from the user.
+_Avoid_: Missing field, hole, todo
+
 **Edit**:
 One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
