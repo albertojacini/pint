@@ -1,5 +1,5 @@
-// The app is given no access to the Inventory's tables (inventory_*) or to
-// Edits (research_edits): its client connects as the database owner, past
+// The app is given no access to the pipelines' tables (inventory_*,
+// enrichment_*) or to Edits (research_edits): its client connects as the database owner, past
 // RLS, so the guard is that nothing in the app imports their schema files.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SRC = resolve(HERE, '../../..')
-const SHUT = ['inventory', 'research'].map((name) => join(HERE, name))
-// research.ts builds on inventory.ts: the two may import each other.
+const SHUT = ['inventory', 'research', 'enrichment'].map((name) => join(HERE, name))
+// research.ts builds on inventory.ts and enrichment.ts: they may import each other.
 const ALLOWED = SHUT.map((path) => `${path}.ts`)
 
 const files = (dir: string): string[] =>
@@ -28,7 +28,7 @@ function imported(file: string): string[] {
   ).map((s) => s.replace(/\.(ts|tsx|js|mjs)$/, ''))
 }
 
-test('nothing under app/src imports the schema of the Inventory or of Edits', () => {
+test('nothing under app/src imports the schema of the pipelines or of Edits', () => {
   const offenders = files(SRC)
     .filter((file) => !ALLOWED.includes(file))
     .flatMap((file) => imported(file).filter((m) => SHUT.includes(m)).map((m) => `${relative(SRC, file)} -> ${relative(SRC, m)}`))
