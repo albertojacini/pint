@@ -156,3 +156,46 @@ test('the approval table: every Verdict of the Sweep, pending Edits least sure f
   assert.deepEqual(table.open, { 'first-look': 1, document: 0, answer: 1 })
   assert.equal(looking.waiting_for, 'first-look')
 })
+
+test('the approval table shows the root\'s Provisions as a tree, with the pending Edits applied', async () => {
+  const sweep = await sweepOn('environment')
+  const provision = (name, title, category, more = {}) => ({ key: key(name), title, category, verdict: 'provision', reason: 'Listed', ...more })
+  const [parks, orti] = await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [provision('parchi', 'Parchi', 'parks-and-green-spaces'), provision('orti', 'Orti urbani', 'parks-and-green-spaces')],
+  })
+  const parksRecord = (await create(sweep, parks)).provision_id
+  const ortiRecord = (await create(sweep, orti)).provision_id
+  // A child still to create, under another sub-area than its parent's; a loose one; an existing one moved under the parent.
+  const [alberi, rifiuti] = await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [
+      provision('alberi', 'Alberi monumentali', 'nature-and-animals', { parent_key: parks.key }),
+      provision('rifiuti', 'Raccolta rifiuti', 'waste'),
+    ],
+  })
+  const page = await mention(sweep, OWN, 'Orti urbani nei parchi')
+  await proposeEdits(db, {
+    by: BY,
+    sweepId: sweep.id,
+    edits: [
+      { operation: 'create', candidate_id: alberi.id, confidence: 0.9 },
+      { operation: 'create', candidate_id: rifiuti.id, confidence: 0.9 },
+      { operation: 'update', target_id: ortiRecord, payload: { parent_id: parksRecord }, document_ids: [page.document_id], confidence: 0.8 },
+    ],
+  })
+
+  const { tree } = await approvalTable(db, sweep.id)
+  const area = (k) => tree.find((a) => a.category.key === k)
+  const mine = (nodes) => nodes.filter((n) => [parks, orti, alberi, rifiuti].some((c) => c.key === n.slug))
+
+  const [parent] = mine(area('parks-and-green-spaces').provisions)
+  assert.deepEqual([parent.title, parent.pending], ['Parchi', null])
+  assert.deepEqual(parent.children.map((c) => [c.title, c.pending]), [['Alberi monumentali', 'create'], ['Orti urbani', 'update']])
+  // A child is listed under its parent only, and does not count as having no parent.
+  assert.deepEqual(mine(area('nature-and-animals')?.provisions ?? []), [])
+  assert.deepEqual(mine(area('waste').provisions).map((n) => [n.title, n.pending, n.children]), [['Raccolta rifiuti', 'create', []]])
+  assert.equal(area('parks-and-green-spaces').top_level, area('parks-and-green-spaces').provisions.length)
+  // The record itself is untouched until the Edit is applied.
+  assert.equal((await db.query(`SELECT parent_id FROM gov_provisions WHERE id = $1`, [ortiRecord])).rows[0].parent_id, null)
+})

@@ -31,7 +31,8 @@ Commands
                  day only when read). Applied, the record is linked to the
                  Documents its Candidate's Mentions are in.
         update   set title, tagline, category_id (id, key or title) or
-                 parent_id (a Provision of the Entity) on a record.
+                 parent_id (a Provision of the Entity) on a record. A new
+                 parent is also set on the record's Candidates (parent_key).
         status   set only the status of a record: payload { "status" }. The
                  thing ended or was dropped in the world; the record stays.
         merge    two records found to be one: merge_source_id goes, and

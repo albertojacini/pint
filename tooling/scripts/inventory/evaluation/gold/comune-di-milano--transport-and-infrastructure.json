@@ -754,7 +754,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "Own opening date and history; Initiatives target one line.",
-      "notes": null
+      "notes": null,
+      "parent": "metropolitana"
     },
     {
       "key": "linea-m2",
@@ -767,7 +768,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "As for Linea M1.",
-      "notes": null
+      "notes": null,
+      "parent": "metropolitana"
     },
     {
       "key": "linea-m3",
@@ -780,7 +782,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "As for Linea M1.",
-      "notes": null
+      "notes": null,
+      "parent": "metropolitana"
     },
     {
       "key": "linea-m4",
@@ -793,7 +796,8 @@
       "verdict": "provision",
       "category": "metro",
       "reason": "As for Linea M1.",
-      "notes": null
+      "notes": null,
+      "parent": "metropolitana"
     },
     {
       "key": "linea-m5",
@@ -806,7 +810,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "As for Linea M1. Run under a concession to Metro 5 S.p.A., in which the Comune holds no shares.",
-      "notes": null
+      "notes": null,
+      "parent": "metropolitana"
     },
     {
       "key": "logistica-urbana",
@@ -871,7 +876,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "The network; each line is its own Provision under it.",
-      "notes": null
+      "notes": null,
+      "parent": "trasporto-pubblico-locale"
     },
     {
       "key": "misure-per-la-qualita-dell-aria",
@@ -1002,7 +1008,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "25% stake. Mostly energy; found here through traffic control and street lighting.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-agenzia-di-bacino-tpl",
@@ -1014,7 +1021,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "40% share in a public body: an ownership stake like a company one.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-amat",
@@ -1027,7 +1035,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "100% stake.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-atm",
@@ -1043,7 +1052,8 @@
       "verdict": "provision",
       "category": "public-holdings",
       "reason": "100% stake, confirmed by the list of owned companies at 31.12.2025.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-mm",
@@ -1056,7 +1066,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "100% stake.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-sea",
@@ -1069,7 +1080,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "54.81% stake. Linate and Malpensa belong to the company: detail of the stake.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazione-spv-linea-m4",
@@ -1081,7 +1093,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "66.67% stake.",
-      "notes": null
+      "notes": null,
+      "parent": "partecipazioni"
     },
     {
       "key": "partecipazioni",
@@ -1303,7 +1316,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "The bus network; single lines are detail.",
-      "notes": null
+      "notes": null,
+      "parent": "trasporto-pubblico-locale"
     },
     {
       "key": "rete-ferroviaria",
@@ -1323,7 +1337,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "The trolleybus network; single lines are detail.",
-      "notes": null
+      "notes": null,
+      "parent": "trasporto-pubblico-locale"
     },
     {
       "key": "rete-stradale",
@@ -1353,7 +1368,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "The tram network; single lines are detail.",
-      "notes": null
+      "notes": null,
+      "parent": "trasporto-pubblico-locale"
     },
     {
       "key": "rete-tranviaria-interurbana",
@@ -1555,7 +1571,8 @@
       "verdict": "provision",
       "category": null,
       "reason": "The Comune's part is the concessions (council resolution 18/2019). TO VERIFY who sets the fare system itself, which spans the whole basin: if the Agenzia di Bacino does, this entry narrows to the concessions and STIBM becomes another Entity's.",
-      "notes": null
+      "notes": null,
+      "parent": "trasporto-pubblico-locale"
     },
     {
       "key": "taxi-del-bacino-aeroportuale",

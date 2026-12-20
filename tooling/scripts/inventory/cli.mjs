@@ -53,8 +53,10 @@ Commands
       Sweep of the Entity and root; every Verdict the Sweep gave, rejections
       included; its pending Edits, least sure first; the records under the
       root no current Document names ("no longer seen", listed with no Edit);
-      the questions waiting for the user; how many Candidates of the Entity
-      under the root are open, by what they wait for. Decide the Edits with
+      the root's Provisions as a tree, as they would stand with those Edits
+      applied, with how many have no parent in each sub-area; the questions
+      waiting for the user; how many Candidates of the Entity under the root
+      are open, by what they wait for. Decide the Edits with
       \`pnpm research edits\`, then approve the Sweep. --full: as JSON.
 
   sweep approve <sweep id>
@@ -272,7 +274,7 @@ function reportAsText({ sweep, since, checklist, documents, mentions, candidates
 }
 
 // The approval table for a person: the same facts as --full, as lines.
-function approvalAsText({ sweep, verdicts, edits, questions, open, since, no_longer_seen }) {
+function approvalAsText({ sweep, verdicts, edits, tree, questions, open, since, no_longer_seen }) {
   return [
     `Approval of Sweep ${sweep.id}: ${sweep.entity.name}, ${sweep.category.title}${sweep.open ? '' : ' (approved)'}`,
     '',
@@ -284,6 +286,8 @@ function approvalAsText({ sweep, verdicts, edits, questions, open, since, no_lon
     `Pending Edits, least sure first (${edits.length})`,
     ...edits.map((e) => `  ${e.confidence.toFixed(2)}  ${e.id}  ${editAsText(e)}`),
     '',
+    ...treeAsText(tree),
+    '',
     `No longer seen: records under the root no current Document names, with no Edit (${no_longer_seen.length})`,
     ...no_longer_seen.map((r) => `  ${noLongerSeenAsText(r)}`),
     '',
@@ -292,6 +296,21 @@ function approvalAsText({ sweep, verdicts, edits, questions, open, since, no_lon
     '',
     `Open: ${tallyAsText(open)}.`,
   ].join('\n')
+}
+
+// The root's Provisions as a tree, for a person: each sub-area with how many
+// Provisions have no parent, then parents and children. + create, ~ update.
+function treeAsText(tree) {
+  const mark = { create: '+ ', update: '~ ' }
+  const lines = (nodes, depth) =>
+    nodes.flatMap((n) => [
+      `${'  '.repeat(depth)}${mark[n.pending] ?? ''}${n.title}${n.under ? ` (under ${n.under})` : ''}`,
+      ...lines(n.children, depth + 1),
+    ])
+  return [
+    `Provisions as a tree, with the pending Edits applied (+ created, ~ updated): ${tree.reduce((n, area) => n + area.top_level, 0)} with no parent`,
+    ...tree.flatMap((area) => [`  ${area.category.title}: ${area.top_level} with no parent`, ...lines(area.provisions, 2)]),
+  ]
 }
 
 // One pending Edit, for a person: what it does to which record.

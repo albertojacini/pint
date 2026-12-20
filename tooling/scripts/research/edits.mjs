@@ -390,6 +390,20 @@ async function removeRecord(db, table, id) {
   await db.query(`DELETE FROM ${table} WHERE id = $1`, [id])
 }
 
+// A Provision given a new parent: its Candidates say the same (parent_key),
+// so the Inventory and the record agree and the next Sweep finds it arranged.
+// A parent that has no Candidate leaves them as they are.
+async function followParent(db, provisionId, parentId) {
+  const parent = parentId
+    ? await one(db, `SELECT key FROM inventory_candidates WHERE provision_id = $1 AND verdict = 'provision' ORDER BY created_at LIMIT 1`, [parentId])
+    : { key: null }
+  if (!parent) return
+  await db.query(`UPDATE inventory_candidates SET parent_key = $2, updated_at = now() WHERE provision_id = $1 AND parent_key IS DISTINCT FROM $2`, [
+    provisionId,
+    parent.key,
+  ])
+}
+
 // Write one approved Edit on an existing record, in the caller's transaction.
 // The record is looked up again: one gone since it was proposed is refused.
 async function writeOnRecord(db, edit) {
@@ -398,6 +412,7 @@ async function writeOnRecord(db, edit) {
   if (edit.operation === 'update' || edit.operation === 'status') {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     await update(db, found.table, found.row.id, { ...edit.payload, updated_at: new Date() })
+    if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
@@ -416,7 +431,8 @@ async function writeOnRecord(db, edit) {
  * Edits that are not approved are left alone, so applying again writes
  * nothing. A create also links the new record to the Documents its
  * Candidate's Mentions are in; an update, status or merge, to the Documents
- * it names. An Edit whose record no longer exists is refused.
+ * it names. An update that sets the parent also sets parent_key on the
+ * record's Candidates. An Edit whose record no longer exists is refused.
  * @param {{ ids?: string[], sweepId?: string }} options
  * @returns the Edits applied, each with the `target_id` of the row written.
  */
