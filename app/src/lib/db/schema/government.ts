@@ -1,3 +1,4 @@
+import type { ProvisionIconSpec } from '../../icons/spec'
 import {
   pgTable,
   text,
@@ -349,7 +350,14 @@ export const provisions = pgTable('gov_provisions', {
   // Keep data-rich with specific numbers. ~100-150 words.
   // NOTE: This is descriptive (WHAT), not evaluative (HOW WELL) - use analysis for evaluation.
   description: text('description'),
-  avatarUrl: text('avatar_url'),
+  // icon: how the Provision is drawn at 16-96px, as a spec built from the
+  // vocabulary in src/lib/icons/vocabulary.mjs:
+  //   { mark: { glyph } | { text }, badge?: { glyph } | { text }, tone?: '#rrggbb' } | { logo }
+  // No color is stored: the tile takes its root Category's color, so a
+  // re-categorised Provision recolours by itself (tone only for a thing known
+  // by its own color, like a metro line). Null until Enrichment sets it,
+  // through an Edit. Drawn by components/provisions/provision-icon.tsx.
+  icon: jsonb('icon').$type<ProvisionIconSpec>(),
   // planned: announced, not yet in place; active: in place; suspended: in place
   // but not applied for now; ended: no longer in place (a repealed regulation,
   // a sold stake, a finished happening).

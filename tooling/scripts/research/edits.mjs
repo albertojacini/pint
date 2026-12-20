@@ -5,15 +5,16 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Five operations: `create` (the record of a Candidate the Inventory
- * accepted), and, on a record that exists, `update`, `status`, `merge` and
- * `remove`. Each refuses a record that does not exist, when proposed and
+ * Six operations: `create` (the record of a Candidate the Inventory
+ * accepted), and, on a record that exists, `update`, `status`, `merge`,
+ * `remove` and `target` (one of an Initiative's targets). The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
  * Every function takes `db`, a connected pg client (../db/target.mjs).
  */
 
-import { one, all, insert, update, inTransaction } from '../db/sql.mjs'
+import { one, all, insert, update, inTransaction, isoDay } from '../db/sql.mjs'
 import {
   linkRecordDocuments,
   linkSources,
@@ -24,6 +25,7 @@ import {
   KIND_OF,
   TAGLINE_MAX,
 } from '../inventory/store.mjs'
+import { checkIcon, iconWarnings } from './icons.mjs'
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -38,6 +40,32 @@ const EDIT = `
          ${label('e.merge_source_id')} AS merge_source
   FROM research_edits e LEFT JOIN inventory_candidates c ON c.id = e.candidate_id`
 
+// An Edit a Pass proposed is part of that Pass's story, the same way
+// (enrichment_pass_log, read by Enrichment's passReport).
+async function logToPassOf(db, edit, step, title) {
+  if (!edit.pass_id) return
+  await insert(db, 'enrichment_pass_log', {
+    pass_id: edit.pass_id,
+    action: `edit.${step}`,
+    message: `${edit.operation} ${title} in ${edit.target_table}: ${step}`,
+    detail: { edit_id: edit.id, gap_id: edit.gap_id, target_id: edit.target_id ?? null },
+  })
+}
+
+// What the pipelines do when the user rejects an Edit they proposed
+// (onEditRejected).
+const rejectedHooks = []
+
+/**
+ * Have `hook(db, edit)` called, in decideEdits' transaction, for each Edit
+ * the user rejects: how a pipeline keeps a rejection from being silently
+ * lost (Enrichment puts the Edit's Gap back to waiting for an answer). A
+ * withdrawn Edit (withdrawEdits) calls nothing.
+ */
+export function onEditRejected(hook) {
+  if (!rejectedHooks.includes(hook)) rejectedHooks.push(hook)
+}
+
 // An Edit a Sweep proposed is part of that Sweep's story: each step of its life
 // is a line in the Sweep's log (inventory_sweep_log, read by the Inventory's
 // sweepReport). An Edit with no Sweep leaves none.
@@ -49,6 +77,33 @@ async function logToSweep(db, edit, step, title) {
     message: `${edit.operation} ${title} in ${edit.target_table}: ${step}`,
     detail: { edit_id: edit.id, candidate_id: edit.candidate_id, target_id: edit.target_id ?? null },
   })
+}
+
+/**
+ * The Administration of an Entity in office on a day (YYYY-MM-DD): the one
+ * whose term holds it, the later when two terms touch. @returns its row
+ * (id, name), or nothing.
+ */
+export function administrationOn(db, entityId, day) {
+  return one(
+    db,
+    `SELECT id, name FROM gov_administrations WHERE entity_id = $1 AND term_start::date <= $2::date
+       AND (term_end IS NULL OR $2::date < term_end::date) ORDER BY term_start DESC LIMIT 1`,
+    [entityId, day]
+  )
+}
+
+// The Administration an Initiative's first-named day gives it: refused when
+// none of its Entity's covers the day (adding Administrations is not
+// research's).
+async function launchedBy(db, row, day) {
+  if (day === null) return null
+  const launched = await administrationOn(db, row.entity_id, day)
+  if (!launched) {
+    const { name } = await one(db, `SELECT name FROM gov_entities WHERE id = $1`, [row.entity_id])
+    throw new Error(`No Administration of ${name} in office on ${day}: the first-named day of "${row.title}" waits for one`)
+  }
+  return launched
 }
 
 // The parent Candidate of a child Provision: same Entity, itself judged a Provision.
@@ -70,12 +125,7 @@ async function recordFromCandidate(db, candidate, { applying = false } = {}) {
   if (table === 'gov_initiatives' && candidate.first_named_on) {
     record.first_named_on = candidate.first_named_on
     // The Administration in office the day the end state was first named launched it.
-    const launched = await one(
-      db,
-      `SELECT id FROM gov_administrations WHERE entity_id = $1 AND term_start::date <= $2::date
-         AND (term_end IS NULL OR $2::date < term_end::date) ORDER BY term_start DESC LIMIT 1`,
-      [candidate.entity_id, candidate.first_named_on]
-    )
+    const launched = await administrationOn(db, candidate.entity_id, candidate.first_named_on)
     if (launched) record.administration_id = launched.id
   }
   if (candidate.parent_key) {
@@ -108,9 +158,14 @@ async function targetOf(db, { target_id, candidate }) {
   return found
 }
 
-// The Documents an Edit names, each checked. Required on update and status.
-async function checkDocuments(db, operation, ids = []) {
-  if (['update', 'status'].includes(operation) && !ids.length) {
+// The Documents an Edit names, each checked. Required on update and status,
+// except an update that sets only judged fields: a choice by Pint's rules, not
+// a fact a Document states.
+async function checkDocuments(db, operation, ids = [], payload = {}) {
+  const judgedOnly = operation === 'update' && Object.keys(payload).length && Object.keys(payload).every((f) => JUDGED.includes(f))
+  // A target added or changed is read in a Document; one removed was never right.
+  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null)
+  if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
   for (const id of ids) {
@@ -118,9 +173,42 @@ async function checkDocuments(db, operation, ids = []) {
   }
 }
 
-// What an update may set on a record, as columns: its identity and its place.
-// Status has its own Edit; everything else is enrichment's.
-const UPDATABLE = ['title', 'tagline', 'category_id', 'parent_id']
+// What an update may set on a record, as columns, by table: its identity and
+// its place, and the fields Enrichment fills on that kind of record. Status
+// has its own Edit.
+const UPDATABLE = {
+  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'description', 'starts_on', 'ends_on'],
+  gov_initiatives: [
+    'title',
+    'tagline',
+    'category_id',
+    'description',
+    'started_on',
+    'target_on',
+    'ended_on',
+    'first_named_on',
+    'planned_cost',
+    'actual_cost',
+    'currency',
+  ],
+}
+
+// The days an update may set, as YYYY-MM-DD.
+const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'first_named_on']
+
+/** The costs an update may set on an Initiative: whole units of its currency. */
+export const COSTS = ['planned_cost', 'actual_cost']
+
+// A description is 2 to 4 plain sentences (the Enrichment skill's read step):
+// held to this many characters.
+export const DESCRIPTION_MAX = 600
+
+// A value as stored or given, comparable: a day as YYYY-MM-DD, absent as null.
+const comparable = (v) => JSON.stringify(isoDay(v) ?? null)
+
+// Fields set by Pint's rules rather than read in a Document: an update that
+// sets only these needs no Documents.
+const JUDGED = ['icon']
 
 // What a create's payload may set over what comes from its Candidate: a
 // wording or a Category corrected at approval. Status and first-named day come
@@ -146,20 +234,66 @@ async function createPayload(db, payload) {
 // title is accepted) and parent_id a Provision of the same Entity.
 async function updatePayload(db, { table, row }, payload) {
   const fields = Object.keys(payload)
-  const unknown = fields.filter((f) => !UPDATABLE.includes(f) || (f === 'parent_id' && table !== 'gov_provisions'))
-  if (unknown.length) throw new Error(`An update sets only ${UPDATABLE.join(', ')} (parent_id on a Provision): not ${unknown.join(', ')}`)
+  const unknown = fields.filter((f) => !UPDATABLE[table].includes(f))
+  if (unknown.length) throw new Error(`An update of a ${KIND_OF[table]} sets only ${UPDATABLE[table].join(', ')}: not ${unknown.join(', ')}`)
   const checked = { ...payload }
+  if ('icon' in checked) await checkIcon(db, row, checked.icon)
   if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
   if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
+  if (checked.description && checked.description.length > DESCRIPTION_MAX) {
+    throw new Error(`Description of ${checked.description.length} characters, over ${DESCRIPTION_MAX}: 2 to 4 plain sentences`)
+  }
+  for (const f of fields.filter((f) => DAYS.includes(f))) {
+    const day = checked[f]
+    if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
+  }
+  for (const f of fields.filter((f) => COSTS.includes(f))) {
+    if (checked[f] !== null && !(Number.isSafeInteger(checked[f]) && checked[f] >= 0)) throw new Error(`${f} ${checked[f]}: a cost is a whole number of units of its currency, 0 or more`)
+  }
+  if ('currency' in checked && checked.currency !== null && !/^[A-Z]{3}$/.test(checked.currency)) throw new Error(`currency "${checked.currency}" is not an ISO 4217 code (EUR)`)
+  const currency = 'currency' in checked ? checked.currency : row.currency
+  if (fields.some((f) => COSTS.includes(f) && checked[f] !== null) && !currency) throw new Error(`${row.title} has no currency: a cost names it (currency, EUR)`)
+  if ('first_named_on' in checked) await launchedBy(db, row, checked.first_named_on)
   if (checked.parent_id) {
     if (checked.parent_id === row.id) throw new Error('A Provision cannot be its own parent')
     const parent = await one(db, `SELECT entity_id FROM gov_provisions WHERE id = $1`, [checked.parent_id])
     if (!parent) throw new Error(`No record ${checked.parent_id} in gov_provisions to be the parent`)
     if (parent.entity_id !== row.entity_id) throw new Error('A parent is a Provision of the same Entity')
   }
-  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => (row[f] ?? null) !== (v ?? null)))
+  // pg reads a bigint (a cost) as a string.
+  const current = (f) => (COSTS.includes(f) && row[f] !== null ? Number(row[f]) : row[f])
+  const changed = Object.fromEntries(Object.entries(checked).filter(([f, v]) => comparable(current(f)) !== comparable(v)))
   if (!Object.keys(changed).length) throw new Error(`An update that writes nothing: ${row.title} already has these values`)
   return changed
+}
+
+// What an Initiative can do to a Provision it targets.
+export const EFFECTS = ['creates', 'changes', 'ends']
+
+// The payload of a target Edit, checked: { provision_id, effect }, effect
+// null to remove the target. Refused when it writes nothing (the row is
+// already so, or there is none to remove) or another target Edit of the same
+// pair waits. @returns the payload, and the row it changes, if any.
+async function targetPayload(db, { table, row }, payload, { applying = false } = {}) {
+  if (table !== 'gov_initiatives') throw new Error(`A target Edit is on an Initiative: ${row.title} is a ${KIND_OF[table]}`)
+  const unknown = Object.keys(payload).filter((f) => !['provision_id', 'effect'].includes(f))
+  if (unknown.length || !('effect' in payload)) throw new Error('A target Edit sets { provision_id, effect }, effect null to remove the target')
+  const { provision_id, effect } = payload
+  const provision = provision_id && (await one(db, `SELECT id, title FROM gov_provisions WHERE id = $1`, [provision_id]))
+  if (!provision) throw new Error(`No Provision ${provision_id} to be a target`)
+  if (effect !== null && !EFFECTS.includes(effect)) throw new Error(`effect "${effect}": creates, changes or ends (null removes the target)`)
+  const existing = await one(db, `SELECT id, effect FROM gov_initiative_provisions WHERE initiative_id = $1 AND provision_id = $2`, [row.id, provision.id])
+  if (effect === null && !existing) throw new Error(`${provision.title} is not a target of ${row.title}: nothing to remove`)
+  if (existing && existing.effect === effect) throw new Error(`${row.title} already ${effect} ${provision.title}`)
+  if (!applying) {
+    const waiting = await one(
+      db,
+      `SELECT id FROM research_edits WHERE operation = 'target' AND target_id = $1 AND payload ->> 'provision_id' = $2 AND state IN ('pending', 'approved')`,
+      [row.id, provision.id]
+    )
+    if (waiting) throw new Error(`${row.title} already has a target Edit waiting for ${provision.title} (${waiting.id})`)
+  }
+  return { payload: { provision_id: provision.id, effect }, existing }
 }
 
 // A record given status announced passes the test its Candidate would.
@@ -170,11 +304,11 @@ const candidatesOf = async (db, table, recordId) =>
   (await all(db, `SELECT id FROM inventory_candidates WHERE ${RECORD_OF[KIND_OF[table]].link} = $1`, [recordId])).map((c) => c.id)
 
 // Check one proposed Edit. @returns the research_edits row to store.
-async function checked(db, { operation, candidate_id, target_id, merge_source_id, confidence, payload = {}, document_ids = [] }) {
+async function checked(db, { operation, candidate_id, target_id, merge_source_id, gap_id, confidence, payload = {}, document_ids = [] }) {
   const candidate = candidate_id ? await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [candidate_id]) : undefined
   if (candidate_id && !candidate) throw new Error(`No Candidate ${candidate_id}`)
-  await checkDocuments(db, operation, document_ids)
-  const base = { operation, candidate_id: candidate?.id ?? null, payload, confidence, document_ids }
+  await checkDocuments(db, operation, document_ids, payload)
+  const base = { operation, candidate_id: candidate?.id ?? null, gap_id: gap_id ?? null, payload, confidence, document_ids }
 
   if (operation === 'create') {
     if (!candidate) throw new Error('A create Edit is made from a Candidate: candidate_id')
@@ -194,11 +328,18 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  if (!['update', 'status', 'merge', 'remove'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge or remove`)
+  if (!['update', 'status', 'merge', 'remove', 'target'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove or target`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
 
-  if (operation === 'update') return { ...stored, payload: await updatePayload(db, target, payload) }
+  if (operation === 'update') {
+    const changes = await updatePayload(db, target, payload)
+    // Not stored: told to the proposer, and shown again at approval.
+    const warnings = 'icon' in changes ? await iconWarnings(db, target.row, changes.icon) : []
+    return { ...stored, payload: changes, warnings }
+  }
+
+  if (operation === 'target') return { ...stored, payload: (await targetPayload(db, target, payload)).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -237,10 +378,12 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
 /**
  * Propose Edits. Each is checked before it is stored, and one bad Edit stores
  * none. They are applied in the order given.
- * @param {{ by: string, sweepId?: string, edits: object[] }} options
- *   by: who proposes. sweepId: the Sweep that proposes them, when one does.
+ * @param {{ by: string, sweepId?: string, passId?: string, edits: object[] }} options
+ *   by: who proposes. sweepId, passId: the Sweep or the Pass that proposes
+ *   them, when one does.
  *   Each Edit: { operation, candidate_id?, target_id?, merge_source_id?,
- *   confidence, payload?, document_ids? }
+ *   gap_id?, confidence, payload?, document_ids? }
+ *   gap_id: the Gap of the Pass the Edit fills.
  *   operation:
  *   - create: the record of an accepted Candidate (candidate_id), which has
  *     none yet and no create waiting. The row starts from the Candidate
@@ -249,8 +392,22 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     set title, tagline or category_id (an id, key or title) over it.
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
- *   - update: payload sets title, tagline, category_id (an id, key or title)
- *     or parent_id (a Provision of the Entity); document_ids required.
+ *   - update: payload sets title, tagline, category_id (an id, key or title),
+ *     description (at most DESCRIPTION_MAX characters); on a Provision
+ *     parent_id (a Provision of the Entity), icon (a spec from the
+ *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
+ *     started_on, target_on, ended_on, first_named_on (days as YYYY-MM-DD),
+ *     planned_cost, actual_cost (whole units, 0 or more; the record has a
+ *     currency or the Edit sets one) and currency (ISO 4217). Applying
+ *     first_named_on also sets administration_id to the Entity's
+ *     Administration in office that day; refused, proposed or applied, when
+ *     none is. A field on the other kind of record is refused. document_ids
+ *     required, except when it sets only icon.
+ *   - target: on an Initiative, payload { provision_id, effect }: adds the
+ *     Provision as a target (any Entity's) with its effect (EFFECTS), changes
+ *     the effect of one it has, or, effect null, removes it. Refused when it
+ *     writes nothing or another target Edit of the pair waits. document_ids
+ *     required, except to remove.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;
@@ -262,17 +419,19 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   document_ids: Documents that show the change; applied, they become
  *   sources of the record.
  *   confidence: 0 to 1, how sure the proposer is.
- * @returns the Edits as stored, pending.
+ * @returns the Edits as stored, pending, each with `warnings`: lines the
+ *   proposer should read (an icon that looks like a sibling's), not stored.
  */
-export async function proposeEdits(db, { by, sweepId, edits }) {
+export async function proposeEdits(db, { by, sweepId, passId, edits }) {
   return inTransaction(db, async () => {
     const stored = []
     for (const proposed of edits) {
-      const edit = await checked(db, proposed)
-      const { id } = await insert(db, 'research_edits', { ...edit, proposed_by: by, sweep_id: sweepId ?? null })
+      const { warnings = [], ...edit } = await checked(db, proposed)
+      const { id } = await insert(db, 'research_edits', { ...edit, proposed_by: by, sweep_id: sweepId ?? null, pass_id: passId ?? null })
       const done = await one(db, `${EDIT} WHERE e.id = $1`, [id])
       await logToSweep(db, done, 'proposed', titleOf(done))
-      stored.push(done)
+      await logToPassOf(db, done, 'proposed', titleOf(done))
+      stored.push({ ...done, warnings })
     }
     return stored
   })
@@ -287,34 +446,63 @@ const titleOf = (edit) =>
 /**
  * Pending Edits for approval, least sure first, then as proposed, each with
  * its `candidate` (key, title, verdict, reason).
- * @param {{ sweepId?: string }} options  sweepId: only those a Sweep proposed.
+ * @param {{ sweepId?: string, passId?: string }} options  only those a Sweep, or a Pass, proposed.
  */
-export function pendingEdits(db, { sweepId } = {}) {
+export function pendingEdits(db, { sweepId, passId } = {}) {
   return all(
     db,
-    `${EDIT} WHERE e.state = 'pending' AND ($1::uuid IS NULL OR e.sweep_id = $1) ORDER BY e.confidence, e.seq`,
-    [sweepId ?? null]
+    `${EDIT} WHERE e.state = 'pending' AND ($1::uuid IS NULL OR e.sweep_id = $1) AND ($2::uuid IS NULL OR e.pass_id = $2)
+     ORDER BY e.confidence, e.seq`,
+    [sweepId ?? null, passId ?? null]
   )
 }
 
 /**
  * Approve or reject pending Edits: the ones named, or all pending Edits of a
- * Sweep. Deciding writes nothing to the tables Pint shows.
- * @param {{ ids?: string[], sweepId?: string, decision: 'approved'|'rejected', by: string }} options
+ * Sweep or a Pass. Deciding writes nothing to the tables Pint shows. Each
+ * Edit rejected is handed to the pipelines' hooks (onEditRejected).
+ * @param {{ ids?: string[], sweepId?: string, passId?: string, decision: 'approved'|'rejected', by: string }} options
  * @returns the Edits decided, with who decided and when.
  */
-export async function decideEdits(db, { ids, sweepId, decision, by }) {
+export async function decideEdits(db, { ids, sweepId, passId, decision, by }) {
   if (!['approved', 'rejected'].includes(decision)) throw new Error(`Decision "${decision}": approved or rejected`)
-  if (!ids && !sweepId) throw new Error('Name the Edits to decide, or the Sweep that proposed them')
+  if (!ids && !sweepId && !passId) throw new Error('Name the Edits to decide, or the Sweep or Pass that proposed them')
   return inTransaction(db, async () => {
     const decided = await all(
       db,
       `UPDATE research_edits SET state = $1, decided_by = $2, decided_at = now()
-       WHERE state = 'pending' AND (id = ANY($3::uuid[]) OR sweep_id = $4) RETURNING id`,
-      [decision, by, ids ?? [], sweepId ?? null]
+       WHERE state = 'pending' AND (id = ANY($3::uuid[]) OR sweep_id = $4 OR pass_id = $5) RETURNING id`,
+      [decision, by, ids ?? [], sweepId ?? null, passId ?? null]
     )
     const edits = await all(db, `${EDIT} WHERE e.id = ANY($1::uuid[]) ORDER BY e.seq`, [decided.map((e) => e.id)])
-    for (const edit of edits) await logToSweep(db, edit, decision, titleOf(edit))
+    for (const edit of edits) {
+      await logToSweep(db, edit, decision, titleOf(edit))
+      await logToPassOf(db, edit, decision, titleOf(edit))
+      if (decision === 'rejected') for (const hook of rejectedHooks) await hook(db, edit)
+    }
+    return edits
+  })
+}
+
+/**
+ * Withdraw pending Edits: their proposer replaces them, so the user never
+ * decides them. Stored as rejected, by the proposer, and logged as
+ * withdrawn; no pipeline reacts as to a rejection (onEditRejected).
+ * @param {{ ids: string[], by: string }} options  by: the proposer withdrawing them.
+ * @returns the Edits withdrawn.
+ */
+export async function withdrawEdits(db, { ids, by }) {
+  return inTransaction(db, async () => {
+    const withdrawn = await all(
+      db,
+      `UPDATE research_edits SET state = 'rejected', decided_by = $1, decided_at = now() WHERE state = 'pending' AND id = ANY($2::uuid[]) RETURNING id`,
+      [by, ids]
+    )
+    const edits = await all(db, `${EDIT} WHERE e.id = ANY($1::uuid[]) ORDER BY e.seq`, [withdrawn.map((e) => e.id)])
+    for (const edit of edits) {
+      await logToSweep(db, edit, 'withdrawn', titleOf(edit))
+      await logToPassOf(db, edit, 'withdrawn', titleOf(edit))
+    }
     return edits
   })
 }
@@ -323,14 +511,15 @@ export async function decideEdits(db, { ids, sweepId, decision, by }) {
  * "Approve everything above this line": approve a Sweep's pending Edits in
  * the approval table's order (pendingEdits: least sure first, then as
  * proposed), up to and including the Edit named. The ones below stay pending.
- * @param {{ sweepId: string, editId: string, by: string }} options
+ * @param {{ sweepId?: string, passId?: string, editId: string, by: string }} options
+ *   the Sweep or the Pass whose table it is.
  * @returns the Edits approved, in the table's order.
  */
-export async function approveThrough(db, { sweepId, editId, by }) {
-  if (!sweepId || !editId) throw new Error('Name the Sweep and the Edit that is the line')
-  const table = await pendingEdits(db, { sweepId })
+export async function approveThrough(db, { sweepId, passId, editId, by }) {
+  if ((!sweepId && !passId) || !editId) throw new Error('Name the Sweep or the Pass, and the Edit that is the line')
+  const table = await pendingEdits(db, { sweepId, passId })
   const line = table.findIndex((e) => e.id === editId)
-  if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of Sweep ${sweepId}`)
+  if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of ${sweepId ? `Sweep ${sweepId}` : `Pass ${passId}`}`)
   const ids = table.slice(0, line + 1).map((e) => e.id)
   const decided = await decideEdits(db, { ids, decision: 'approved', by })
   return ids.map((id) => decided.find((e) => e.id === id))
@@ -411,8 +600,15 @@ async function writeOnRecord(db, edit) {
   if (!found || found.table !== edit.target_table) throw new Error(`Edit ${edit.id}: No record ${edit.target_id} in ${edit.target_table}`)
   if (edit.operation === 'update' || edit.operation === 'status') {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
-    await update(db, found.table, found.row.id, { ...edit.payload, updated_at: new Date() })
+    const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
+    await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
     if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation === 'target') {
+    const { payload, existing } = await targetPayload(db, found, edit.payload, { applying: true })
+    if (payload.effect === null) await db.query(`DELETE FROM gov_initiative_provisions WHERE id = $1`, [existing.id])
+    else if (existing) await update(db, 'gov_initiative_provisions', existing.id, { effect: payload.effect })
+    else await insert(db, 'gov_initiative_provisions', { initiative_id: found.row.id, ...payload })
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
@@ -433,15 +629,15 @@ async function writeOnRecord(db, edit) {
  * Candidate's Mentions are in; an update, status or merge, to the Documents
  * it names. An update that sets the parent also sets parent_key on the
  * record's Candidates. An Edit whose record no longer exists is refused.
- * @param {{ ids?: string[], sweepId?: string }} options
+ * @param {{ ids?: string[], sweepId?: string, passId?: string }} options
  * @returns the Edits applied, each with the `target_id` of the row written.
  */
-export async function applyEdits(db, { ids, sweepId }) {
-  if (!ids && !sweepId) throw new Error('Name the Edits to apply, or the Sweep that proposed them')
+export async function applyEdits(db, { ids, sweepId, passId }) {
+  if (!ids && !sweepId && !passId) throw new Error('Name the Edits to apply, or the Sweep or Pass that proposed them')
   const approved = await all(
     db,
-    `SELECT * FROM research_edits WHERE state = 'approved' AND (id = ANY($1::uuid[]) OR sweep_id = $2) ORDER BY seq`,
-    [ids ?? [], sweepId ?? null]
+    `SELECT * FROM research_edits WHERE state = 'approved' AND (id = ANY($1::uuid[]) OR sweep_id = $2 OR pass_id = $3) ORDER BY seq`,
+    [ids ?? [], sweepId ?? null, passId ?? null]
   )
   const applied = []
   for (const edit of approved) {
@@ -461,6 +657,7 @@ export async function applyEdits(db, { ids, sweepId }) {
       }
       const done = await update(db, 'research_edits', edit.id, { state: 'applied', target_id: targetId, applied_at: new Date() })
       await logToSweep(db, done, 'applied', title)
+      await logToPassOf(db, done, 'applied', title)
     })
     applied.push(await one(db, `${EDIT} WHERE e.id = $1`, [edit.id]))
   }
