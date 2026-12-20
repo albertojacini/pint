@@ -7,7 +7,7 @@ const UNDER_TRANSPORT = new Set(['transport-and-infrastructure', 'public-transpo
 
 const gold = (entries) => ({ entity: 'comune-di-milano', rootCategory: 'transport-and-infrastructure', entries })
 
-test('a perfect match leaves all five lists empty', () => {
+test('a perfect match leaves all six lists empty', () => {
   const result = score(
     gold([
       { key: 'metro', title: 'Metropolitana', names: ['Metro'], kind: 'provision', verdict: 'provision', category: 'public-transport' },
@@ -19,7 +19,7 @@ test('a perfect match leaves all five lists empty', () => {
     ],
     UNDER_TRANSPORT
   )
-  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [] })
+  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [], wrongParent: [] })
 })
 
 test('a gold entry no Candidate answers to by name is missing', () => {
@@ -114,7 +114,7 @@ test('only gold entries and Candidates under the root Category are scored; a gol
     ],
     UNDER_TRANSPORT
   )
-  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [] })
+  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [], wrongParent: [] })
 })
 
 test('a name that is both a Provision and an Initiative pairs each Candidate with the gold entry of its kind', () => {
@@ -129,7 +129,7 @@ test('a name that is both a Provision and an Initiative pairs each Candidate wit
     ],
     UNDER_TRANSPORT
   )
-  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [] })
+  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [], wrongParent: [] })
 })
 
 test('a Candidate of the other kind sharing a name does not count as a piece or a merge', () => {
@@ -157,5 +157,59 @@ test('a gold entry with no Verdict yet is matched by name but never of the wrong
     [{ key: 'navigli', title: 'Riapertura dei Navigli', names: [], category: 'transport-and-infrastructure', verdict: 'neither' }],
     UNDER_TRANSPORT
   )
-  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [] })
+  assert.deepEqual(result, { missing: [], extra: [], split: [], merged: [], wrongKind: [], wrongParent: [] })
+})
+
+const provision = (key, title, more = {}) => ({ key, title, names: [], kind: 'provision', verdict: 'provision', category: null, ...more })
+const judged = (key, title, more = {}) => ({ key, title, names: [], category: 'public-transport', verdict: 'provision', ...more })
+
+test('a Provision under the Candidate its gold parent is paired with has the right parent, whatever the keys', () => {
+  const result = score(
+    gold([provision('metro', 'Metropolitana'), provision('m1', 'Linea M1', { parent: 'metro' }), provision('taxi', 'Licenze taxi')]),
+    [judged('metropolitana', 'Metropolitana'), judged('linea-m1', 'Linea M1', { parent_key: 'metropolitana' }), judged('licenze-taxi', 'Licenze taxi', { parent_key: null })],
+    UNDER_TRANSPORT
+  )
+  assert.deepEqual(result.wrongParent, [])
+})
+
+test('a Provision left loose, put under another, or given a parent it should not have, has the wrong parent', () => {
+  const result = score(
+    gold([
+      provision('tpl', 'Trasporto pubblico locale'),
+      provision('metro', 'Metropolitana', { parent: 'tpl' }),
+      provision('m1', 'Linea M1', { parent: 'metro' }),
+      provision('taxi', 'Licenze taxi'),
+    ]),
+    [
+      judged('tpl', 'Trasporto pubblico locale'),
+      judged('metropolitana', 'Metropolitana'),
+      judged('linea-m1', 'Linea M1', { parent_key: 'tpl' }),
+      judged('licenze-taxi', 'Licenze taxi', { parent_key: 'tpl' }),
+    ],
+    UNDER_TRANSPORT
+  )
+  assert.deepEqual(
+    result.wrongParent.map((w) => [w.candidate.key, w.expected, w.got]),
+    [['metropolitana', 'tpl', null], ['linea-m1', 'metropolitana', 'tpl'], ['licenze-taxi', null, 'tpl']]
+  )
+})
+
+test('a parent no Candidate is paired with is missing, and its children are not counted again', () => {
+  const result = score(
+    gold([provision('metro', 'Metropolitana'), provision('m1', 'Linea M1', { parent: 'metro' })]),
+    [judged('linea-m1', 'Linea M1')],
+    UNDER_TRANSPORT
+  )
+  assert.deepEqual(result.missing.map((g) => g.key), ['metro'])
+  assert.deepEqual(result.wrongParent, [])
+})
+
+test('parents are read only on pairs that are Provisions on both sides', () => {
+  const result = score(
+    gold([provision('metro', 'Metropolitana'), provision('m1', 'Linea M1', { parent: 'metro' })]),
+    [judged('metropolitana', 'Metropolitana'), judged('linea-m1', 'Linea M1', { verdict: 'neither' })],
+    UNDER_TRANSPORT
+  )
+  assert.deepEqual(result.wrongKind.map((w) => w.gold.key), ['m1'])
+  assert.deepEqual(result.wrongParent, [])
 })

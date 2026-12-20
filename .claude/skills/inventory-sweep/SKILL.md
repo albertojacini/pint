@@ -63,7 +63,7 @@ A Sweep of a root that was swept before runs the same four steps; the store make
 
 - **Find** collects again every place the last Sweep of this root had, under the same names (`checklist earlier`), so the comparison holds. An unchanged page stores nothing.
 - **Read** gets only new Documents and changed pages (a changed page is a new Document): `documents unread`.
-- **Resolve** matches the new Mentions to the Candidates already there. A Verdict is reopened only when a changed Document shows the facts changed, or the user says so. What is out of date on a record becomes an `update`, `status`, `merge` or `remove` Edit (resolve.md, step 8).
+- **Resolve** matches the new Mentions to the Candidates already there. A Verdict is reopened only when a changed Document shows the facts changed, or the user says so. What is out of date on a record becomes an `update`, `status`, `merge` or `remove` Edit (resolve.md, step 9). The parent question (resolve.md, step 6) is asked again of every Provision under the root, so a rule changed since the last Sweep is applied to what is already there.
 - **Approval** opens with what changed since the last Sweep of the Entity and root, and lists the records no current Document names ("no longer seen"). Those get no Edit: silence in a source deletes nothing.
 
 ## Subagents

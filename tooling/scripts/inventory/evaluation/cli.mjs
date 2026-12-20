@@ -16,7 +16,8 @@ import { enrichmentCommand } from '../../enrichment/evaluation/command.mjs'
 const HELP = `pnpm evaluation <command> [--prod] [--gold <file>]
 
   score <entity slug> <root Category key>
-      Print the five lists (missing, extra, split, merged, wrong kind) for the
+      Print the six lists (missing, extra, split, merged, wrong kind, wrong
+      parent) for the
       Candidates of the database against gold/<entity>--<root>.json.
 
   enrichment <entity slug> <root Category key>
@@ -37,7 +38,7 @@ const goldPath = (entity, root) =>
  */
 async function loadCandidates(client, entity) {
   const { rows } = await client.query(
-    `SELECT c.key, c.title, c.names, cat.key AS category, c.verdict
+    `SELECT c.key, c.title, c.names, cat.key AS category, c.verdict, c.parent_key
        FROM inventory_candidates c
        JOIN gov_entities e ON e.id = c.entity_id
        JOIN tax_categories cat ON cat.id = c.category_id
@@ -71,6 +72,7 @@ function print(result) {
     ['Split in two', result.split.map(({ gold, candidates }) => `${label(gold)} <- ${candidates.map(label).join(', ')}`)],
     ['Merged wrongly', result.merged.map(({ candidate, gold }) => `${label(candidate)} <- ${gold.map(label).join(', ')}`)],
     ['Wrong kind', result.wrongKind.map(({ gold, candidate }) => `${label(gold)} <- ${label(candidate)}`)],
+    ['Wrong parent', result.wrongParent.map(({ candidate, expected, got }) => `${label(candidate)}: under ${got ?? 'nothing'}, should be under ${expected ?? 'nothing'}`)],
   ]
   for (const [title, lines] of sections) {
     console.log(`\n${title} (${lines.length})`)

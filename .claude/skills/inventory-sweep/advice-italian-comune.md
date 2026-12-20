@@ -26,6 +26,10 @@ Each row is a kind of place, with what it tends to yield. A Sweep puts on its Ch
 | Wikipedia and Wikidata | Networks, history, groupings, external ids | The city's article for the root's subjects (Italian first) and their categories; Wikidata in one SPARQL query by operator `P137` and part-of `P361` (`P131` is rarely set). Outside the Entity's pages: also where an announced Initiative is shown to be discussed on its own |
 | Press | Announced efforts discussed on their own | Local newspapers' pages on a named effort, found by web search. Only to show an announced Initiative is discussed outside the comune's pages |
 
+## Where things are shown inside others
+
+Parents are decided in Resolve from what Documents say, never from a list here. These places tend to say it, so read them with that in mind and keep it in the context of the Mentions: the sections of a topic page (`/argomenti/<topic>` lists the services of one asset or agency together), the page of an agency or desk (what is granted through it), a regulation's title (which asset it governs), the open data file of an asset (its parts), the regional law that names the kinds of a service.
+
 ## The obvious assets
 
 Sources list what is new or needs a permit and stay silent on what everyone takes for granted. When the root has such assets (for a city's transport: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks; for education: school buildings; for culture: civic libraries and museums), add one entry, "Obvious assets", and look for a Document naming each.

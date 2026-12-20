@@ -41,7 +41,8 @@ Commands
                  target_on, ended_on, first_named_on (applied, it sets the
                  Administration in office that day; refused when none is),
                  planned_cost, actual_cost (whole units) and currency (EUR).
-                 A field on the wrong kind of record is refused.
+                 A field on the wrong kind of record is refused. A new
+                 parent is also set on the record's Candidates (parent_key).
         status   set only the status of a record: payload { "status" }. The
                  thing ended or was dropped in the world; the record stays.
         merge    two records found to be one: merge_source_id goes, and

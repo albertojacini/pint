@@ -257,6 +257,8 @@ test('an update Edit corrects title, tagline, Category or parent, and makes its 
     ['Zone 30 e strade scolastiche', 'Strade con limite a 30 km/h', roadSafety, (await candidate(parent.key)).provision_id]
   )
   assert.ok((await sourcesOf('provision_id', provision_id)).includes(page.id))
+  // The Candidate follows its record under the new parent.
+  assert.equal((await candidate(c.key)).parent_key, parent.key)
 })
 
 test('an update Edit names the Documents that show it, and sets only title, tagline, Category or parent', async () => {
