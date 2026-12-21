@@ -90,7 +90,7 @@ async function readSnapshot(db, slug) {
       await all(
         db,
         `SELECT p.slug, p.title, p.tagline, p.description, c.key AS category, parent.slug AS parent,
-                p.status, p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.relevance,
+                p.status, p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.relevance, p.icon,
                 COALESCE((SELECT array_agg(t.code ORDER BY t.code) FROM gov_provision_type_assocs a
                           JOIN gov_provision_types t ON t.id = a.type_id WHERE a.provision_id = p.id), '{}') AS types
          FROM gov_provisions p
