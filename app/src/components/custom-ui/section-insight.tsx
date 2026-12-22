@@ -16,7 +16,7 @@ export function SectionInsight({ content, className }: SectionInsightProps) {
       <Sparkles className="h-3.5 w-3.5 text-amber-500 mt-0.5 flex-shrink-0" />
       <MarkdownContent
         content={content}
-        className="prose prose-sm max-w-none text-muted-foreground [&>*:last-child]:mb-0"
+        className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground [&>*:last-child]:mb-0"
       />
     </Box>
   )

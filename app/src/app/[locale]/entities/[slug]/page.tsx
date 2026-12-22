@@ -8,7 +8,7 @@ import { EntityActions, EssentialStats, FinancialTrends } from '@/components/ent
 import { PageTitle } from '@/components/custom-ui/typography'
 import { getStorageUrl } from '@/lib/storage'
 import { Box } from '@/components/custom-ui/box'
-import { SectionL1, SectionL2 } from '@/components/custom-ui/section'
+import { RuledSection, RuledSubsection } from '@/components/custom-ui/ruled-section'
 import { Tags } from '@/components/custom-ui/tags'
 import { EntityClassificationBadge } from '@/components/custom-ui/classification-badge'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
@@ -20,8 +20,8 @@ import { getEventsByEntity, getMostRelevantEventsByEntity } from '@/lib/actions/
 import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
 import { ProvisionsSectionLoader } from '@/components/provisions/loaders'
+import { PageNavBar, type PageNavSection } from '@/components/custom-ui/page-nav'
 import { SectionInsight } from '@/components/custom-ui/section-insight'
-import { PageNavLayout, type PageNavSection } from '@/components/custom-ui/page-nav'
 import { getTranslations } from 'next-intl/server'
 
 // Priority order for relationship types (higher priority = shown first)
@@ -157,175 +157,154 @@ export default async function EntityPage({ params }: EntityPageProps) {
 
   const insights = entity.sectionInsights
 
-  // Build page nav sections dynamically based on available data
-  const pageNavSections: PageNavSection[] = [
+  const insight = (content?: string | null) => content && <SectionInsight content={content} />
+  const viewAll = (href: string) => (
+    <Link href={href} className="shrink-0 text-sm text-link hover:underline">
+      {t('viewAll')}
+    </Link>
+  )
+
+  // The links to the sections on the page.
+  const sections: PageNavSection[] = [
     { id: 'overview', label: t('overview') },
     ...(hasAdministrationContent ? [{ id: 'politics', label: t('politics') }] : []),
     { id: 'administration', label: t('administration') },
     ...(entity.financialOverview ? [{ id: 'financials', label: t('financials') }] : []),
     { id: 'events', label: t('events') },
-    { id: 'performance', label: t('performanceIndicators') },
-    { id: 'community', label: t('pintCommunity') },
+    ...(insights?.performanceIndicators ? [{ id: 'performance', label: t('performanceIndicators') }] : []),
+    ...(insights?.community ? [{ id: 'community', label: t('pintCommunity') }] : []),
   ]
 
   return (
     <div>
-      {/* Breadcrumbs */}
       <Breadcrumbs
         items={[{ label: t('breadcrumb'), href: '/entities' }, { label: entity.name }]}
       />
 
-      <PageNavLayout sections={pageNavSections}>
-        {/* Overview: badges, header, stats */}
-        <section id="overview" className="scroll-mt-32 lg:scroll-mt-20 mb-10">
-          <div className="flex items-center gap-3 mb-6">
-            <EntityClassificationBadge type={entity.type as any} />
-            <Tags tags={entityTags} />
-            <div className="ml-auto">
-              <EntityActions entity={entity} />
-            </div>
+      {/* Overview: badges, header, stats */}
+      <header id="overview" className="mb-3 scroll-mt-24">
+        <div className="flex items-center gap-3 mb-6">
+          <EntityClassificationBadge type={entity.type as any} />
+          <Tags tags={entityTags} />
+          <div className="ml-auto">
+            <EntityActions entity={entity} />
           </div>
+        </div>
 
-          <div className="flex items-center gap-2 mb-4">
-            <div className="flex-shrink-0">
-              {getStorageUrl('avatars', entity.avatarUrl) ? (
-                <img
-                  src={getStorageUrl('avatars', entity.avatarUrl)!}
-                  alt={entity.name}
-                  className="w-8 h-8 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                  <span className="text-xl font-bold text-gray-400">{entity.name.charAt(0)}</span>
-                </div>
-              )}
-            </div>
-            <PageTitle>{entity.name}</PageTitle>
-          </div>
-
-          <Box variant="muted" padding="md" className="space-y-2">
-            <EssentialStats population={entity.population} stats={entity.essentialStats} />
-            {sortedRelationships.length > 0 && (
-              <div className="text-xs text-muted-foreground">
-                <span className="text-muted-foreground/60 mr-1.5">{t('relatedEntities')}</span>
-                {sortedRelationships.map((rel, index) => (
-                  <span key={rel.id}>
-                    <Link href={entityPath(rel)} className="text-link hover:underline">
-                      {rel.name}
-                    </Link>
-                    {index < sortedRelationships.length - 1 && (
-                      <span className="text-foreground/20"> · </span>
-                    )}
-                  </span>
-                ))}
+        <div className="flex items-center gap-2 mb-4">
+          <div className="flex-shrink-0">
+            {getStorageUrl('avatars', entity.avatarUrl) ? (
+              <img
+                src={getStorageUrl('avatars', entity.avatarUrl)!}
+                alt={entity.name}
+                className="w-8 h-8 rounded-full object-cover"
+              />
+            ) : (
+              <div className="w-8 h-8 bg-gray-100 dark:bg-muted rounded-full flex items-center justify-center">
+                <span className="text-xl font-bold text-gray-400 dark:text-muted-foreground">{entity.name.charAt(0)}</span>
               </div>
             )}
-          </Box>
-        </section>
-        {/* Politics / Administrations */}
-        {hasAdministrationContent && (
-          <SectionL1
-            id="politics"
-            title={t('politics')}
-            action={
-              <Link
-                href={`/entities/${entity.slug}/ad`}
-                className="text-sm text-link hover:underline"
-              >
-                {t('viewAll')}
-              </Link>
-            }
-          >
-            {insights?.politics && <SectionInsight content={insights.politics} className="mb-4" />}
-            <div className="space-y-6">
-              <SectionL2 title="Consiglio comunale" className="mb-0">
-                {councilComposition && councilComposition.length > 0 && (
-                  <CouncilDots composition={councilComposition} />
-                )}
-              </SectionL2>
-
-              <SectionL2 title="Giunta comunale" className="mb-0">
-                {mappedMembers.length > 0 && (
-                  <ExecutiveMembers members={mappedMembers} variant="grid-minimal" />
-                )}
-              </SectionL2>
-
-              <ElectionsSection nextElection={nextElection} history={electionHistory} />
-            </div>
-          </SectionL1>
-        )}
-
-        <SectionL1
-          id="administration"
-          title={t('administration')}
-          action={
-            <Link
-              href={`/entities/${urlSlug}/provisions`}
-              className="text-sm text-link hover:underline"
-            >
-              {t('viewAll')}
-            </Link>
-          }
-        >
-          {insights?.administration && (
-            <SectionInsight content={insights.administration} className="mb-4" />
-          )}
-          <SectionL2>
-            <ProvisionsSectionLoader entity={entity} />
-          </SectionL2>
-
-          <SectionL2 title={t('community')}>
-            <p className="text-xs text-muted-foreground italic">{t('comingSoon')}</p>
-          </SectionL2>
-        </SectionL1>
-
-        {entity.financialOverview && (
-          <SectionL1 id="financials" title={t('financials')}>
-            {insights?.financials && (
-              <SectionInsight content={insights.financials} className="mb-4" />
-            )}
-            <FinancialTrends data={entity.financialOverview} />
-          </SectionL1>
-        )}
-
-        <SectionL1
-          id="events"
-          title={t('events')}
-          action={
-            <Link
-              href={`${entityPath(entity)}/events`}
-              className="text-sm text-link hover:underline"
-            >
-              {t('viewAll')}
-            </Link>
-          }
-        >
-          {insights?.events && <SectionInsight content={insights.events} className="mb-4" />}
-          <EventHeatmapLoader entityId={entity.id} showFilters={false} />
-
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <SectionL2 title={t('mostRelevant')}>
-              <EventList events={mostRelevantEvents} />
-            </SectionL2>
-
-            <SectionL2 title={t('latest')}>
-              <EventList events={latestEvents} />
-            </SectionL2>
           </div>
-        </SectionL1>
+          <PageTitle>{entity.name}</PageTitle>
+        </div>
 
-        <SectionL1 id="performance" title={t('performanceIndicators')}>
-          {insights?.performanceIndicators && (
-            <SectionInsight content={insights.performanceIndicators} className="mb-4" />
+        <Box variant="muted" padding="md" className="space-y-2">
+          <EssentialStats population={entity.population} stats={entity.essentialStats} />
+          {sortedRelationships.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              <span className="text-muted-foreground/60 mr-1.5">{t('relatedEntities')}</span>
+              {sortedRelationships.map((rel, index) => (
+                <span key={rel.id}>
+                  <Link href={entityPath(rel)} className="text-link hover:underline">
+                    {rel.name}
+                  </Link>
+                  {index < sortedRelationships.length - 1 && (
+                    <span className="text-foreground/20"> · </span>
+                  )}
+                </span>
+              ))}
+            </div>
           )}
-          <p className="text-sm text-muted-foreground">{t('comingSoon')}</p>
-        </SectionL1>
+        </Box>
+      </header>
 
-        <SectionL1 id="community" title={t('pintCommunity')}>
-          {insights?.community && <SectionInsight content={insights.community} className="mb-4" />}
-          <p className="text-sm text-muted-foreground">{t('comingSoon')}</p>
-        </SectionL1>
-      </PageNavLayout>
+      <PageNavBar sections={sections} className="mb-3" />
+
+      {hasAdministrationContent && (
+        <RuledSection
+          id="politics"
+          title={t('politics')}
+          action={viewAll(`/entities/${entity.slug}/ad`)}
+          intro={insight(insights?.politics)}
+        >
+          {councilComposition && councilComposition.length > 0 && (
+            <RuledSubsection title="Consiglio comunale">
+              <CouncilDots composition={councilComposition} />
+            </RuledSubsection>
+          )}
+          {mappedMembers.length > 0 && (
+            <RuledSubsection title="Giunta comunale">
+              <ExecutiveMembers members={mappedMembers} variant="grid-minimal" />
+            </RuledSubsection>
+          )}
+          {(nextElection || electionHistory.length > 0) && (
+            <RuledSubsection title="Elezioni">
+              <ElectionsSection nextElection={nextElection} history={electionHistory} />
+            </RuledSubsection>
+          )}
+        </RuledSection>
+      )}
+
+      <RuledSection
+        id="administration"
+        title={t('administration')}
+        action={viewAll(`/entities/${urlSlug}/provisions`)}
+        intro={
+          <div className="space-y-4">
+            {insight(insights?.administration)}
+            <ProvisionsSectionLoader entity={entity} />
+          </div>
+        }
+      />
+
+      {entity.financialOverview && (
+        <RuledSection
+          id="financials"
+          title={t('financials')}
+          intro={
+            <div className="space-y-4">
+              {insight(insights?.financials)}
+              <FinancialTrends data={entity.financialOverview} />
+            </div>
+          }
+        />
+      )}
+
+      <RuledSection
+        id="events"
+        title={t('events')}
+        action={viewAll(`${entityPath(entity)}/events`)}
+        intro={
+          <div className="space-y-4">
+            {insight(insights?.events)}
+            <EventHeatmapLoader entityId={entity.id} showFilters={false} />
+          </div>
+        }
+      >
+        <RuledSubsection title={t('mostRelevant')}>
+          <EventList events={mostRelevantEvents} />
+        </RuledSubsection>
+        <RuledSubsection title={t('latest')}>
+          <EventList events={latestEvents} />
+        </RuledSubsection>
+      </RuledSection>
+
+      {insights?.performanceIndicators && (
+        <RuledSection id="performance" title={t('performanceIndicators')} intro={insight(insights.performanceIndicators)} />
+      )}
+      {insights?.community && (
+        <RuledSection id="community" title={t('pintCommunity')} intro={insight(insights.community)} />
+      )}
     </div>
   )
 }

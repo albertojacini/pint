@@ -68,6 +68,7 @@ const config: Config = {
           light: 'hsl(var(--neutral-light))',
         },
         link: 'hsl(var(--link))',
+        rule: 'hsl(var(--rule))',
         tag: {
           purple: 'hsl(var(--tag-purple))',
           blue: 'hsl(var(--tag-blue))',

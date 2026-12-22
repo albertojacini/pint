@@ -63,6 +63,39 @@ export function PageNav({ sections, className }: PageNavProps) {
   )
 }
 
+/**
+ * The same links in a row, under the navbar as the page scrolls, on every
+ * screen. Its background spans the screen (a clipped shadow), to cover the
+ * lines of the RuledSections passing below.
+ */
+export function PageNavBar({ sections, className }: PageNavProps) {
+  const activeId = useActiveSection(sections)
+
+  return (
+    <nav
+      className={cn('sticky top-14 z-40 bg-background py-2', className)}
+      style={{ boxShadow: '0 0 0 100vmax hsl(var(--background))', clipPath: 'inset(0 -100vmax)' }}
+    >
+      <div className="flex gap-5 overflow-x-auto no-scrollbar">
+        {sections.map((section) => (
+          <a
+            key={section.id}
+            href={`#${section.id}`}
+            className={cn(
+              'text-xs whitespace-nowrap py-1 transition-colors',
+              activeId === section.id
+                ? 'text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {section.label}
+          </a>
+        ))}
+      </div>
+    </nav>
+  )
+}
+
 interface PageNavLayoutProps {
   sections: PageNavSection[]
   children: React.ReactNode
