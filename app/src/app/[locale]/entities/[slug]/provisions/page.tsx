@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
-import { getFilteredProvisions } from '@/lib/actions/provisions'
+import { getCategoryTitle, getFilteredProvisions } from '@/lib/actions/provisions'
 import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
 import { ProvisionCard } from '@/components/provisions/provision-cards'
@@ -16,6 +16,8 @@ interface ProvisionsPageProps {
     type?: string
     status?: string
     sort?: string
+    /** A Category's key, as the overview's Provisions section links to it. */
+    category?: string
   }>
 }
 
@@ -45,7 +47,9 @@ export default async function ProvisionsPage({
     type: filters.type,
     status: filters.status,
     sort: filters.sort || 'title-asc',
+    category: filters.category,
   })
+  const category = filters.category ? await getCategoryTitle(filters.category) : null
 
   return (
     <div>
@@ -59,7 +63,7 @@ export default async function ProvisionsPage({
       />
 
       <PageHeader
-        title={t('title')}
+        title={category ? `${t('title')} · ${category}` : t('title')}
         description={t('provisionCount', { name: entity.name, count: provisions.length })}
       />
 

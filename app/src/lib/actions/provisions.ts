@@ -1,8 +1,8 @@
 'use server'
 
 import { db } from '@/lib/db/client'
-import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
-import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
+import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs, categories, initiatives } from '@/lib/db/schema'
+import { eq, desc, asc, or, ilike, and, SQL, inArray } from 'drizzle-orm'
 import type { ProvisionStatus } from '@/lib/domain/government'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 import { rootCategoryKey } from '@/lib/db/root-category'
@@ -82,157 +82,6 @@ async function getProvisionTypes(provisionIds: string[]): Promise<Record<string,
     })
     return acc
   }, {} as Record<string, ProvisionType[]>)
-}
-
-export async function getProvisionsByEntity(entityId: string) {
-  const entityProvisions = await db
-    .select({
-      id: provisions.id,
-      title: provisions.title,
-      tagline: provisions.tagline,
-      icon: provisions.icon,
-      rootCategory: rootCategoryKey,
-      status: provisions.status,
-      relevance: provisions.relevance,
-      ideaId: ideas.id,
-      ideaTitle: ideas.title,
-      highlights: provisions.highlights,
-      changelog: provisions.changelog,
-    })
-    .from(provisions)
-    .leftJoin(ideas, eq(provisions.ideaId, ideas.id))
-    .where(eq(provisions.entityId, entityId))
-    .orderBy(desc(provisions.title))
-
-  // Fetch types for all provisions
-  const provisionIds = entityProvisions.map(p => p.id)
-  const typesByProvision = await getProvisionTypes(provisionIds)
-
-  // Merge types with provisions
-  return entityProvisions.map(p => ({
-    ...p,
-    types: typesByProvision[p.id] || []
-  }))
-}
-
-// Aggregate types for the provisions overview
-export type ProvisionAggregates = {
-  total: number
-  byType: {
-    taxation: { count: number }
-    ownership: { count: number }
-    contract: { count: number }
-    regulation: { count: number }
-    allocation: { count: number }
-    designation: { count: number }
-    infrastructure: { count: number }
-    hosting: { count: number }
-  }
-  tags: Array<{ id: string; name: string; slug: string; category: string | null; count: number }>
-}
-
-export async function getProvisionAggregatesByEntity(entityId: string): Promise<ProvisionAggregates> {
-  // Fetch all provisions
-  const entityProvisions = await db
-    .select({
-      id: provisions.id,
-    })
-    .from(provisions)
-    .where(eq(provisions.entityId, entityId))
-
-  // Fetch types for all provisions
-  const provisionIds = entityProvisions.map(p => p.id)
-  const typesByProvision = await getProvisionTypes(provisionIds)
-
-  // Initialize aggregates
-  const byType: ProvisionAggregates['byType'] = {
-    taxation: { count: 0 },
-    ownership: { count: 0 },
-    contract: { count: 0 },
-    regulation: { count: 0 },
-    allocation: { count: 0 },
-    designation: { count: 0 },
-    infrastructure: { count: 0 },
-    hosting: { count: 0 },
-  }
-
-  // Process each provision
-  for (const p of entityProvisions) {
-    const provisionTypes = typesByProvision[p.id] || []
-
-    // Process each type associated with this provision
-    for (const type of provisionTypes) {
-      switch (type.code) {
-        case 'taxation':
-          byType.taxation.count++
-          break
-
-        case 'ownership':
-          byType.ownership.count++
-          break
-
-        case 'contract':
-          byType.contract.count++
-          break
-
-        case 'regulation':
-          byType.regulation.count++
-          break
-
-        case 'allocation':
-          byType.allocation.count++
-          break
-
-        case 'designation':
-          byType.designation.count++
-          break
-
-        case 'infrastructure':
-          byType.infrastructure.count++
-          break
-
-        case 'hosting':
-          byType.hosting.count++
-          break
-      }
-    }
-  }
-
-  // Fetch tags with counts for provisions of this entity
-  let tagAggregates: Array<{ id: string; name: string; slug: string; category: string | null; count: number }> = []
-
-  if (provisionIds.length > 0) {
-    const tagResults = await db
-      .select({
-        id: tags.id,
-        name: tags.name,
-        slug: tags.slug,
-        category: tags.category,
-      })
-      .from(taggables)
-      .innerJoin(tags, eq(taggables.tagId, tags.id))
-      .where(and(
-        eq(taggables.taggableType, 'provision'),
-        inArray(taggables.taggableId, provisionIds)
-      ))
-
-    // Count occurrences of each tag
-    const tagCounts = tagResults.reduce((acc, t) => {
-      if (!acc[t.id]) {
-        acc[t.id] = { ...t, count: 0 }
-      }
-      acc[t.id].count++
-      return acc
-    }, {} as Record<string, { id: string; name: string; slug: string; category: string | null; count: number }>)
-
-    tagAggregates = Object.values(tagCounts).sort((a, b) => b.count - a.count)
-  }
-
-  return {
-    total: entityProvisions.length,
-    byType,
-    tags: tagAggregates,
-  }
 }
 
 export async function getProvisionById(provisionId: string): Promise<ProvisionWithTags | null> {
@@ -357,6 +206,20 @@ export async function getProvisionTreeByEntity(entityId: string): Promise<Provis
   return roots
 }
 
+/** The ids of a Category and of every Category below it. */
+async function categoryAndBelow(key: string): Promise<string[]> {
+  const tree = await db.select({ id: categories.id, key: categories.key, parentId: categories.parentId }).from(categories)
+  const ids = tree.filter((c) => c.key === key).map((c) => c.id)
+  for (let i = 0; i < ids.length; i++) ids.push(...tree.filter((c) => c.parentId === ids[i]).map((c) => c.id))
+  return ids
+}
+
+/** A Category's title, by its key. */
+export async function getCategoryTitle(key: string): Promise<string | null> {
+  const [row] = await db.select({ title: categories.title }).from(categories).where(eq(categories.key, key))
+  return row?.title ?? null
+}
+
 export async function getFilteredProvisions(
   entityId: string,
   filters: {
@@ -364,10 +227,16 @@ export async function getFilteredProvisions(
     type?: string
     status?: string
     sort?: string
+    /** The key of a Category: only Provisions in it or below it. */
+    category?: string
   }
 ): Promise<ProvisionWithTags[]> {
   // Build where conditions
   const conditions: SQL[] = [eq(provisions.entityId, entityId)]
+
+  if (filters.category) {
+    conditions.push(inArray(provisions.categoryId, await categoryAndBelow(filters.category)))
+  }
 
   if (filters.search) {
     conditions.push(
@@ -486,105 +355,151 @@ export async function getFilteredProvisions(
   }))
 }
 
-// Temporal provision with date bounds and ranking score
-export type TemporalProvision = {
+// --- The overview's Provisions section ---
+
+/** A Category directly under a root, and how many of the Entity's Provisions are in it or below it. */
+export type SectionArea = { key: string; title: string; count: number }
+/** A root Category: every one is listed, in the tree's order, those with nothing too. */
+export type SectionRoot = { key: string; title: string; total: number; areas: SectionArea[] }
+/** One line of a list: a Provision or an Initiative, the key of its root Category, and a date. */
+export type SectionItem = {
+  kind: 'provision' | 'initiative'
   id: string
   slug: string
   title: string
-  tagline: string | null
-  icon: ProvisionIconSpec | null
-  rootCategory: string | null
-  // Null when no Document read states it
-  status: ProvisionStatus | null
-  relevance: number | null
-  startsOn: string | null
-  endsOn: string | null
-  highlights: { items: Array<{ label: string; value: string }> } | null
-  types: ProvisionType[]
-  score: number
+  root: string | null
+  date: string | null
+}
+export type ProvisionsSection = {
+  total: number
+  roots: SectionRoot[]
+  relevant: SectionItem[]
+  recent: SectionItem[]
+  upcoming: SectionItem[]
 }
 
-// Fetches temporal provisions (those with starts_on or ends_on set), ranked by
-// a combined score of relevance and temporal proximity. Provisions happening now
-// or very soon with high relevance float to the top.
-export async function getTemporalProvisions(entityId: string): Promise<TemporalProvision[]> {
-  // proximity: 1.0 when happening today, decays with distance in days.
-  // Uses the closest bound (start or end) to "now" for the distance.
-  // relevance is normalized to 0-1 (max 10), then blended 50/50 with proximity.
-  const scoreExpr = sql<number>`
-    COALESCE(relevance, 0) / 10.0 * 0.5
-    + 1.0 / (1.0 + LEAST(
-        ABS(CURRENT_DATE - COALESCE(starts_on, ends_on)),
-        ABS(CURRENT_DATE - COALESCE(ends_on, starts_on))
-      )) * 0.5
-  `
+/**
+ * The overview's Provisions section: the Entity's Provisions counted by root
+ * Category and sub-area, and three short lists. "Recent" and "upcoming" mix
+ * what the Entity has (dated Provisions) with what its administrations do
+ * (Initiatives), each ordered by one date: a Provision by the period citizens
+ * live with it, an Initiative by when it ended or, while open, by the date it
+ * was promised for.
+ */
+export async function getProvisionsSection(
+  entityId: string,
+  limit = 6
+): Promise<ProvisionsSection> {
+  const [tree, rows, plans] = await Promise.all([
+    db
+      .select({
+        id: categories.id,
+        key: categories.key,
+        parentId: categories.parentId,
+        title: categories.title,
+      })
+      .from(categories)
+      .orderBy(asc(categories.orderIndex)),
+    db
+      .select({
+        id: provisions.id,
+        slug: provisions.slug,
+        title: provisions.title,
+        categoryId: provisions.categoryId,
+        relevance: provisions.relevance,
+        startsOn: provisions.startsOn,
+        endsOn: provisions.endsOn,
+      })
+      .from(provisions)
+      .where(eq(provisions.entityId, entityId)),
+    db
+      .select({
+        id: initiatives.id,
+        slug: initiatives.slug,
+        title: initiatives.title,
+        categoryId: initiatives.categoryId,
+        targetOn: initiatives.targetOn,
+        endedOn: initiatives.endedOn,
+      })
+      .from(initiatives)
+      .where(eq(initiatives.entityId, entityId)),
+  ])
 
-  const rows = await db
-    .select({
-      id: provisions.id,
-      slug: provisions.slug,
-      title: provisions.title,
-      tagline: provisions.tagline,
-      icon: provisions.icon,
-      rootCategory: rootCategoryKey,
-      status: provisions.status,
-      relevance: provisions.relevance,
-      startsOn: provisions.startsOn,
-      endsOn: provisions.endsOn,
-      highlights: provisions.highlights,
-      score: scoreExpr,
-    })
-    .from(provisions)
-    .where(and(
-      eq(provisions.entityId, entityId),
-      or(
-        sql`${provisions.startsOn} IS NOT NULL`,
-        sql`${provisions.endsOn} IS NOT NULL`
-      )
-    ))
-    .orderBy(desc(scoreExpr))
+  // A Category's path from its root: [root, sub-area, …].
+  const byId = new Map(tree.map((c) => [c.id, c]))
+  const path = (id: string | null) => {
+    const out: typeof tree = []
+    for (
+      let c = id ? byId.get(id) : undefined;
+      c;
+      c = c.parentId ? byId.get(c.parentId) : undefined
+    )
+      out.unshift(c)
+    return out
+  }
 
-  const provisionIds = rows.map(r => r.id)
-  const typesByProvision = await getProvisionTypes(provisionIds)
+  const counts = new Map<string, number>()
+  for (const p of rows) {
+    const [root, area] = path(p.categoryId)
+    if (!root) continue
+    // A Provision on the root itself is counted in the root alone.
+    counts.set(root.id, (counts.get(root.id) ?? 0) + 1)
+    if (area) counts.set(area.id, (counts.get(area.id) ?? 0) + 1)
+  }
+  const roots = tree
+    .filter((c) => c.parentId === null)
+    .map((root) => ({
+      key: root.key,
+      title: root.title,
+      total: counts.get(root.id) ?? 0,
+      areas: tree
+        .filter((c) => c.parentId === root.id && counts.has(c.id))
+        .map((c) => ({ key: c.key, title: c.title, count: counts.get(c.id)! }))
+        .sort((a, b) => b.count - a.count),
+    }))
 
-  return rows.map(r => ({
-    ...r,
-    score: Number(r.score),
-    highlights: r.highlights as { items: Array<{ label: string; value: string }> } | null,
-    types: typesByProvision[r.id] || [],
-  }))
-}
-
-// Recent temporal provisions: ended before today, ordered by most recent first
-export async function getRecentTemporalProvisions(entityId: string, limit = 6): Promise<TemporalProvision[]> {
-  const all = await getTemporalProvisions(entityId)
+  const rootOf = (id: string | null) => path(id)[0]?.key ?? null
+  const provision = (p: (typeof rows)[number], date: string | null): SectionItem => ({
+    kind: 'provision',
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    root: rootOf(p.categoryId),
+    date,
+  })
+  const initiative = (i: (typeof plans)[number], date: string | null): SectionItem => ({
+    kind: 'initiative',
+    id: i.id,
+    slug: i.slug,
+    title: i.title,
+    root: rootOf(i.categoryId),
+    date,
+  })
   const today = new Date().toISOString().slice(0, 10)
-  return all
-    .filter(p => {
-      const end = p.endsOn ?? p.startsOn
-      return end && end < today
-    })
-    .sort((a, b) => {
-      const endA = a.endsOn ?? a.startsOn ?? ''
-      const endB = b.endsOn ?? b.startsOn ?? ''
-      return endB.localeCompare(endA)
-    })
-    .slice(0, limit)
-}
 
-// Upcoming temporal provisions: starts today or later, ordered by soonest first
-export async function getUpcomingTemporalProvisions(entityId: string, limit = 6): Promise<TemporalProvision[]> {
-  const all = await getTemporalProvisions(entityId)
-  const today = new Date().toISOString().slice(0, 10)
-  return all
-    .filter(p => {
-      const start = p.startsOn ?? p.endsOn
-      return start && start >= today
-    })
-    .sort((a, b) => {
-      const startA = a.startsOn ?? a.endsOn ?? ''
-      const startB = b.startsOn ?? b.endsOn ?? ''
-      return startA.localeCompare(startB)
-    })
+  const relevant = [...rows]
+    .sort((a, b) => (b.relevance ?? -1) - (a.relevance ?? -1) || a.title.localeCompare(b.title))
     .slice(0, limit)
+    .map((p) => provision(p, null))
+
+  const recent = [
+    ...rows
+      .filter((p) => (p.endsOn ?? p.startsOn ?? today) < today)
+      .map((p) => provision(p, p.endsOn ?? p.startsOn)),
+    ...plans.filter((i) => i.endedOn).map((i) => initiative(i, i.endedOn)),
+  ]
+    .sort((a, b) => b.date!.localeCompare(a.date!))
+    .slice(0, limit)
+
+  const upcoming = [
+    ...rows
+      .filter((p) => (p.startsOn ?? p.endsOn ?? '') >= today)
+      .map((p) => provision(p, p.startsOn ?? p.endsOn)),
+    ...plans.filter((i) => !i.endedOn).map((i) => initiative(i, i.targetOn)),
+  ]
+    // No promised date sorts last.
+    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+    .slice(0, limit)
+
+  return { total: rows.length, roots, relevant, recent, upcoming }
 }

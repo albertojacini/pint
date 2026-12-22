@@ -12,22 +12,14 @@ import { SectionL1, SectionL2 } from '@/components/custom-ui/section'
 import { Tags } from '@/components/custom-ui/tags'
 import { EntityClassificationBadge } from '@/components/custom-ui/classification-badge'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
-import { parseUrlSlug, idStartsWith, entityPath, initiativePath } from '@/lib/utils'
+import { parseUrlSlug, idStartsWith, entityPath } from '@/lib/utils'
 import { CouncilDots } from '@/components/administrations/council-dots'
 import { ExecutiveMembers } from '@/components/administrations/executive-members'
 import { ElectionsSection } from '@/components/administrations/election-cards'
 import { getEventsByEntity, getMostRelevantEventsByEntity } from '@/lib/actions/events'
 import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
-import { ProvisionsOverviewLoader } from '@/components/provisions/loaders'
-import { ProvisionCardExtraSmall } from '@/components/provisions/provision-cards'
-import {
-  getProvisionsByEntity,
-  getRecentTemporalProvisions,
-  getUpcomingTemporalProvisions,
-} from '@/lib/actions/provisions'
-import { getInitiativesByEntity, type InitiativeSummary } from '@/lib/actions/initiatives'
-import { InitiativeCardExtraSmall } from '@/components/initiatives/initiative-cards'
+import { ProvisionsSectionLoader } from '@/components/provisions/loaders'
 import { SectionInsight } from '@/components/custom-ui/section-insight'
 import { PageNavLayout, type PageNavSection } from '@/components/custom-ui/page-nav'
 import { getTranslations } from 'next-intl/server'
@@ -53,7 +45,6 @@ interface EntityPageProps {
 
 export default async function EntityPage({ params }: EntityPageProps) {
   const t = await getTranslations('entities')
-  const ti = await getTranslations('initiatives')
   const { slug: urlSlug } = await params
   const { idPrefix } = parseUrlSlug(urlSlug)
 
@@ -70,78 +61,6 @@ export default async function EntityPage({ params }: EntityPageProps) {
     getMostRelevantEventsByEntity(entity.id, 10),
   ])
 
-  const [provisions, recentProvisions, upcomingProvisions, entityInitiatives] = await Promise.all([
-    getProvisionsByEntity(entity.id),
-    getRecentTemporalProvisions(entity.id),
-    getUpcomingTemporalProvisions(entity.id),
-    getInitiativesByEntity(entity.id),
-  ])
-
-  // "Recent" and "upcoming" mix what the entity has (dated provisions) with
-  // what its administrations are doing (initiatives), ordered by one date each:
-  // a provision by the period citizens live with it, an initiative by when it
-  // ended or, while still open, by the date it was promised for.
-  type TimelineItem =
-    | { kind: 'provision'; date: string; provision: (typeof recentProvisions)[number] }
-    | { kind: 'initiative'; date: string; initiative: InitiativeSummary }
-
-  const recentItems: TimelineItem[] = [
-    ...recentProvisions.map((p) => ({
-      kind: 'provision' as const,
-      date: p.endsOn ?? p.startsOn ?? '',
-      provision: p,
-    })),
-    ...entityInitiatives
-      .filter((i) => i.endedOn)
-      .map((i) => ({ kind: 'initiative' as const, date: i.endedOn!, initiative: i })),
-  ]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 6)
-
-  const upcomingItems: TimelineItem[] = [
-    ...upcomingProvisions.map((p) => ({
-      kind: 'provision' as const,
-      date: p.startsOn ?? p.endsOn ?? '',
-      provision: p,
-    })),
-    ...entityInitiatives
-      .filter((i) => !i.endedOn)
-      // No promised date sorts last
-      .map((i) => ({ kind: 'initiative' as const, date: i.targetOn ?? '9999', initiative: i })),
-  ]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 6)
-
-  const renderTimelineItem = (item: TimelineItem) =>
-    item.kind === 'provision' ? (
-      <ProvisionCardExtraSmall
-        key={item.provision.id}
-        provision={{
-          title: item.provision.title,
-          type: item.provision.types[0]?.code ?? 'hosting',
-          icon: item.provision.icon,
-          rootCategory: item.provision.rootCategory,
-        }}
-      />
-    ) : (
-      <Link
-        key={item.initiative.id}
-        href={initiativePath(item.initiative.entity, item.initiative)}
-        className="block hover:bg-muted/30 transition-colors"
-      >
-        <InitiativeCardExtraSmall
-          labels={{ late: ti('late'), overBudget: ti('overBudget') }}
-          initiative={{
-            title: item.initiative.title,
-            avatarUrl: item.initiative.avatarUrl,
-            status: item.initiative.status,
-            statusLabel: item.initiative.status && ti(item.initiative.status),
-            late: item.initiative.verdict.timing === 'late',
-            overBudget: item.initiative.verdict.budget === 'over',
-          }}
-        />
-      </Link>
-    )
   const relationships = await getGroupedEntityRelationships(entity.id)
 
   // Fetch tags for this entity
@@ -352,42 +271,8 @@ export default async function EntityPage({ params }: EntityPageProps) {
             <SectionInsight content={insights.administration} className="mb-4" />
           )}
           <SectionL2>
-            <ProvisionsOverviewLoader entityId={entity.id} entitySlug={entity.slug} />
+            <ProvisionsSectionLoader entity={entity} />
           </SectionL2>
-          {provisions.length > 0 && (
-            <SectionL2 title={t('relevantProvisions')}>
-              <div className="overflow-x-auto">
-                <div className="grid grid-flow-col auto-cols-[180px] grid-rows-3 gap-x-4 gap-y-0 w-max">
-                  {provisions.slice(0, 6).map((p) => (
-                    <ProvisionCardExtraSmall
-                      key={p.title}
-                      provision={{
-                        title: p.title,
-                        type: p.types[0]?.code ?? 'regulation',
-                        icon: p.icon,
-                        rootCategory: p.rootCategory,
-                      }}
-                      className="max-w-[180px]"
-                    />
-                  ))}
-                </div>
-              </div>
-            </SectionL2>
-          )}
-          {(recentItems.length > 0 || upcomingItems.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {recentItems.length > 0 && (
-                <SectionL2 title={t('recentProvisions')}>
-                  {recentItems.map(renderTimelineItem)}
-                </SectionL2>
-              )}
-              {upcomingItems.length > 0 && (
-                <SectionL2 title={t('upcomingProvisions')}>
-                  {upcomingItems.map(renderTimelineItem)}
-                </SectionL2>
-              )}
-            </div>
-          )}
 
           <SectionL2 title={t('community')}>
             <p className="text-xs text-muted-foreground italic">{t('comingSoon')}</p>

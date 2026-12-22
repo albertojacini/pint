@@ -225,34 +225,3 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
     </div>
   )
 }
-
-// ── Extra Small ──────────────────────────────────────────────────────
-
-interface ProvisionCardExtraSmallProps {
-  provision: {
-    title: string
-    type: string // primary provision type code (e.g. 'taxation', 'regulation')
-    icon?: ProvisionIconSpec | null
-    rootCategory?: string | null
-  }
-  className?: string
-}
-
-export function ProvisionCardExtraSmall({ provision, className }: ProvisionCardExtraSmallProps) {
-  const dotColor = getProvisionTypeColor(provision.type)
-
-  return (
-    <div className={cn('flex items-center gap-1.5 py-0.5', className)}>
-      <span
-        className="w-2 h-2 rounded-full shrink-0"
-        style={{ backgroundColor: dotColor }}
-      />
-      {provision.icon ? (
-        <ProvisionIcon icon={provision.icon} root={provision.rootCategory ?? null} size={16} />
-      ) : (
-        <div className="w-4 h-4 rounded bg-muted shrink-0" />
-      )}
-      <span className="text-xs truncate">{provision.title}</span>
-    </div>
-  )
-}
