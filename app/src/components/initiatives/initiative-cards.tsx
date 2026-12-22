@@ -52,42 +52,6 @@ function Verdict({
   return <span className="text-amber-600">{marks.join(', ')}</span>
 }
 
-// ── Extra Small ──────────────────────────────────────────────────────
-// One line: status dot, avatar, title, then status and verdict in words.
-// Sits next to ProvisionCardExtraSmall in mixed lists; the status wording is
-// what tells an initiative from a provision of the same name.
-
-interface InitiativeCardExtraSmallProps {
-  initiative: InitiativeCardData
-  labels: VerdictLabels
-  className?: string
-}
-
-export function InitiativeCardExtraSmall({
-  initiative,
-  labels,
-  className,
-}: InitiativeCardExtraSmallProps) {
-  const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl ?? null)
-
-  return (
-    <div className={cn('flex items-center gap-1.5 py-0.5', className)}>
-      <StatusDot status={initiative.status} />
-      {mediaUrl ? (
-        <img src={mediaUrl} alt="" className="w-4 h-4 rounded object-cover shrink-0" />
-      ) : (
-        <div className="w-4 h-4 rounded bg-muted shrink-0" />
-      )}
-      <span className="text-xs truncate">{initiative.title}</span>
-      <span className="text-xs text-muted-foreground whitespace-nowrap ml-auto">
-        {initiative.statusLabel}
-        {initiative.statusLabel && (initiative.late || initiative.overBudget) && ' · '}
-        <Verdict initiative={initiative} labels={labels} />
-      </span>
-    </div>
-  )
-}
-
 // ── Row ──────────────────────────────────────────────────────────────
 // For the list of initiatives that target a provision: says what the
 // initiative does to it, whose initiative it is, and how it is going.
