@@ -63,7 +63,7 @@ export function TrendChart({
           {years[0]}–{years[years.length - 1]}
         </span>
         <span
-          className={`text-[10px] font-medium ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}
+          className={`text-[10px] font-medium ${change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}
         >
           {trendSign}
           {change.toFixed(1)}%
@@ -91,7 +91,7 @@ export function TrendChartInline({
       </div>
       <span className="text-sm font-bold w-16 text-right">{formatCompact(latest)}</span>
       <span
-        className={`text-xs font-medium w-14 text-right ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}
+        className={`text-xs font-medium w-14 text-right ${change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}
       >
         {trendSign}
         {change.toFixed(1)}%

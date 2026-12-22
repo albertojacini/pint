@@ -83,8 +83,8 @@ export function EssentialStats({ population, stats }: EssentialStatsProps) {
       <div className="grid grid-cols-4 md:grid-cols-12 gap-3">
         {items.map((item) => (
           <div key={item.label}>
-            <div className="text-[10px] text-gray-400">{item.label}</div>
-            <div className="text-xs font-medium text-gray-800">{item.value}</div>
+            <div className="text-[10px] text-gray-400 dark:text-muted-foreground">{item.label}</div>
+            <div className="text-xs font-medium text-gray-800 dark:text-foreground">{item.value}</div>
           </div>
         ))}
       </div>

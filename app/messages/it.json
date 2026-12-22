@@ -15,7 +15,8 @@
     "requestAccess": "Richiedi Accesso",
     "home": "Home",
     "search": "Cerca",
-    "more": "Altro"
+    "more": "Altro",
+    "switchTheme": "Passa dal tema chiaro a quello scuro e viceversa"
   },
   "footer": {
     "about": "Chi siamo",

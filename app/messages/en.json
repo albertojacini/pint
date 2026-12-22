@@ -15,7 +15,8 @@
     "requestAccess": "Request Access",
     "home": "Home",
     "search": "Search",
-    "more": "More"
+    "more": "More",
+    "switchTheme": "Switch between light and dark"
   },
   "footer": {
     "about": "About",

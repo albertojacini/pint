@@ -125,8 +125,6 @@ export function ElectionsSection({
 
   return (
     <div>
-      <h4 className="text-sm font-medium text-muted-foreground mb-2">Elezioni</h4>
-
       {/* Next election */}
       {nextElection && <NextElectionCard date={nextElection.date} />}
 

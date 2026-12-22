@@ -1,7 +1,7 @@
 ---
 name: lab
 description: Prototype UI in Storybook's lab - start a design question (new, or from a shipped component), build and revise its variants, then close it by promoting the winner to components/ or dropping it, and archive it. Use when the user wants to explore, prototype or compare UI designs, try variants of a component, promote a lab variant, or archive a lab question.
-argument-hint: start <question> | iterate <question> | close <question>
+argument-hint: start <question>, <style of the first proposal> | iterate <question> | close <question>
 ---
 
 Storybook has three groups, each a place in `app/src/`:
@@ -11,6 +11,15 @@ Storybook has three groups, each a place in `app/src/`:
 - `Archive/…`: closed questions, `lab/_archive/<YYYY-MM-DD>-<question>/`, still rendered. One that stops compiling is deleted (git keeps it).
 
 Imports: nothing outside `lab/` imports from it; `fixtures/` (the Milano snapshot, refreshed with `pnpm lab:snapshot`, `--prod` reads prod read-only) is imported only by `lab/` and `*.stories.tsx`. The lab may import from `components/`. Lint enforces all of this.
+
+## Where to open it
+
+Usually this runs in a separate worktree, and its stories exist only there. On every invocation, tell the user up front, and again at each handover, where to open Storybook. Give both, filled in, never as placeholders:
+
+- the command, with the absolute path of the current checkout: `cd <checkout>/app && pnpm storybook`
+- the link to the story: `http://localhost:6006/?path=/story/lab-<question>--<story>` (a new question's link comes with its handover, once the story exists)
+
+Every checkout uses port 6006. Check what holds it (`lsof -nP -iTCP:6006 -sTCP:LISTEN`, then `lsof -a -p <pid> -d cwd`): if it is this checkout, say it is already running and give only the link; if it is another one, give `pnpm storybook -p <free port>` and that port in the link.
 
 ## A question's folder
 
@@ -27,15 +36,17 @@ Stories: title `Lab/<Question title>`. The file lists its variants as `LabVarian
 
 ## start
 
+The user must describe the style of the first proposal (its look, its layout, or a reference to follow). **Without a description, stop**: create nothing, propose nothing, don't pick one yourself; ask for it and wait. Naming the question or the page to work on is not a description.
+
 1. Name the question in a few words (`topic-overview`, not `new-cards`) and create its folder and `data.ts`.
-2. Reworking a shipped component? Variant A imports it unchanged from `components/` and renders it with props built from `data.ts`: the baseline, always what ships. Each new variant starts as a copy of that component in the folder, edited freely.
-3. Continue with iterate.
+2. Reworking a shipped component? Variant A imports it unchanged from `components/` and renders it with props built from `data.ts`: the baseline, always what ships. The proposal starts as a copy of that component in the folder, edited freely.
+3. Build **one** simple proposal, following the user's description, then continue with iterate. The baseline doesn't count as a proposal.
 
 ## iterate
 
-1. Write or revise variants. Use the `frontend-design` skill for their look.
+1. Write or revise the variants the user asked for, and no others: further ideas are offered in words. Use the `frontend-design` skill for their look.
 2. From `app/`: `pnpm build-storybook`. Serve `storybook-static/`, screenshot the new variants (single story and `Compare · Phone`), fix what looks wrong.
-3. Hand over: the letters, each one's idea, and what to compare.
+3. Hand over: the letters, each one's idea, what to compare, and where to open it.
 
 ## close
 

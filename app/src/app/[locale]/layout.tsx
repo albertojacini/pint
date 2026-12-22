@@ -9,6 +9,7 @@ import { Navbar } from '@/components/navigation/navbar'
 import { EarlyPreviewBanner } from '@/components/navigation/early-preview-banner'
 import { Footer } from '@/components/navigation/footer'
 import { BottomNav } from '@/components/navigation/bottom-nav'
+import { themeScript } from '@/lib/theme'
 
 const notoSans = Noto_Sans({ subsets: ['latin'] })
 
@@ -52,7 +53,11 @@ export default async function LocaleLayout({
   const messages = await getMessages()
 
   return (
-    <html lang={locale}>
+    // The theme script changes <html> before React sees it.
+    <html lang={locale} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className={notoSans.className}>
         <NextIntlClientProvider messages={messages}>
           <Navbar />
