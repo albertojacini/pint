@@ -5,7 +5,7 @@ import { CommentThread } from './comment-thread'
 import { CommentForm } from './comment-form'
 import { ProposalVotePanel } from './proposal-vote-panel'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
-import { SectionL2Title } from '@/components/custom-ui/typography'
+import { PageTitle, SectionL2Title } from '@/components/custom-ui/typography'
 
 interface PostDetailProps {
   post: PostDetailType
@@ -32,7 +32,7 @@ export function PostDetail({ post, userId }: PostDetailProps) {
             <span className="text-xs text-muted-foreground">Pinned</span>
           )}
         </div>
-        <h1 className="text-xl font-semibold">{post.title}</h1>
+        <PageTitle>{post.title}</PageTitle>
         <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{post.authorName || 'Anonymous'}</span>
           <span>{new Date(post.createdAt).toLocaleDateString()}</span>

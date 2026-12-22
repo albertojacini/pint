@@ -18,7 +18,7 @@ import { eq, and, inArray } from 'drizzle-orm'
 import { ProvisionClassificationBadge } from '@/components/custom-ui/classification-badge'
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL1 } from '@/components/custom-ui/section'
-import { PageTitle } from '@/components/custom-ui/typography'
+import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/utils'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { rootCategoryKey } from '@/lib/db/root-category'
@@ -459,9 +459,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                 <RelevanceDots score={provision.relevance} size="md" />
               </div>
             </div>
-            <p className="text-muted-foreground">
-              {provision.tagline || 'No description available'}
-            </p>
+            <Lead>{provision.tagline || 'No description available'}</Lead>
           </div>
         </div>
       </div>

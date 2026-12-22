@@ -18,7 +18,7 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header className={cn('mb-8', className)}>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <PageTitle>{title}</PageTitle>
         {action}
       </div>

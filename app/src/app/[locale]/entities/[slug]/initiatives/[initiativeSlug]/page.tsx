@@ -3,7 +3,7 @@ import { getTranslations, getFormatter, getLocale } from 'next-intl/server'
 import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
 import { SectionL1 } from '@/components/custom-ui/section'
-import { PageTitle } from '@/components/custom-ui/typography'
+import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordSources } from '@/components/sources/record-sources'
@@ -77,7 +77,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
           )}
           <div className="flex-1">
             <PageTitle>{initiative.title}</PageTitle>
-            {initiative.tagline && <p className="text-muted-foreground">{initiative.tagline}</p>}
+            {initiative.tagline && <Lead>{initiative.tagline}</Lead>}
             <InitiativeFacts facts={facts} marks={marks} className="mt-1" />
           </div>
         </div>

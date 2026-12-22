@@ -116,7 +116,7 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
                   {effectGoals.length > 0 && (
                     <CardContent>
                       <Separator className="mb-4" />
-                      <h3 className="font-semibold mb-3 flex items-center gap-2">
+                      <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
                         <ArrowRight className="w-4 h-4" />
                         {t('contributesToGoals')}
                       </h3>
