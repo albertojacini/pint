@@ -6,7 +6,7 @@
 // Milano comes from the snapshot (prod, two roots swept so far, half of the
 // Provisions still without icon, status or tagline). The other datasets are
 // built from it: empty, huge and odd.
-import snapshot from '../fixtures/comune-di-milano.json'
+import snapshot from '@/fixtures/comune-di-milano.json'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 
 export type TreeProvision = {

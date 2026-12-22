@@ -27,6 +27,7 @@
     "research": "node tooling/scripts/research/cli.mjs",
     "enrichment": "node tooling/scripts/enrichment/cli.mjs",
     "lab:snapshot": "node tooling/scripts/lab/snapshot.mjs",
+    "lab:archive": "node tooling/scripts/lab/archive.mjs",
     "evaluation": "node tooling/scripts/inventory/evaluation/cli.mjs",
     "db:studio": "pnpm --filter @pint/app run db:studio",
     "docker:up": "docker compose -f infra/docker/compose.dev.yml up -d",

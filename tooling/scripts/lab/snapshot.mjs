@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * `pnpm lab:snapshot`: write an Entity's data as JSON into the lab's fixtures
- * folder, for Storybook variants to draw from. `--help` prints the text below.
+ * `pnpm lab:snapshot`: write an Entity's data as JSON into app/src/fixtures,
+ * for Storybook stories (lab variants and component stories) to draw from. `--help` prints the text below.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { resolveTarget, describeTarget, connect } from '../db/target.mjs'
 import { one, all } from '../db/sql.mjs'
 
-const FIXTURES = fileURLToPath(new URL('../../../app/src/lab/fixtures', import.meta.url))
+const FIXTURES = fileURLToPath(new URL('../../../app/src/fixtures', import.meta.url))
 
 export const HELP = `pnpm lab:snapshot [options]
 
@@ -25,7 +25,7 @@ data write the same bytes. Only reads: never writes to the database.
 Options
 
   --entity <slug>  The Entity. Default: comune-di-milano.
-  --out <dir>      Where to write. Default: app/src/lab/fixtures.
+  --out <dir>      Where to write. Default: app/src/fixtures.
   --prod           Read production, from .env.prod, in a read-only
                    transaction. Default: the local database.
   --help           Print this.

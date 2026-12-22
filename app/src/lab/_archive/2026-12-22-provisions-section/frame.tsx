@@ -3,7 +3,7 @@
 // odd cases.
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { LabFrame } from '../frame'
+import { LabFrame } from '../../frame'
 import { datasets, type DatasetName, type Section } from './data'
 
 const Dataset = createContext<Section>(datasets.Full)
