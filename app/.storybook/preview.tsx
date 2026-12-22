@@ -1,13 +1,29 @@
 import React from 'react'
 import type { Preview } from '@storybook/nextjs'
 import '../src/app/globals.css'
+import { NextIntlClientProvider } from 'next-intl'
 import { PHONE } from '../src/lab/frame'
+import messages from '../messages/en.json'
 
 const preview: Preview = {
   // A Docs page per question, showing each variant's idea line (its story description).
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
+    options: {
+      // Components, then Lab, then Archive (newest first). Storybook evaluates
+      // this function's source on its own, as plain JS: no types, nothing from
+      // outside it.
+      // @ts-expect-error the parameters are untyped on purpose (see above)
+      storySort: (a, b) => {
+        const groups = ['Components', 'Lab', 'Archive']
+        const ga = groups.indexOf(a.title.split('/')[0])
+        const gb = groups.indexOf(b.title.split('/')[0])
+        if (ga !== gb) return ga - gb
+        if (a.title === b.title) return 0
+        return ga === 2 ? b.title.localeCompare(a.title) : a.title.localeCompare(b.title)
+      },
+    },
     viewport: {
       // `phone` is the size every Compare · Phone column uses.
       options: {
@@ -25,7 +41,12 @@ const preview: Preview = {
         link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap'
         document.head.appendChild(link)
       }
-      return <Story />
+      // Components use next-intl (its Link, translations): English, as on the site.
+      return (
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <Story />
+        </NextIntlClientProvider>
+      )
     },
   ],
 }

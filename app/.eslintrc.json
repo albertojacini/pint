@@ -8,12 +8,32 @@
           {
             "group": ["@/lab", "@/lab/*", "**/lab", "**/lab/*"],
             "message": "The lab (src/lab) is throwaway: nothing outside it may import from it. Promote a chosen variant into components/ instead."
+          },
+          {
+            "group": ["@/fixtures", "@/fixtures/*", "**/fixtures", "**/fixtures/*"],
+            "message": "The fixtures (src/fixtures) are for stories only: the lab and *.stories.tsx files."
           }
         ]
       }
     ]
   },
   "overrides": [
+    {
+      "files": ["src/**/*.stories.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/lab", "@/lab/*", "**/lab", "**/lab/*"],
+                "message": "The lab (src/lab) is throwaway: nothing outside it may import from it. Promote a chosen variant into components/ instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": ["src/lab/**", ".storybook/**"],
       "rules": { "no-restricted-imports": "off" }

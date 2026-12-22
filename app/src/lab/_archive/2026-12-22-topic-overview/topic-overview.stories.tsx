@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/nextjs'
-import { CompareDesktop, ComparePhone, variantStory, type LabVariant } from '../frame'
+import { CompareDesktop, ComparePhone, variantStory, type LabVariant } from '../../frame'
 import { milanCasa } from './data'
 import * as A from './a-front-page'
 import * as B from './b-impact-map'
 import * as C from './c-cards'
 import * as D from './d-masonry'
 
-const meta: Meta = { title: 'Lab/Topic overview' }
+const meta: Meta = { title: 'Archive/2026-12-22 · Topic overview' }
 export default meta
 type Story = StoryObj
 

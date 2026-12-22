@@ -48,22 +48,12 @@ IMPORTANT: This is an early stage project:
 
 - **Storybook**: `cd app && pnpm storybook`
 
-### Prototyping: the lab
+### Storybook: components, lab, archive
 
-Storybook is the lab and nothing else: it reads stories only from `app/src/lab/`. All UI prototyping happens there, never in app routes, `components/` or loose files.
+Storybook has three groups: `Components/` (shipped components, stories beside them in `components/<domain>/`), `Lab/` (open design questions, `src/lab/<question>/`) and `Archive/` (closed ones, `src/lab/_archive/<date>-<question>/`, archived with `pnpm lab:archive`).
 
-- **One design question = one kebab-case folder** in `app/src/lab/` (e.g. `lab/topic-overview/`), holding:
-  - `data.ts`: by default derived from the snapshot (a selection, plus hand-written edge cases: empty, huge, odd); it may be wholly hand-written when the snapshot lacks the shape (the two migrated questions are).
-  - `frame.tsx` (optional): the question's shared frame. Without one, use `LabFrame` from `lab/frame.tsx` (the app's page width, padding, fonts and tokens).
-  - One file per variant, `<letter>-<kebab-name>.tsx` (e.g. `b-impact-map.tsx`), whose opening line is `export const idea = '…'`: one sentence stating its idea. A variant derives its own props from the data, and may use its own palette, type, motion and any graphics or animation library.
-  - One `<question>.stories.tsx`.
-  - Any other files the variants share (e.g. `shared.tsx` for helpers and small components).
-- **Letter IDs are permanent**: never renamed or reused. A revision keeps its letter, a substantially different take gets a new one.
-- **Stories**: title `Lab/<Question title>`. One story per variant, exported `<ID>_<PascalName>`, named with the literal `<ID> · <Name>` (Storybook reads names statically). The file lists its variants as `LabVariant`s (`{ id, name, idea, render }`, `idea` imported from the variant file) and builds each single story with `variantStory`: `export const B_ImpactMap: Story = { name: 'B · Impact map', ...variantStory(variants, 'B') }` (a question with its own frame passes it third). The idea shows on the question's Docs page and in the Compare views. Plus `Compare_Desktop` (`Compare · Desktop`) and `Compare_Phone` (`Compare · Phone`), built with `CompareDesktop` / `ComparePhone` from `lab/frame.tsx`. `ComparePhone` renders each variant in a phone-sized iframe, so breakpoints behave as on a phone.
-- **Data**: variants draw from the Milano snapshot in `app/src/lab/fixtures/`, refreshed with `pnpm lab:snapshot` (local seeded DB; `--prod` reads prod, read-only). Committed, deterministic, domain-shaped.
-- **Nothing outside `src/lab/` imports from it.** Lint enforces this.
-- **Promote, then delete**: when a variant is chosen, rebuild it as a real presentation component in `components/<domain>/` (see Component Architecture) and delete the question folder. Git keeps the losing variants.
-- **Agent loop**: build the variant, run `pnpm build-storybook` (from `app/`), check a screenshot of the variant in Storybook, then hand it over.
+- All UI prototyping happens in the lab, never in app routes, `components/` or loose files. Prototyping, promoting a variant and archiving follow the `lab` skill.
+- Nothing outside `src/lab/` imports from it; `src/fixtures/` (the Milano snapshot, `pnpm lab:snapshot`) is imported only by the lab and `*.stories.tsx`. Lint enforces both.
 
 ### Component Architecture
 

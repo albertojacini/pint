@@ -7,7 +7,7 @@
 // because the product does not hold it yet: the counts of the twelve roots
 // not swept, every list (relevance, tags) and every number beside an item
 // (riders, fees, days). They are there to judge the look, not to be believed.
-import snapshot from '../fixtures/comune-di-milano.json'
+import snapshot from '@/fixtures/comune-di-milano.json'
 
 export type Area = { key: string; title: string; count: number }
 export type Root = { key: string; title: string; total: number; areas: Area[] }
