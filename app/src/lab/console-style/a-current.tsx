@@ -17,7 +17,7 @@ import { RuledSection, RuledSubsection } from '@/components/custom-ui/ruled-sect
 import { PageHeader, SectionL1 } from '@/components/custom-ui/section'
 import { SectionInsight } from '@/components/custom-ui/section-insight'
 import { Tags } from '@/components/custom-ui/tags'
-import { PageTitle } from '@/components/custom-ui/typography'
+import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { EntityActions } from '@/components/entities/entity-actions'
 import { EssentialStats } from '@/components/entities/essential-stats'
 import { FinancialTrends } from '@/components/entities/financial-overview'
@@ -114,13 +114,10 @@ function Overview() {
         id="administration"
         title={t('administration')}
         action={viewAll(`${base}/provisions`)}
-        intro={
-          <div className="space-y-4">
-            {insight('administration')}
-            <ProvisionsSection {...entity.provisions} />
-          </div>
-        }
-      />
+        intro={insight('administration')}
+      >
+        <ProvisionsSection {...entity.provisions} />
+      </RuledSection>
       {financials && (
         <RuledSection
           id="financials"
@@ -237,7 +234,7 @@ function Provision() {
                 <RelevanceDots score={null} size="md" />
               </div>
             </div>
-            <p className="text-muted-foreground">{provision.tagline || 'No description available'}</p>
+            <Lead>{provision.tagline || 'No description available'}</Lead>
           </div>
         </div>
       </div>

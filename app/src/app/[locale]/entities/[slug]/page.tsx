@@ -259,13 +259,10 @@ export default async function EntityPage({ params }: EntityPageProps) {
         id="administration"
         title={t('administration')}
         action={viewAll(`/entities/${urlSlug}/provisions`)}
-        intro={
-          <div className="space-y-4">
-            {insight(insights?.administration)}
-            <ProvisionsSectionLoader entity={entity} />
-          </div>
-        }
-      />
+        intro={insight(insights?.administration)}
+      >
+        <ProvisionsSectionLoader entity={entity} />
+      </RuledSection>
 
       {entity.financialOverview && (
         <RuledSection

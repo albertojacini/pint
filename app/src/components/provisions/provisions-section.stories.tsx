@@ -73,6 +73,19 @@ export const Milano: Story = {
   },
 }
 
+export const Dark: Story = {
+  args: Milano.args,
+  decorators: [
+    (Story) => (
+      <div className="dark">
+        <div className="min-h-screen bg-background text-foreground">
+          <Story />
+        </div>
+      </div>
+    ),
+  ],
+}
+
 /** Nothing swept yet: every root greyed out, no lists. */
 export const Empty: Story = {
   args: { title: 'Provisions', total: 0, roots: roots(() => 0), lists: [] },
