@@ -73,7 +73,7 @@ export function PageNavBar({ sections, className }: PageNavProps) {
 
   return (
     <nav
-      className={cn('sticky top-14 z-40 bg-background py-2', className)}
+      className={cn('sticky top-11 z-40 bg-background py-2', className)}
       style={{ boxShadow: '0 0 0 100vmax hsl(var(--background))', clipPath: 'inset(0 -100vmax)' }}
     >
       <div className="flex gap-5 overflow-x-auto no-scrollbar">
@@ -108,7 +108,7 @@ export function PageNavLayout({ sections, children, className }: PageNavLayoutPr
   return (
     <>
       {/* Mobile: sticky horizontal strip */}
-      <div className="lg:hidden sticky top-14 z-40 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b border-border">
+      <div className="lg:hidden sticky top-11 z-40 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-sm border-b border-border">
         <div className="flex gap-3 overflow-x-auto no-scrollbar">
           {sections.map((section) => (
             <a
@@ -132,7 +132,7 @@ export function PageNavLayout({ sections, children, className }: PageNavLayoutPr
 
         {/* Desktop sidebar */}
         <aside className="hidden lg:block">
-          <div className="sticky top-20">
+          <div className="sticky top-16">
             <PageNav sections={sections} />
           </div>
         </aside>

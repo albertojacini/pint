@@ -39,10 +39,10 @@ export function ThemeSwitch() {
       onClick={toggle}
       aria-label={t('switchTheme')}
       title={t('switchTheme')}
-      className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors dark:text-foreground/80 dark:hover:bg-muted"
+      className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-md transition-colors"
     >
-      <Moon className="w-5 h-5 dark:hidden" />
-      <Sun className="hidden w-5 h-5 dark:block" />
+      <Moon className="w-4 h-4 dark:hidden" />
+      <Sun className="hidden w-4 h-4 dark:block" />
     </button>
   )
 }

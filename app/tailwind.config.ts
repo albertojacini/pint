@@ -17,6 +17,11 @@ const config: Config = {
       },
     },
     extend: {
+      // One face for everything: Geist Mono, set by app/[locale]/layout.tsx (Storybook: preview.tsx).
+      fontFamily: {
+        sans: ['var(--font-geist-mono)', 'ui-monospace', 'Menlo', 'Consolas', 'monospace'],
+        mono: ['var(--font-geist-mono)', 'ui-monospace', 'Menlo', 'Consolas', 'monospace'],
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
@@ -67,6 +72,7 @@ const config: Config = {
           DEFAULT: 'hsl(var(--neutral))',
           light: 'hsl(var(--neutral-light))',
         },
+        notice: 'hsl(var(--notice))',
         link: 'hsl(var(--link))',
         rule: 'hsl(var(--rule))',
         tag: {

@@ -3,26 +3,28 @@
 @tailwind utilities;
 
 @layer base {
+  /* Tinted greys, one link color. `card`, `muted` and `secondary` are the one
+     fill boxes and bars have; `accent` is what is pointed at or picked. */
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 20%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 20%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 20%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --background: 240 27% 98%;
+    --foreground: 235 15% 16%;
+    --card: 240 20% 95%;
+    --card-foreground: 235 15% 16%;
+    --popover: 240 27% 98%;
+    --popover-foreground: 235 15% 16%;
+    --primary: 235 15% 16%;
+    --primary-foreground: 240 27% 98%;
+    --secondary: 240 20% 95%;
+    --secondary-foreground: 235 15% 16%;
+    --muted: 240 20% 95%;
+    --muted-foreground: 232 10% 45%;
+    --accent: 232 61% 93%;
+    --accent-foreground: 235 15% 16%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 0 0% 20%;
+    --border: 235 19% 89%;
+    --input: 235 19% 89%;
+    --ring: 232 49% 50%;
     --radius: 0.5rem;
 
     /* Semantic status colors */
@@ -31,6 +33,7 @@
     --negative: 0 84% 60%;
     --negative-light: 0 91% 71%;
     --warning: 45 93% 47%;
+    --notice: 39 100% 27%; /* warning, as text */
     --warning-light: 45 93% 58%;
     --neutral: 220 9% 46%;
     --neutral-light: 220 14% 96%;
@@ -46,33 +49,33 @@
     --tag-slate: 215 20% 50%;
 
     /* Link color */
-    --link: 220 45% 50%;
+    --link: 232 49% 50%;
 
     /* The lines between a page's sections (custom-ui/ruled-section) */
-    --rule: 0 0% 64%;
+    --rule: 233 11% 68%;
   }
 
   .dark {
     color-scheme: dark;
-    --background: 0 0% 6%;
-    --foreground: 0 0% 90%;
-    --card: 0 0% 6%;
-    --card-foreground: 0 0% 90%;
-    --popover: 0 0% 9%;
-    --popover-foreground: 0 0% 90%;
-    --primary: 0 0% 95%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 15%;
-    --secondary-foreground: 0 0% 90%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 60%;
-    --accent: 0 0% 15%;
-    --accent-foreground: 0 0% 90%;
+    --background: 233 14% 12%;
+    --foreground: 232 27% 94%;
+    --card: 235 14% 15%;
+    --card-foreground: 232 27% 94%;
+    --popover: 235 14% 15%;
+    --popover-foreground: 232 27% 94%;
+    --primary: 232 27% 94%;
+    --primary-foreground: 233 14% 12%;
+    --secondary: 235 14% 15%;
+    --secondary-foreground: 232 27% 94%;
+    --muted: 235 14% 15%;
+    --muted-foreground: 232 11% 61%;
+    --accent: 231 30% 27%;
+    --accent-foreground: 232 27% 94%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
-    --border: 0 0% 20%;
-    --input: 0 0% 20%;
-    --ring: 0 0% 83%;
+    --border: 231 12% 22%;
+    --input: 231 12% 22%;
+    --ring: 231 84% 81%;
 
     /* Semantic status colors (dark mode) */
     --positive: 84 81% 44%;
@@ -80,6 +83,7 @@
     --negative: 0 62% 50%;
     --negative-light: 0 91% 60%;
     --warning: 45 93% 47%;
+    --notice: 39 70% 64%; /* warning, as text */
     --warning-light: 45 93% 58%;
     --neutral: 220 13% 69%;
     --neutral-light: 220 14% 20%;
@@ -95,9 +99,9 @@
     --tag-slate: 215 20% 60%;
 
     /* Link color (dark mode - lighter for visibility) */
-    --link: 220 45% 65%;
+    --link: 231 84% 81%;
 
-    --rule: 0 0% 36%;
+    --rule: 231 10% 39%;
   }
 }
 
@@ -129,10 +133,5 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
-  }
-
-  /* System monospace for data-forward elements */
-  .font-mono-ui {
-    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
   }
 }

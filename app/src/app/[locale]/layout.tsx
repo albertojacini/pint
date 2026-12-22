@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Noto_Sans } from 'next/font/google'
+import { Geist_Mono } from 'next/font/google'
 import { notFound } from 'next/navigation'
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages, getTranslations } from 'next-intl/server'
@@ -11,7 +11,7 @@ import { Footer } from '@/components/navigation/footer'
 import { BottomNav } from '@/components/navigation/bottom-nav'
 import { themeScript } from '@/lib/theme'
 
-const notoSans = Noto_Sans({ subsets: ['latin'] })
+const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export async function generateMetadata({
   params,
@@ -54,11 +54,11 @@ export default async function LocaleLayout({
 
   return (
     // The theme script changes <html> before React sees it.
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} className={geistMono.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={notoSans.className}>
+      <body>
         <NextIntlClientProvider messages={messages}>
           <Navbar />
           <EarlyPreviewBanner />

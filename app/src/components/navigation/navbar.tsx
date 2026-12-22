@@ -38,31 +38,31 @@ export function Navbar() {
   };
 
   return (
-    <nav className="sticky top-0 z-50 bg-white border-b border-gray-200 dark:bg-background dark:border-border">
+    <nav className="sticky top-0 z-50 bg-card border-b">
       <div className="container">
-        <div className="flex items-center justify-between h-14">
+        <div className="flex items-center justify-between h-11">
           {/* Left Section: Logo */}
           <Logo />
 
           {/* Right Section */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <LocaleSwitcher />
             <ThemeSwitch />
 
             {/* Search Icon */}
-            <Link href="/search" className="p-2 hover:bg-gray-100 rounded-lg transition-colors dark:hover:bg-muted">
-              <Search className="w-5 h-5 text-gray-600 dark:text-foreground/80" />
+            <Link href="/search" className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-md transition-colors">
+              <Search className="w-4 h-4" />
             </Link>
 
             {/* Hamburger Menu */}
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors dark:hover:bg-muted"
+              className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-md transition-colors"
             >
               {isMenuOpen ? (
-                <X className="w-6 h-6 text-gray-600 dark:text-foreground/80" />
+                <X className="w-5 h-5" />
               ) : (
-                <Menu className="w-6 h-6 text-gray-600 dark:text-foreground/80" />
+                <Menu className="w-5 h-5" />
               )}
             </button>
           </div>
@@ -71,47 +71,47 @@ export function Navbar() {
 
       {/* Mobile Menu */}
       {isMenuOpen && (
-        <div className="border-t border-gray-200 bg-white dark:border-border dark:bg-background">
-          <div className="container py-4 space-y-2">
+        <div className="border-t bg-card">
+          <div className="container py-2 text-sm">
             <Link
               href="/entities"
               onClick={() => setIsMenuOpen(false)}
-              className="block px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors dark:text-foreground/90 dark:hover:bg-muted"
+              className="block -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
             >
               {t("entities")}
             </Link>
             <Link
               href="/ideas"
               onClick={() => setIsMenuOpen(false)}
-              className="block px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors dark:text-foreground/90 dark:hover:bg-muted"
+              className="block -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
             >
               {t("ideas")}
             </Link>
             <Link
               href="/projects"
               onClick={() => setIsMenuOpen(false)}
-              className="block px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors dark:text-foreground/90 dark:hover:bg-muted"
+              className="block -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
             >
               {t("projects")}
             </Link>
             <Link
               href="/how-it-works"
               onClick={() => setIsMenuOpen(false)}
-              className="flex items-center gap-2 px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors dark:text-foreground/90 dark:hover:bg-muted"
+              className="flex items-center gap-2 -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
             >
               <Info className="w-4 h-4" />
               {t("howItWorks")}
             </Link>
 
-            <div className="border-t border-gray-100 pt-4 mt-4 space-y-2 dark:border-border">
+            <div className="border-t pt-2 mt-2">
               {user ? (
                 <>
-                  <div className="px-4 py-2 text-sm text-gray-500 dark:text-muted-foreground">
+                  <div className="py-2 text-xs text-muted-foreground">
                     {t("loggedAs", { email: user.email ?? "" })}
                   </div>
                   <button
                     onClick={handleLogout}
-                    className="flex items-center gap-2 w-full px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors font-medium dark:text-foreground/90 dark:hover:bg-muted"
+                    className="flex items-center gap-2 w-[calc(100%+1rem)] -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
                     {t("logOut")}
@@ -122,7 +122,7 @@ export function Navbar() {
                   <Link
                     href="/signup"
                     onClick={() => setIsMenuOpen(false)}
-                    className="block px-4 py-3 bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors font-medium text-center"
+                    className="block my-2 px-3 py-2 bg-link text-background hover:bg-link/90 rounded-md transition-colors font-medium text-center"
                   >
                     {t("requestAccess")}
                   </Link>

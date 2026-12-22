@@ -3,6 +3,7 @@
 // below its line; only space separates it from what follows. No other lines.
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { SectionL1Title, SectionL2Title } from './typography'
 
 /** Spans the screen from inside the page's container, without widening the page: a clipped shadow. */
 const Rule = ({ thick }: { thick?: boolean }) => (
@@ -29,7 +30,7 @@ export function RuledSection({ id, title, action, intro, children }: RuledSectio
       <Rule thick />
       <div className="pb-10 pt-2">
         <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-[17px] font-semibold leading-6">{title}</h2>
+          <SectionL1Title>{title}</SectionL1Title>
           {action}
         </div>
         {intro && <div className="mt-5">{intro}</div>}
@@ -39,12 +40,12 @@ export function RuledSection({ id, title, action, intro, children }: RuledSectio
   )
 }
 
-export function RuledSubsection({ title, children }: { title: string; children: ReactNode }) {
+export function RuledSubsection({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div>
       <Rule />
       <div className="pb-10 pt-2">
-        <h3 className="text-sm font-medium leading-6">{title}</h3>
+        <SectionL2Title className="mb-0">{title}</SectionL2Title>
         <div className="mt-5">{children}</div>
       </div>
     </div>
