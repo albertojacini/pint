@@ -2,7 +2,7 @@
 // the edge cases (empty, huge, odd), so every variant is judged on all four.
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { LabFrame } from '../frame'
+import { LabFrame } from '../../frame'
 import { datasets, type DatasetName, type Tree } from './data'
 
 const Dataset = createContext<Tree>(datasets.Milano)
