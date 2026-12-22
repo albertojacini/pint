@@ -33,13 +33,14 @@ const preview: Preview = {
   },
   decorators: [
     (Story) => {
-      // Load Noto Sans, the app's font (next/font is not available outside Next.js).
-      if (typeof document !== 'undefined' && !document.getElementById('noto-sans-font')) {
+      // Load Geist Mono, the app's font (next/font is not available outside Next.js).
+      if (typeof document !== 'undefined' && !document.getElementById('geist-mono-font')) {
         const link = document.createElement('link')
-        link.id = 'noto-sans-font'
+        link.id = 'geist-mono-font'
         link.rel = 'stylesheet'
-        link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap'
+        link.href = 'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..700&display=swap'
         document.head.appendChild(link)
+        document.documentElement.style.setProperty('--font-geist-mono', '"Geist Mono"')
       }
       // Components use next-intl (its Link, translations): English, as on the site.
       return (

@@ -12,24 +12,24 @@ export function Footer() {
   ];
 
   return (
-    <footer className="bg-white border-t border-gray-200 mb-16 md:mb-0 dark:bg-background dark:border-border">
-      <div className="container py-8">
+    <footer className="bg-card border-t mb-14 text-xs md:mb-0">
+      <div className="container py-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
-            <span className="text-sm font-semibold text-gray-900 dark:text-foreground">Pint</span>
+            <span className="font-semibold">Pint</span>
             <nav className="flex flex-wrap gap-4">
               {footerLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="text-sm text-gray-600 hover:text-gray-900 transition-colors dark:text-foreground/80 dark:hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {link.label}
                 </Link>
               ))}
             </nav>
           </div>
-          <p className="text-sm text-gray-500 dark:text-muted-foreground">
+          <p className="text-muted-foreground">
             &copy; {new Date().getFullYear()} Pint
           </p>
         </div>

@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 /** A page of the app: its width (the `container`), padding, font and tokens. */
 export function LabFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="bg-background text-foreground" style={{ fontFamily: '"Noto Sans", sans-serif' }}>
+    <div className="bg-background font-sans text-foreground">
       <main className="container pt-8 pb-16 md:pb-8">{children}</main>
     </div>
   )
@@ -36,6 +36,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
     document.head.childNodes.forEach(copy)
     const observer = new MutationObserver((mutations) => mutations.forEach((m) => m.addedNodes.forEach(copy)))
     observer.observe(document.head, { childList: true })
+    doc.documentElement.style.cssText = document.documentElement.style.cssText
     setBody(doc.body)
     return () => observer.disconnect()
   }, [iframe])

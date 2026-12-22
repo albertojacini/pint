@@ -1,9 +1,8 @@
-export const idea = 'What ships today: a ruled overview in Noto Sans, a console panel for its provisions, then cards, pills and dashed boxes on the other pages.'
+export const idea = 'What ships: the three pages with the shipped components, so it follows the restyling step by step. The look before it is in git, at 71a0ba3.'
 
 // The markup of the three pages in `app/[locale]/entities/[slug]/`, with the
 // shipped components, their queries replaced by the data.
 import { useMemo } from 'react'
-import { Globe, Menu, Moon, Search } from 'lucide-react'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { CouncilDots } from '@/components/administrations/council-dots'
 import { ElectionsSection } from '@/components/administrations/election-cards'
@@ -26,6 +25,7 @@ import { EventHeatmap } from '@/components/events/event-heatmap'
 import { EventList } from '@/components/events/event-list'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { Footer } from '@/components/navigation/footer'
+import { Navbar } from '@/components/navigation/navbar'
 import { ProvisionCard } from '@/components/provisions/provision-cards'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { ProvisionsFilterBar } from '@/components/provisions/provisions-filter-bar'
@@ -35,26 +35,6 @@ import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/cn'
 import { datasets, provisionLists, provisionPages, relevantEvents, type SectionId } from './data'
 import { useView } from './frame'
-
-/** The navbar's look; the real one needs Supabase. */
-function Navbar() {
-  return (
-    <div className="sticky top-0 z-50 border-b border-gray-200 bg-white dark:border-border dark:bg-background">
-      <div className="container flex h-14 items-center justify-between text-gray-600 dark:text-foreground/80">
-        <span className="flex items-center gap-2 text-xl font-bold text-foreground">
-          <span className="h-8 w-8 rounded-full bg-gray-300" />
-          Pint
-        </span>
-        <span className="flex items-center gap-5">
-          <Globe className="h-4 w-4" />
-          <Moon className="h-5 w-5" />
-          <Search className="h-5 w-5" />
-          <Menu className="h-6 w-6" />
-        </span>
-      </div>
-    </div>
-  )
-}
 
 function Overview() {
   const t = useTranslations('entities')
@@ -495,7 +475,7 @@ export function Current() {
   const dark = theme === 'Dark' && page === 'Overview'
   return (
     <div className={cn(dark && 'dark')}>
-      <div className="bg-background text-foreground" style={{ fontFamily: '"Noto Sans", sans-serif' }}>
+      <div className="bg-background font-sans text-foreground">
         <Navbar />
         <main className="container pb-16 pt-8 md:pb-8">
           {page === 'Overview' ? <Overview /> : page === 'Provisions' ? <Provisions /> : <Provision />}
