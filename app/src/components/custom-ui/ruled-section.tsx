@@ -40,12 +40,23 @@ export function RuledSection({ id, title, action, intro, children }: RuledSectio
   )
 }
 
-export function RuledSubsection({ title, children }: { title: ReactNode; children: ReactNode }) {
+export function RuledSubsection({
+  title,
+  action,
+  children,
+}: {
+  title: ReactNode
+  action?: ReactNode
+  children: ReactNode
+}) {
   return (
     <div>
       <Rule />
       <div className="pb-10 pt-2">
-        <SectionL2Title className="mb-0">{title}</SectionL2Title>
+        <div className="flex items-baseline justify-between gap-4">
+          <SectionL2Title className="mb-0">{title}</SectionL2Title>
+          {action}
+        </div>
         <div className="mt-5">{children}</div>
       </div>
     </div>

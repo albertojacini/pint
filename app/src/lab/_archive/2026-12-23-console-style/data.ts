@@ -20,7 +20,7 @@ import type { CouncilParty } from '@/components/administrations/council-dots'
 import type { Election } from '@/components/administrations/election-cards'
 import type { ExecutiveMember } from '@/components/administrations/executive-members'
 import type { FinancialOverviewData } from '@/components/entities/financial-overview'
-import type { ProvisionsSectionProps } from '@/components/provisions/provisions-section'
+import type { CategorySectionProps } from '@/components/custom-ui/category-section'
 import type { InitiativeStatus } from '@/lib/domain/government'
 import type { RecordSource } from '@/lib/domain/record-sources'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
@@ -59,7 +59,7 @@ export type EntityPage = {
     nextElection: string
     elections: Election[]
   }
-  provisions: ProvisionsSectionProps
+  provisions: CategorySectionProps
   financials?: FinancialOverviewData
   events: EntityEvent[]
   /** In page order, every one of them, whatever its state. */
@@ -79,7 +79,7 @@ const pathOf = (key: string) => {
   return path
 }
 
-const rootsWith = (keys: string[]): ProvisionsSectionProps['roots'] =>
+const rootsWith = (keys: string[]): CategorySectionProps['roots'] =>
   categories
     .filter((c) => c.parent === null)
     .map((root) => {
@@ -106,7 +106,7 @@ const item = (p: { slug: string; title: string; category: string | null }, date?
   ...(date ? { value: date.slice(0, 4), hint: date } : {}),
 })
 
-const milanoProvisions: ProvisionsSectionProps = {
+const milanoProvisions: CategorySectionProps = {
   title: 'Disposizioni',
   total: snapshot.provisions.length,
   roots: rootsWith(placed.map((p) => p.category!)),

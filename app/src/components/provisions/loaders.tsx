@@ -2,22 +2,14 @@ import { getTranslations } from 'next-intl/server'
 import {
   getProvisionTreeByEntity,
   getProvisionsSection,
-  type SectionItem,
 } from '@/lib/actions/provisions'
 import { ProvisionTree } from '@/components/provisions/provision-tree'
-import { ProvisionsSection } from '@/components/provisions/provisions-section'
-import { entityPath, initiativePath, provisionPath } from '@/lib/utils'
+import { CategorySection } from '@/components/custom-ui/category-section'
+import { ViewAllLink } from '@/components/custom-ui/view-all-link'
+import type { SectionItem } from '@/lib/domain/category-section'
+import { distance, entityPath, provisionPath } from '@/lib/utils'
 
 // --- ProvisionsSectionLoader ---
-
-/** How far a date is from today, in the largest unit that fits: "5d", "3w", "2mo", "1y". */
-function distance(date: string, today: Date) {
-  const days = Math.abs(Math.round((new Date(date).getTime() - today.getTime()) / 86_400_000))
-  if (days < 14) return `${days}d`
-  if (days < 60) return `${Math.round(days / 7)}w`
-  if (days < 365) return `${Math.round(days / 30)}mo`
-  return `${Math.round(days / 365)}y`
-}
 
 export async function ProvisionsSectionLoader({
   entity,
@@ -36,7 +28,7 @@ export async function ProvisionsSectionLoader({
     key: i.id,
     title: i.title,
     root: i.root,
-    href: i.kind === 'provision' ? provisionPath(entity, i) : initiativePath(entity, i),
+    href: provisionPath(entity, i),
     ...(i.date ? { value: value(i.date), hint: i.date } : {}),
   })
 
@@ -59,9 +51,10 @@ export async function ProvisionsSectionLoader({
   ].filter((list) => list.items.length > 0)
 
   return (
-    <ProvisionsSection
+    <CategorySection
       title={tp('title')}
       total={section.total}
+      action={<ViewAllLink href={base} />}
       roots={section.roots.map((root) => ({
         ...root,
         href: `${base}?category=${root.key}`,

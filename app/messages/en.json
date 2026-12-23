@@ -6,7 +6,7 @@
   "nav": {
     "entities": "Entities",
     "ideas": "Ideas",
-    "projects": "Projects",
+    "collaborate": "Collaborate",
     "howItWorks": "How it works",
     "loggedAs": "Logged as {email}",
     "logOut": "Log Out",
@@ -26,7 +26,7 @@
   },
   "home": {
     "title": "Pint - Public Interface",
-    "description": "A public policies platform providing up-to-date, UX-rich information about public administrations and their policies. Explore how cities are governed, their political landscapes, and the provisions they enact.",
+    "description": "A public policies platform providing up-to-date, UX-rich information about public administrations and their policies. Explore how cities are governed, their political landscapes, and the services and projects they carry out.",
     "population": "Population: {count}",
     "innovation": "Innovation: {score}/10",
     "sustainability": "Sustainability: {score}/10",
@@ -71,7 +71,7 @@
     "politics": "Politics",
     "viewAll": "View all",
     "administration": "Administration",
-    "relevantProvisions": "Relevant provisions",
+    "relevantProvisions": "Relevant services",
     "recentProvisions": "Recent",
     "upcomingProvisions": "Upcoming",
     "community": "Community",
@@ -87,9 +87,9 @@
     "overview": "Overview"
   },
   "provisions": {
-    "title": "Provisions",
-    "provisionCount": "{name} · {count, plural, one {# provision} other {# provisions}}",
-    "noProvisionsFound": "No provisions found matching your filters.",
+    "title": "Services",
+    "provisionCount": "{name} · {count, plural, one {# service} other {# services}}",
+    "noProvisionsFound": "No services found matching your filters.",
     "noParametersFound": "No parameters found",
     "csvError": "Error: no CSV headers found",
     "noDataRows": "No data rows",
@@ -127,29 +127,35 @@
     "annualBudget": "Annual Budget",
     "revenueGenerated": "Revenue Generated",
     "comparativeBenchmarking": "Comparative Benchmarking",
-    "benchmarkDescription": "Similar provisions in other places, effectiveness comparison",
+    "benchmarkDescription": "Similar services in other places, effectiveness comparison",
     "more": "+ more",
-    "breadcrumb": "Provisions"
+    "breadcrumb": "Services"
   },
   "initiatives": {
-    "title": "Initiatives",
+    "title": "Projects",
     "announced": "Announced",
     "planned": "Planned",
     "in_progress": "In progress",
     "delivered": "Delivered",
     "dropped": "Dropped",
-    "creates": "Creates this provision",
-    "changes": "Changes this provision",
-    "ends": "Ends this provision",
+    "creates": "Creates this service",
+    "changes": "Changes this service",
+    "ends": "Ends this service",
     "late": "late",
     "overBudget": "over budget",
     "promisedFor": "Promised for {date}",
     "endedOn": "Ended {date}",
     "via": "via {initiative}",
     "description": "Description",
-    "targets": "Provisions it targets",
+    "targets": "Services it targets",
     "launchedBy": "Launched by {administration}",
-    "startedOn": "Started {date}"
+    "startedOn": "Started {date}",
+    "initiativeCount": "{name} · {count, plural, one {# project} other {# projects}}",
+    "noInitiativesFound": "No projects found matching your filters.",
+    "lateList": "Late",
+    "upcomingList": "Upcoming",
+    "underWayList": "In progress",
+    "endedList": "Finished"
   },
   "recordSources": {
     "title": "Sources",
@@ -195,7 +201,7 @@
     "description": "Explore abstract policy concepts and their evidence-based impacts",
     "noIdeas": "No ideas found. Run the seed script to populate data.",
     "effects": "Effects",
-    "provisions": "Provisions",
+    "provisions": "Services",
     "backToIdeas": "Back to Ideas",
     "stakeholderEffects": "Stakeholder Effects",
     "impactChain": "Impact Chain: Effects → Measurables → Goals",
@@ -208,13 +214,13 @@
     "contribution": "CONTRIBUTION",
     "weight": "Weight: {weight}",
     "maslowLevel": "Maslow Level: {level}",
-    "inspiredProvisions": "Inspired Provisions",
-    "noProvisions": "No provisions inspired by this idea yet.",
-    "provision": "PROVISION"
+    "inspiredProvisions": "Inspired Services",
+    "noProvisions": "No services inspired by this idea yet.",
+    "provision": "SERVICE"
   },
   "events": {
     "title": "Events",
-    "description": "Temporal occurrences that shape provisions",
+    "description": "Temporal occurrences that shape services",
     "noEvents": "No events found. Run the seed script to populate data.",
     "event": "EVENT",
     "breadcrumb": "Events",
@@ -327,9 +333,9 @@
   "banner": {
     "earlyPreview": "Initial preview — the data is inaccurate and incomplete and should not be used. This website is currently for demonstration purposes only."
   },
-  "projects": {
-    "title": "Projects",
-    "description": "Collaborative political projects and policy development",
+  "collaborate": {
+    "title": "Collaborate",
+    "description": "Collaborative policy development",
     "comingSoon": "This section is coming soon. We're working on tools for collaborative policy development."
   },
   "howItWorks": {
@@ -339,7 +345,7 @@
   },
   "searchPage": {
     "title": "Search",
-    "description": "Search across entities, provisions, events, and more",
+    "description": "Search across entities, services, projects, events, and more",
     "comingSoon": "Search is coming soon. For now, browse entities from the home page."
   },
   "morePage": {

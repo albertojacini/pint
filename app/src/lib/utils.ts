@@ -71,3 +71,12 @@ export function provisionPath(
 ): string {
   return `/entities/${entity.id.substring(0, 4)}-${entity.slug}/provisions/${provision.id.substring(0, 4)}-${provision.slug}`
 }
+
+/** How far a date is from today, in the largest unit that fits: "5d", "3w", "2mo", "1y". */
+export function distance(date: string, today: Date): string {
+  const days = Math.abs(Math.round((new Date(date).getTime() - today.getTime()) / 86_400_000))
+  if (days < 14) return `${days}d`
+  if (days < 60) return `${Math.round(days / 7)}w`
+  if (days < 365) return `${Math.round(days / 30)}mo`
+  return `${Math.round(days / 365)}y`
+}

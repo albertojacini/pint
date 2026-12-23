@@ -12,7 +12,7 @@ export function BottomNav() {
   const navItems = [
     { label: t("home"), href: "/" as const, icon: Home },
     { label: t("search"), href: "/search" as const, icon: Search },
-    { label: t("projects"), href: "/projects" as const, icon: Layers },
+    { label: t("collaborate"), href: "/collaborate" as const, icon: Layers },
     { label: t("more"), href: "/more" as const, icon: MoreHorizontal },
   ];
 

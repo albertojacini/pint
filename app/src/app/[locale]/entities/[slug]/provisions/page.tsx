@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
-import { getCategoryTitle, getFilteredProvisions } from '@/lib/actions/provisions'
+import { getCategoryTitle } from '@/lib/actions/categories'
+import { getFilteredProvisions } from '@/lib/actions/provisions'
 import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
 import { ProvisionCard } from '@/components/provisions/provision-cards'

@@ -8,12 +8,21 @@ import {
   administrations,
   entities,
 } from '@/lib/db/schema'
-import { and, eq, inArray, desc, type SQL } from 'drizzle-orm'
+import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
+import { categoryAndBelow, getCategoryTree } from '@/lib/actions/categories'
 import {
+  countByCategory,
+  rootKeyOf,
+  type SectionItem,
+  type SectionRoot,
+} from '@/lib/domain/category-section'
+import {
+  getDeliveryStage,
   getDeliveryVerdict,
   getAdministrationInOffice,
+  type DeliveryStage,
   type DeliveryVerdict,
 } from '@/lib/domain/initiative-delivery'
 
@@ -52,9 +61,100 @@ export type InitiativeSummary = {
   verdict: DeliveryVerdict
 }
 
-// Initiatives that belong to an entity, most relevant first.
-export async function getInitiativesByEntity(entityId: string): Promise<InitiativeSummary[]> {
-  return loadInitiatives(eq(initiatives.entityId, entityId))
+// Initiatives that belong to an entity, most relevant first, then by title.
+export async function getFilteredInitiatives(
+  entityId: string,
+  filters: {
+    search?: string
+    status?: InitiativeStatus
+    /** The key of a Category: only Initiatives in it or below it. */
+    category?: string
+  }
+): Promise<InitiativeSummary[]> {
+  return loadInitiatives(
+    and(
+      eq(initiatives.entityId, entityId),
+      filters.category
+        ? inArray(initiatives.categoryId, await categoryAndBelow(filters.category))
+        : undefined,
+      filters.status && eq(initiatives.status, filters.status),
+      filters.search
+        ? or(
+            ilike(initiatives.title, `%${filters.search}%`),
+            ilike(initiatives.tagline, `%${filters.search}%`)
+          )
+        : undefined
+    )!
+  )
+}
+
+export type InitiativesSection = {
+  total: number
+  roots: SectionRoot[]
+  /** One list per stage of delivery, each with its first few Initiatives. */
+  stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean }>>
+}
+
+// The overview's Initiatives section: the entity's Initiatives counted by root
+// Category and sub-area, and short lists by stage of delivery. An Initiative
+// with neither a stage nor a date is only counted.
+export async function getInitiativesSection(
+  entityId: string,
+  limit = 6
+): Promise<InitiativesSection> {
+  const [tree, rows] = await Promise.all([
+    getCategoryTree(),
+    db
+      .select({
+        id: initiatives.id,
+        slug: initiatives.slug,
+        title: initiatives.title,
+        categoryId: initiatives.categoryId,
+        status: initiatives.status,
+        startedOn: initiatives.startedOn,
+        targetOn: initiatives.targetOn,
+        endedOn: initiatives.endedOn,
+        plannedCost: initiatives.plannedCost,
+        actualCost: initiatives.actualCost,
+      })
+      .from(initiatives)
+      .where(eq(initiatives.entityId, entityId)),
+  ])
+  const today = toIsoDate(new Date())
+
+  // direction: 1 for the earliest date first, -1 for the latest. No date sorts last.
+  const list = (
+    stage: DeliveryStage,
+    dateOf: (row: (typeof rows)[number]) => string | null,
+    direction: 1 | -1
+  ) =>
+    rows
+      .filter((row) => getDeliveryStage(row, today) === stage)
+      .map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        root: rootKeyOf(tree, row.categoryId),
+        date: dateOf(row),
+        dropped: row.status === 'dropped',
+      }))
+      .sort((a, b) => {
+        if (a.date && b.date && a.date !== b.date) return direction * a.date.localeCompare(b.date)
+        if (!a.date !== !b.date) return a.date ? -1 : 1
+        return a.title.localeCompare(b.title)
+      })
+      .slice(0, limit)
+
+  return {
+    total: rows.length,
+    roots: countByCategory(tree, rows.map((row) => row.categoryId)),
+    stages: {
+      late: list('late', (row) => row.targetOn, 1),
+      upcoming: list('upcoming', (row) => row.targetOn, 1),
+      under_way: list('under_way', (row) => row.startedOn, -1),
+      ended: list('ended', (row) => row.endedOn, -1),
+    },
+  }
 }
 
 // The initiative an address names, by the first characters of its id (see
@@ -112,7 +212,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
     .from(initiatives)
     .innerJoin(entities, eq(initiatives.entityId, entities.id))
     .where(where)
-    .orderBy(desc(initiatives.relevance))
+    .orderBy(sql`${initiatives.relevance} desc nulls last`, asc(initiatives.title))
 
   if (rows.length === 0) return []
 

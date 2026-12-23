@@ -53,14 +53,15 @@ function Verdict({
 }
 
 // ── Row ──────────────────────────────────────────────────────────────
-// For the list of initiatives that target a provision: says what the
-// initiative does to it, whose initiative it is, and how it is going.
+// For a list of initiatives: what it is and how it is going. Where the list
+// is of those that target a provision, also what the initiative does to it
+// and whose initiative it is.
 
 interface InitiativeRowProps {
   initiative: InitiativeCardData & {
     tagline?: string | null
-    effectLabel: string // e.g. "Changes this provision"
-    entityName: string
+    effectLabel?: string // e.g. "Changes this provision"
+    entityName?: string
     targetLabel?: string | null // e.g. "Promised for 31 Dec 2029"
   }
   labels: VerdictLabels
@@ -77,9 +78,11 @@ export function InitiativeRow({ initiative, labels, className }: InitiativeRowPr
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-medium truncate">{initiative.title}</span>
-          <span className="text-xs text-muted-foreground whitespace-nowrap">
-            {initiative.entityName}
-          </span>
+          {initiative.entityName && (
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              {initiative.entityName}
+            </span>
+          )}
         </div>
         {initiative.tagline && (
           <p className="text-xs text-muted-foreground">{initiative.tagline}</p>

@@ -1,0 +1,54 @@
+import { getTranslations } from 'next-intl/server'
+import { getInitiativesSection } from '@/lib/actions/initiatives'
+import { CategorySection } from '@/components/custom-ui/category-section'
+import { ViewAllLink } from '@/components/custom-ui/view-all-link'
+import { distance, entityPath, initiativePath } from '@/lib/utils'
+
+// The overview's lists, in the order they are shown.
+const LISTS = [
+  { stage: 'late', title: 'lateList' },
+  { stage: 'upcoming', title: 'upcomingList' },
+  { stage: 'under_way', title: 'underWayList' },
+  { stage: 'ended', title: 'endedList' },
+] as const
+
+export async function InitiativesSectionLoader({
+  entity,
+}: {
+  entity: { id: string; slug: string }
+}) {
+  const [section, t] = await Promise.all([
+    getInitiativesSection(entity.id),
+    getTranslations('initiatives'),
+  ])
+  const today = new Date()
+  const base = `${entityPath(entity)}/initiatives`
+
+  return (
+    <CategorySection
+      title={t('title')}
+      total={section.total}
+      action={<ViewAllLink href={base} />}
+      roots={section.roots.map((root) => ({
+        ...root,
+        href: `${base}?category=${root.key}`,
+        areas: root.areas.map((area) => ({ ...area, href: `${base}?category=${area.key}` })),
+      }))}
+      lists={LISTS.map(({ stage, title }) => ({
+        key: stage,
+        title: t(title),
+        items: section.stages[stage].map((i) => ({
+          key: i.id,
+          title: i.title,
+          root: i.root,
+          href: initiativePath(entity, i),
+          // Among the finished ones, a dropped one says so.
+          value: [i.dropped && t('dropped').toLowerCase(), i.date && distance(i.date, today)]
+            .filter(Boolean)
+            .join(' · '),
+          hint: i.date ?? undefined,
+        })),
+      })).filter((list) => list.items.length > 0)}
+    />
+  )
+}

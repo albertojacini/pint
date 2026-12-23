@@ -88,11 +88,11 @@ export function Navbar() {
               {t("ideas")}
             </Link>
             <Link
-              href="/projects"
+              href="/collaborate"
               onClick={() => setIsMenuOpen(false)}
               className="block -mx-2 px-2 py-2 hover:bg-accent rounded-md transition-colors"
             >
-              {t("projects")}
+              {t("collaborate")}
             </Link>
             <Link
               href="/how-it-works"

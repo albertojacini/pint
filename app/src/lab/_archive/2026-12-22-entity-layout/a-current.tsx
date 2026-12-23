@@ -16,7 +16,7 @@ import { EssentialStats } from '@/components/entities/essential-stats'
 import { FinancialTrends } from '@/components/entities/financial-overview'
 import { EventHeatmap } from '@/components/events/event-heatmap'
 import { EventList } from '@/components/events/event-list'
-import { ProvisionsSection } from '@/components/provisions/provisions-section'
+import { CategorySection } from '@/components/custom-ui/category-section'
 import { useMemo } from 'react'
 import { relevantEvents, type SectionId } from './data'
 import { usePage } from './frame'
@@ -84,7 +84,7 @@ export function CurrentLayout() {
         <SectionL1 id="administration" title="Amministrazione" action={VIEW_ALL}>
           {insight('administration')}
           <SectionL2>
-            <ProvisionsSection {...page.provisions} />
+            <CategorySection {...page.provisions} />
           </SectionL2>
           <SectionL2 title="Comunità">
             <p className="text-xs italic text-muted-foreground">Prossimamente</p>

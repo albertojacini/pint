@@ -1,4 +1,5 @@
-// The Provisions of an Entity's overview, a subsection of its administration.
+// An Entity's Provisions, or its Initiatives, on its overview: a subsection of
+// its administration, the same for both.
 // Every root Category and its sub-areas run inline like text, wrapping where
 // the width ends, a short rule only where one root ends and the next begins, a
 // faint dot between sub-areas. The short lists follow, each under its own
@@ -10,9 +11,11 @@ import { Link } from '@/i18n/navigation'
 import { palette, NEUTRAL } from '@/lib/icons/vocabulary.mjs'
 import { cn } from '@/lib/utils'
 
-export type ProvisionsSectionProps = {
+export type CategorySectionProps = {
   title: string
   total: number
+  /** At the end of the title's line: the link to all of them. */
+  action?: ReactNode
   /** Every root Category, in the tree's order, those with nothing too. */
   roots: Array<{
     key: string
@@ -110,7 +113,7 @@ function A({
   )
 }
 
-export function ProvisionsSection({ title, total, roots, lists }: ProvisionsSectionProps) {
+export function CategorySection({ title, total, action, roots, lists }: CategorySectionProps) {
   const categories: Item[] = roots.flatMap((root) => [
     {
       key: root.key,
@@ -139,7 +142,7 @@ export function ProvisionsSection({ title, total, roots, lists }: ProvisionsSect
   ])
 
   return (
-    <RuledSubsection title={<>{title}<Count>{n(total)}</Count></>}>
+    <RuledSubsection title={<>{title}<Count>{n(total)}</Count></>} action={action}>
       <div className="space-y-5 text-sm leading-6 text-foreground/80">
         <Flow items={categories} />
         {lists.length > 0 && (

@@ -1,11 +1,18 @@
 'use server'
 
 import { db } from '@/lib/db/client'
-import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs, categories, initiatives } from '@/lib/db/schema'
+import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
 import { eq, desc, asc, or, ilike, and, SQL, inArray } from 'drizzle-orm'
 import type { ProvisionStatus } from '@/lib/domain/government'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 import { rootCategoryKey } from '@/lib/db/root-category'
+import { categoryAndBelow, getCategoryTree } from '@/lib/actions/categories'
+import {
+  countByCategory,
+  rootKeyOf,
+  type SectionItem,
+  type SectionRoot,
+} from '@/lib/domain/category-section'
 
 
 // Tag type definition
@@ -206,20 +213,6 @@ export async function getProvisionTreeByEntity(entityId: string): Promise<Provis
   return roots
 }
 
-/** The ids of a Category and of every Category below it. */
-async function categoryAndBelow(key: string): Promise<string[]> {
-  const tree = await db.select({ id: categories.id, key: categories.key, parentId: categories.parentId }).from(categories)
-  const ids = tree.filter((c) => c.key === key).map((c) => c.id)
-  for (let i = 0; i < ids.length; i++) ids.push(...tree.filter((c) => c.parentId === ids[i]).map((c) => c.id))
-  return ids
-}
-
-/** A Category's title, by its key. */
-export async function getCategoryTitle(key: string): Promise<string | null> {
-  const [row] = await db.select({ title: categories.title }).from(categories).where(eq(categories.key, key))
-  return row?.title ?? null
-}
-
 export async function getFilteredProvisions(
   entityId: string,
   filters: {
@@ -357,19 +350,6 @@ export async function getFilteredProvisions(
 
 // --- The overview's Provisions section ---
 
-/** A Category directly under a root, and how many of the Entity's Provisions are in it or below it. */
-export type SectionArea = { key: string; title: string; count: number }
-/** A root Category: every one is listed, in the tree's order, those with nothing too. */
-export type SectionRoot = { key: string; title: string; total: number; areas: SectionArea[] }
-/** One line of a list: a Provision or an Initiative, the key of its root Category, and a date. */
-export type SectionItem = {
-  kind: 'provision' | 'initiative'
-  id: string
-  slug: string
-  title: string
-  root: string | null
-  date: string | null
-}
 export type ProvisionsSection = {
   total: number
   roots: SectionRoot[]
@@ -380,26 +360,15 @@ export type ProvisionsSection = {
 
 /**
  * The overview's Provisions section: the Entity's Provisions counted by root
- * Category and sub-area, and three short lists. "Recent" and "upcoming" mix
- * what the Entity has (dated Provisions) with what its administrations do
- * (Initiatives), each ordered by one date: a Provision by the period citizens
- * live with it, an Initiative by when it ended or, while open, by the date it
- * was promised for.
+ * Category and sub-area, and three short lists. "Recent" and "upcoming" are
+ * ordered by the period citizens live with a Provision.
  */
 export async function getProvisionsSection(
   entityId: string,
   limit = 6
 ): Promise<ProvisionsSection> {
-  const [tree, rows, plans] = await Promise.all([
-    db
-      .select({
-        id: categories.id,
-        key: categories.key,
-        parentId: categories.parentId,
-        title: categories.title,
-      })
-      .from(categories)
-      .orderBy(asc(categories.orderIndex)),
+  const [tree, rows] = await Promise.all([
+    getCategoryTree(),
     db
       .select({
         id: provisions.id,
@@ -412,67 +381,13 @@ export async function getProvisionsSection(
       })
       .from(provisions)
       .where(eq(provisions.entityId, entityId)),
-    db
-      .select({
-        id: initiatives.id,
-        slug: initiatives.slug,
-        title: initiatives.title,
-        categoryId: initiatives.categoryId,
-        targetOn: initiatives.targetOn,
-        endedOn: initiatives.endedOn,
-      })
-      .from(initiatives)
-      .where(eq(initiatives.entityId, entityId)),
   ])
 
-  // A Category's path from its root: [root, sub-area, …].
-  const byId = new Map(tree.map((c) => [c.id, c]))
-  const path = (id: string | null) => {
-    const out: typeof tree = []
-    for (
-      let c = id ? byId.get(id) : undefined;
-      c;
-      c = c.parentId ? byId.get(c.parentId) : undefined
-    )
-      out.unshift(c)
-    return out
-  }
-
-  const counts = new Map<string, number>()
-  for (const p of rows) {
-    const [root, area] = path(p.categoryId)
-    if (!root) continue
-    // A Provision on the root itself is counted in the root alone.
-    counts.set(root.id, (counts.get(root.id) ?? 0) + 1)
-    if (area) counts.set(area.id, (counts.get(area.id) ?? 0) + 1)
-  }
-  const roots = tree
-    .filter((c) => c.parentId === null)
-    .map((root) => ({
-      key: root.key,
-      title: root.title,
-      total: counts.get(root.id) ?? 0,
-      areas: tree
-        .filter((c) => c.parentId === root.id && counts.has(c.id))
-        .map((c) => ({ key: c.key, title: c.title, count: counts.get(c.id)! }))
-        .sort((a, b) => b.count - a.count),
-    }))
-
-  const rootOf = (id: string | null) => path(id)[0]?.key ?? null
-  const provision = (p: (typeof rows)[number], date: string | null): SectionItem => ({
-    kind: 'provision',
+  const item = (p: (typeof rows)[number], date: string | null): SectionItem => ({
     id: p.id,
     slug: p.slug,
     title: p.title,
-    root: rootOf(p.categoryId),
-    date,
-  })
-  const initiative = (i: (typeof plans)[number], date: string | null): SectionItem => ({
-    kind: 'initiative',
-    id: i.id,
-    slug: i.slug,
-    title: i.title,
-    root: rootOf(i.categoryId),
+    root: rootKeyOf(tree, p.categoryId),
     date,
   })
   const today = new Date().toISOString().slice(0, 10)
@@ -480,26 +395,25 @@ export async function getProvisionsSection(
   const relevant = [...rows]
     .sort((a, b) => (b.relevance ?? -1) - (a.relevance ?? -1) || a.title.localeCompare(b.title))
     .slice(0, limit)
-    .map((p) => provision(p, null))
+    .map((p) => item(p, null))
 
-  const recent = [
-    ...rows
-      .filter((p) => (p.endsOn ?? p.startsOn ?? today) < today)
-      .map((p) => provision(p, p.endsOn ?? p.startsOn)),
-    ...plans.filter((i) => i.endedOn).map((i) => initiative(i, i.endedOn)),
-  ]
+  const recent = rows
+    .filter((p) => (p.endsOn ?? p.startsOn ?? today) < today)
+    .map((p) => item(p, p.endsOn ?? p.startsOn))
     .sort((a, b) => b.date!.localeCompare(a.date!))
     .slice(0, limit)
 
-  const upcoming = [
-    ...rows
-      .filter((p) => (p.startsOn ?? p.endsOn ?? '') >= today)
-      .map((p) => provision(p, p.startsOn ?? p.endsOn)),
-    ...plans.filter((i) => !i.endedOn).map((i) => initiative(i, i.targetOn)),
-  ]
-    // No promised date sorts last.
-    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  const upcoming = rows
+    .filter((p) => (p.startsOn ?? p.endsOn ?? '') >= today)
+    .map((p) => item(p, p.startsOn ?? p.endsOn))
+    .sort((a, b) => a.date!.localeCompare(b.date!))
     .slice(0, limit)
 
-  return { total: rows.length, roots, relevant, recent, upcoming }
+  return {
+    total: rows.length,
+    roots: countByCategory(tree, rows.map((p) => p.categoryId)),
+    relevant,
+    recent,
+    upcoming,
+  }
 }

@@ -20,6 +20,8 @@ import { getEventsByEntity, getMostRelevantEventsByEntity } from '@/lib/actions/
 import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
 import { ProvisionsSectionLoader } from '@/components/provisions/loaders'
+import { InitiativesSectionLoader } from '@/components/initiatives/loaders'
+import { ViewAllLink } from '@/components/custom-ui/view-all-link'
 import { PageNavBar, type PageNavSection } from '@/components/custom-ui/page-nav'
 import { SectionInsight } from '@/components/custom-ui/section-insight'
 import { getTranslations } from 'next-intl/server'
@@ -158,11 +160,6 @@ export default async function EntityPage({ params }: EntityPageProps) {
   const insights = entity.sectionInsights
 
   const insight = (content?: string | null) => content && <SectionInsight content={content} />
-  const viewAll = (href: string) => (
-    <Link href={href} className="shrink-0 text-sm text-link hover:underline">
-      {t('viewAll')}
-    </Link>
-  )
 
   // The links to the sections on the page.
   const sections: PageNavSection[] = [
@@ -234,7 +231,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
         <RuledSection
           id="politics"
           title={t('politics')}
-          action={viewAll(`/entities/${entity.slug}/ad`)}
+          action={<ViewAllLink href={`/entities/${entity.slug}/ad`} />}
           intro={insight(insights?.politics)}
         >
           {councilComposition && councilComposition.length > 0 && (
@@ -258,10 +255,10 @@ export default async function EntityPage({ params }: EntityPageProps) {
       <RuledSection
         id="administration"
         title={t('administration')}
-        action={viewAll(`/entities/${urlSlug}/provisions`)}
         intro={insight(insights?.administration)}
       >
         <ProvisionsSectionLoader entity={entity} />
+        <InitiativesSectionLoader entity={entity} />
       </RuledSection>
 
       {entity.financialOverview && (
@@ -280,7 +277,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
       <RuledSection
         id="events"
         title={t('events')}
-        action={viewAll(`${entityPath(entity)}/events`)}
+        action={<ViewAllLink href={`${entityPath(entity)}/events`} />}
         intro={
           <div className="space-y-4">
             {insight(insights?.events)}
