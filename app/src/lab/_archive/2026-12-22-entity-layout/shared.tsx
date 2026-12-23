@@ -12,7 +12,7 @@ import type { FinancialOverviewData } from '@/components/entities/financial-over
 import { Link } from '@/i18n/navigation'
 import { EventHeatmap } from '@/components/events/event-heatmap'
 import { EventList } from '@/components/events/event-list'
-import { ProvisionsSection } from '@/components/provisions/provisions-section'
+import { CategorySection } from '@/components/custom-ui/category-section'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { cn } from '@/lib/cn'
 import { relevantEvents, totalOf, type EntityEvent, type EntityPage, type SectionId } from './data'
@@ -52,7 +52,7 @@ export function SectionBody({ page, id, Group = DefaultGroup }: { page: EntityPa
       </div>
     )
   }
-  if (id === 'administration' && provisions.total > 0) return <ProvisionsSection {...provisions} />
+  if (id === 'administration' && provisions.total > 0) return <CategorySection {...provisions} />
   if (id === 'financials' && financials) return <Finances data={financials} />
   if (id === 'events' && events.length > 0) {
     return (

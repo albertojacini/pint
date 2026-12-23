@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/nextjs'
 import snapshot from '@/fixtures/comune-di-milano.json'
-import { ProvisionsSection, type ProvisionsSectionProps } from './provisions-section'
+import { CategorySection, type CategorySectionProps } from './category-section'
 
-const meta: Meta<typeof ProvisionsSection> = {
-  title: 'Components/Provisions/Provisions section',
-  component: ProvisionsSection,
+const meta: Meta<typeof CategorySection> = {
+  title: 'Components/Custom UI/Category section',
+  component: CategorySection,
   decorators: [
     (Story) => (
       <main className="container pt-8 pb-16">
@@ -14,7 +14,7 @@ const meta: Meta<typeof ProvisionsSection> = {
   ],
 }
 export default meta
-type Story = StoryObj<typeof ProvisionsSection>
+type Story = StoryObj<typeof CategorySection>
 
 type Category = { key: string; parent: string | null; title: string }
 const categories = snapshot.categories as Category[]
@@ -33,7 +33,7 @@ const rootOf = (key: string) => {
 }
 
 /** Every root, its sub-areas with anything in them, biggest first: as the loader builds them. */
-function roots(count: (area: string) => number): ProvisionsSectionProps['roots'] {
+function roots(count: (area: string) => number): CategorySectionProps['roots'] {
   return categories
     .filter((c) => c.parent === null)
     .map((root) => {
@@ -46,9 +46,12 @@ function roots(count: (area: string) => number): ProvisionsSectionProps['roots']
     })
 }
 
-const counts = new Map<string, number>()
-for (const p of snapshot.provisions) if (p.category) counts.set(areaOf(p.category), (counts.get(areaOf(p.category)) ?? 0) + 1)
-const milano = roots((area) => counts.get(area) ?? 0)
+const countsOf = (records: Array<{ category: string | null }>) => {
+  const counts = new Map<string, number>()
+  for (const r of records) if (r.category) counts.set(areaOf(r.category), (counts.get(areaOf(r.category)) ?? 0) + 1)
+  return roots((area) => counts.get(area) ?? 0)
+}
+const milano = countsOf(snapshot.provisions)
 
 const recent = snapshot.provisions
   .filter((p) => p.startsOn && p.category)
@@ -66,10 +69,40 @@ const recent = snapshot.provisions
 /** Milano as the snapshot holds it: real counts, the most recently started Provisions. */
 export const Milano: Story = {
   args: {
-    title: 'Provisions',
+    title: 'Services',
     total: milano.reduce((n, r) => n + r.total, 0),
     roots: milano,
     lists: [{ key: 'recent', title: 'Recent', items: recent }],
+  },
+}
+
+const milanoInitiatives = countsOf(snapshot.initiatives)
+const initiativeList = (slugs: Array<[slug: string, value?: string]>) =>
+  slugs.map(([slug, value]) => {
+    const i = snapshot.initiatives.find((x) => x.slug === slug)!
+    return { key: slug, title: i.title, href: '#', root: i.category && rootOf(i.category), value }
+  })
+const withStatus = (status: string) =>
+  snapshot.initiatives.filter((i) => i.status === status && !i.targetOn && !i.endedOn).map((i): [string] => [i.slug])
+
+/** Milano's Initiatives: real counts and names, the values beside the finished ones invented. */
+export const Initiatives: Story = {
+  args: {
+    title: 'Projects',
+    total: milanoInitiatives.reduce((n, r) => n + r.total, 0),
+    action: <a href="#" className="text-sm text-link">View all</a>,
+    roots: milanoInitiatives,
+    lists: [
+      { key: 'under_way', title: 'In progress', items: initiativeList(withStatus('in_progress').slice(0, 6)) },
+      {
+        key: 'ended',
+        title: 'Finished',
+        items: initiativeList([
+          ...withStatus('delivered').slice(0, 2).map(([slug]): [string, string] => [slug, '2y']),
+          ...withStatus('dropped').slice(0, 1).map(([slug]): [string, string] => [slug, 'dropped · 3y']),
+        ]),
+      },
+    ],
   },
 }
 
@@ -88,7 +121,7 @@ export const Dark: Story = {
 
 /** Nothing swept yet: every root greyed out, no lists. */
 export const Empty: Story = {
-  args: { title: 'Provisions', total: 0, roots: roots(() => 0), lists: [] },
+  args: { title: 'Services', total: 0, roots: roots(() => 0), lists: [] },
 }
 
 // Four-digit counts, a root with a single sub-area, a very long title, a list of one.
@@ -101,7 +134,7 @@ const odd = roots((area) => {
 
 export const Odd: Story = {
   args: {
-    title: 'Provisions',
+    title: 'Services',
     total: odd.reduce((n, r) => n + r.total, 0),
     roots: odd,
     lists: [

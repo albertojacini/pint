@@ -29,7 +29,7 @@ import { Navbar } from '@/components/navigation/navbar'
 import { ProvisionCard } from '@/components/provisions/provision-cards'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { ProvisionsFilterBar } from '@/components/provisions/provisions-filter-bar'
-import { ProvisionsSection } from '@/components/provisions/provisions-section'
+import { CategorySection } from '@/components/custom-ui/category-section'
 import { RecordSources } from '@/components/sources/record-sources'
 import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/cn'
@@ -116,7 +116,7 @@ function Overview() {
         action={viewAll(`${base}/provisions`)}
         intro={insight('administration')}
       >
-        <ProvisionsSection {...entity.provisions} />
+        <CategorySection {...entity.provisions} />
       </RuledSection>
       {financials && (
         <RuledSection

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   getDeliveryVerdict,
   getAdministrationInOffice,
+  getDeliveryStage,
   type InitiativeDeliveryInput,
 } from './initiative-delivery.ts'
 
@@ -148,4 +149,29 @@ test('an end date before any tracked administration has none', () => {
 
 test('no end date has no administration', () => {
   assert.equal(getAdministrationInOffice(ADMINISTRATIONS, null), null)
+})
+
+test('stage: each initiative goes in one list, or none', () => {
+  const stage = (overrides: Partial<InitiativeDeliveryInput>) =>
+    getDeliveryStage(initiative(overrides), TODAY)
+  assert.equal(stage({ targetOn: '2025-12-31' }), 'late')
+  assert.equal(stage({ targetOn: TODAY }), 'upcoming')
+  assert.equal(stage({ status: 'planned', targetOn: '2034-03-31' }), 'upcoming')
+  assert.equal(stage({}), 'under_way')
+  assert.equal(stage({ status: 'planned' }), null)
+  assert.equal(stage({ status: null }), null)
+})
+
+test('stage: delivered with no end date is over, not late', () => {
+  assert.equal(
+    getDeliveryStage(initiative({ status: 'delivered', targetOn: '2026-06-30' }), TODAY),
+    'ended'
+  )
+})
+
+test('stage: no known status and past its target date is in no list', () => {
+  assert.equal(
+    getDeliveryStage(initiative({ status: null, targetOn: '2025-12-31' }), TODAY),
+    null
+  )
 })

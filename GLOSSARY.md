@@ -154,6 +154,13 @@ _Avoid_: Motion, petition
 A game where a user allocates €100 across things they want, like and dislike about their Entity.
 _Avoid_: Participatory budget
 
+## Names shown to citizens
+
+Provision and Initiative are too technical for the pages citizens read, so these show other names. Everywhere else (this glossary, issues, code, addresses) only the terms above are used.
+
+- **Provision** is shown as **Servizio / Servizi** (Service / Services), rules and infrastructure included.
+- **Initiative** is shown as **Progetto / Progetti** (Project / Projects). Nothing else on the site is called a project: the area for working together on policies is **Collabora** (Collaborate).
+
 ## Flagged ambiguities
 
 - **Provision vs Initiative**: the same name can be both. "Olympics 2026" is a Provision (the Games citizens live through) and an Initiative (the effort to deliver them). Ask: once the work is finished, what is left that citizens use or live through? That is the Provision; getting there is the Initiative. The two are separate records on separate tracks: each has its own title, which may differ to say which of the two it is, its own status and its own fate, so one can be dropped or removed while the other stays. A phase of works ("MIND Fase 1", "Prolungamento M1") is always an Initiative.

@@ -1,7 +1,7 @@
 export const idea = 'The Provisions console becomes the whole page: every section a dense dark panel with the same title bar, two to a row.'
 
 import type { ReactNode } from 'react'
-import { ProvisionsSection } from '@/components/provisions/provisions-section'
+import { CategorySection } from '@/components/custom-ui/category-section'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/cn'
@@ -9,7 +9,7 @@ import { totalOf, type EntityPage, type Section, type SectionId } from './data'
 import { usePage } from './frame'
 import { Avatar, FOCUS, Missing, statsOf, useSectionNav } from './shared'
 
-// The Provisions section's own values (provisions-section.tsx), its ground one step darker.
+// The Provisions section's own values (category-section.tsx), its ground one step darker.
 const MONO = '"Geist Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace'
 const C = { ground: '#0a0a0a', panel: '#131313', line: '#272727', strong: '#f1f1f1', text: '#c6c6c6', dim: '#8a8a8a', faint: '#404040' }
 const PARTY = ['#e58bb4', '#8fb0ea', '#79c9d6', '#8fd0a8', '#e8b27d', '#b79ae0']
@@ -144,7 +144,7 @@ export function Console() {
 
   const body: Record<SectionId, (s: Section) => ReactNode> = {
     politics: (s) => <Politics page={page} section={s} />,
-    administration: () => <ProvisionsSection {...page.provisions} />,
+    administration: () => <CategorySection {...page.provisions} />,
     financials: () => <Financials page={page} />,
     events: (s) => <Events page={page} section={s} />,
     performance: (s) => <Text section={s} />,

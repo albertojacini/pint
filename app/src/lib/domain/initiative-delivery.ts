@@ -59,6 +59,23 @@ function getBudget(initiative: InitiativeDeliveryInput): DeliveryBudget {
   return actualCost <= plannedCost ? 'within' : 'over'
 }
 
+// Which of the overview's lists an initiative goes in; null for none, when
+// there is nothing dated or under way to say about it yet.
+export type DeliveryStage = 'late' | 'upcoming' | 'under_way' | 'ended'
+
+export function getDeliveryStage(
+  initiative: InitiativeDeliveryInput,
+  today: string
+): DeliveryStage | null {
+  const { status, targetOn, endedOn } = initiative
+  // Delivered or dropped is over, even when no end date is recorded.
+  if (status === 'delivered' || status === 'dropped' || endedOn) return 'ended'
+  if (getTiming(initiative, today) === 'late') return 'late'
+  if (targetOn && targetOn >= today) return 'upcoming'
+  if (status === 'in_progress') return 'under_way'
+  return null
+}
+
 export type AdministrationTerm = {
   id: string
   termStart: string

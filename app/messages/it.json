@@ -6,7 +6,7 @@
   "nav": {
     "entities": "Enti",
     "ideas": "Idee",
-    "projects": "Progetti",
+    "collaborate": "Collabora",
     "howItWorks": "Come funziona",
     "loggedAs": "Connesso come {email}",
     "logOut": "Esci",
@@ -26,7 +26,7 @@
   },
   "home": {
     "title": "Pint - Interfaccia Pubblica",
-    "description": "Una piattaforma di politiche pubbliche che fornisce informazioni aggiornate e ricche sulle amministrazioni pubbliche e le loro politiche. Esplora come sono governate le città, i loro panorami politici e le disposizioni che emanano.",
+    "description": "Una piattaforma di politiche pubbliche che fornisce informazioni aggiornate e ricche sulle amministrazioni pubbliche e le loro politiche. Esplora come sono governate le città, i loro panorami politici e i servizi e i progetti che portano avanti.",
     "population": "Popolazione: {count}",
     "innovation": "Innovazione: {score}/10",
     "sustainability": "Sostenibilità: {score}/10",
@@ -71,7 +71,7 @@
     "politics": "Politica",
     "viewAll": "Vedi tutti",
     "administration": "Amministrazione",
-    "relevantProvisions": "Disposizioni rilevanti",
+    "relevantProvisions": "Servizi rilevanti",
     "recentProvisions": "Recenti",
     "upcomingProvisions": "In arrivo",
     "community": "Comunità",
@@ -87,9 +87,9 @@
     "overview": "Panoramica"
   },
   "provisions": {
-    "title": "Disposizioni",
-    "provisionCount": "{name} · {count, plural, one {# disposizione} other {# disposizioni}}",
-    "noProvisionsFound": "Nessuna disposizione trovata con i filtri selezionati.",
+    "title": "Servizi",
+    "provisionCount": "{name} · {count, plural, one {# servizio} other {# servizi}}",
+    "noProvisionsFound": "Nessun servizio trovato con i filtri selezionati.",
     "noParametersFound": "Nessun parametro trovato",
     "csvError": "Errore: nessuna intestazione CSV trovata",
     "noDataRows": "Nessuna riga di dati",
@@ -127,29 +127,35 @@
     "annualBudget": "Budget Annuale",
     "revenueGenerated": "Entrate Generate",
     "comparativeBenchmarking": "Benchmarking Comparativo",
-    "benchmarkDescription": "Disposizioni simili in altri luoghi, confronto dell'efficacia",
+    "benchmarkDescription": "Servizi simili in altri luoghi, confronto dell'efficacia",
     "more": "+ altri",
-    "breadcrumb": "Disposizioni"
+    "breadcrumb": "Servizi"
   },
   "initiatives": {
-    "title": "Iniziative",
-    "announced": "Annunciata",
-    "planned": "Pianificata",
+    "title": "Progetti",
+    "announced": "Annunciato",
+    "planned": "Pianificato",
     "in_progress": "In corso",
-    "delivered": "Completata",
-    "dropped": "Abbandonata",
-    "creates": "Crea questa disposizione",
-    "changes": "Modifica questa disposizione",
-    "ends": "Chiude questa disposizione",
+    "delivered": "Completato",
+    "dropped": "Abbandonato",
+    "creates": "Crea questo servizio",
+    "changes": "Modifica questo servizio",
+    "ends": "Chiude questo servizio",
     "late": "in ritardo",
     "overBudget": "oltre il budget",
-    "promisedFor": "Prevista per il {date}",
-    "endedOn": "Conclusa il {date}",
+    "promisedFor": "Previsto per il {date}",
+    "endedOn": "Concluso il {date}",
     "via": "tramite {initiative}",
     "description": "Descrizione",
-    "targets": "Disposizioni su cui interviene",
-    "launchedBy": "Avviata da {administration}",
-    "startedOn": "Avviata il {date}"
+    "targets": "Servizi su cui interviene",
+    "launchedBy": "Avviato da {administration}",
+    "startedOn": "Avviato il {date}",
+    "initiativeCount": "{name} · {count, plural, one {# progetto} other {# progetti}}",
+    "noInitiativesFound": "Nessun progetto trovato con i filtri selezionati.",
+    "lateList": "In ritardo",
+    "upcomingList": "In arrivo",
+    "underWayList": "In corso",
+    "endedList": "Conclusi"
   },
   "recordSources": {
     "title": "Fonti",
@@ -195,7 +201,7 @@
     "description": "Esplora concetti politici astratti e i loro impatti basati sull'evidenza",
     "noIdeas": "Nessuna idea trovata. Esegui lo script di seed per popolare i dati.",
     "effects": "Effetti",
-    "provisions": "Disposizioni",
+    "provisions": "Servizi",
     "backToIdeas": "Torna alle Idee",
     "stakeholderEffects": "Effetti sugli Stakeholder",
     "impactChain": "Catena d'Impatto: Effetti → Misurabili → Obiettivi",
@@ -208,13 +214,13 @@
     "contribution": "CONTRIBUTO",
     "weight": "Peso: {weight}",
     "maslowLevel": "Livello Maslow: {level}",
-    "inspiredProvisions": "Disposizioni Ispirate",
-    "noProvisions": "Nessuna disposizione ispirata da questa idea.",
-    "provision": "DISPOSIZIONE"
+    "inspiredProvisions": "Servizi Ispirati",
+    "noProvisions": "Nessun servizio ispirato da questa idea.",
+    "provision": "SERVIZIO"
   },
   "events": {
     "title": "Eventi",
-    "description": "Occorrenze temporali che modellano le disposizioni",
+    "description": "Occorrenze temporali che modellano i servizi",
     "noEvents": "Nessun evento trovato. Esegui lo script di seed per popolare i dati.",
     "event": "EVENTO",
     "breadcrumb": "Eventi",
@@ -327,9 +333,9 @@
   "banner": {
     "earlyPreview": "Anteprima iniziale — i dati sono inesatti e incompleti e non devono essere utilizzati. Il solo fine di questo sito internet al momento è dimostrativo."
   },
-  "projects": {
-    "title": "Progetti",
-    "description": "Progetti politici collaborativi e sviluppo di politiche",
+  "collaborate": {
+    "title": "Collabora",
+    "description": "Sviluppo collaborativo delle politiche pubbliche",
     "comingSoon": "Questa sezione sarà disponibile a breve. Stiamo lavorando su strumenti per lo sviluppo collaborativo delle politiche."
   },
   "howItWorks": {
@@ -339,7 +345,7 @@
   },
   "searchPage": {
     "title": "Cerca",
-    "description": "Cerca tra enti, disposizioni, eventi e altro",
+    "description": "Cerca tra enti, servizi, progetti, eventi e altro",
     "comingSoon": "La ricerca sarà disponibile a breve. Per ora, esplora gli enti dalla home page."
   },
   "morePage": {

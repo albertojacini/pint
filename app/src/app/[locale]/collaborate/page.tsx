@@ -1,8 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 import { PageHeader } from '@/components/custom-ui/section'
 
-export default async function ProjectsPage() {
-  const t = await getTranslations('projects')
+export default async function CollaboratePage() {
+  const t = await getTranslations('collaborate')
 
   return (
     <div>

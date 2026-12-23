@@ -61,7 +61,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
         items={[
           { label: te('breadcrumb'), href: '/entities' },
           { label: entity.name, href: entityPath(entity) },
-          { label: ti('title') },
+          { label: ti('title'), href: `${entityPath(entity)}/initiatives` },
           { label: initiative.title },
         ]}
       />

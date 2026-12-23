@@ -13,12 +13,12 @@ function Titles({ title, description, dark }: { title: string; description?: str
             items={[
               { label: 'Enti', href: '/entities' },
               { label: 'Comune di Milano', href: '/entities/comune-di-milano' },
-              { label: 'Disposizioni', href: '/entities/comune-di-milano/provisions' },
+              { label: 'Servizi', href: '/entities/comune-di-milano/provisions' },
               { label: title },
             ]}
           />
           <PageHeader title={title} description={description} />
-          <SectionL1 title="Iniziative">
+          <SectionL1 title="Progetti">
             <SectionL2 title="Prolungamento M4 a ovest">
               <SectionL3 title="Stato">
                 <p className="text-sm">Pianificata</p>
