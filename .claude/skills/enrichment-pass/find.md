@@ -28,8 +28,9 @@ Look in this order, and stop for a Gap once its value is stated by an official D
 For each address:
 
 1. `documents fetch --gaps ... --url <url>`. It prints the Document with its `change` (`new`, `changed`, `unchanged`: an unchanged page stores nothing, and a page already read in an earlier Pass need not be read again) and its `tier`.
-2. When the fetch fails or the text is not the page (a cookie wall, a shell built by scripts): read it through the user's browser (the `claude-in-chrome` tools), save the text in the scratchpad, and `pnpm -s enrichment documents add --gaps ... --url <url> --from <file> --obtained browser`.
-3. When the browser cannot reach it either, the Gap waits for a Document: say in `waiting_on` what it should hold and where ([read.md](read.md)).
+2. An address that does not exist gets one attempt: search for the page by its title, rather than trying variants of the address (`/w/`, `/-/`, `/en/`, accents). When the failure names another address, that is the one to collect.
+3. When the fetch fails any other way (403, 429, no answer) or the text is not the page (a cookie wall, a shell built by scripts): read it through the user's browser (the `claude-in-chrome` tools), save the text in the scratchpad, and `pnpm -s enrichment documents add --gaps ... --url <url> --from <file> --obtained browser`.
+4. When the browser cannot reach it either, the Gap waits for a Document: say in `waiting_on` what it should hold and where ([read.md](read.md)).
 
 ## Rules
 
