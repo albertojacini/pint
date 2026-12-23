@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs'
-import { CompareDesktop, ComparePhone, variantStory, type LabVariant } from '../frame'
+import { CompareDesktop, ComparePhone, variantStory, type LabVariant } from '../../frame'
 import { ConsoleFrame } from './frame'
 import * as A from './a-current'
 import * as B from './b-plain-console'
@@ -7,7 +7,7 @@ import * as C from './c-inline-header'
 import * as D from './d-scaled-header'
 
 const meta: Meta = {
-  title: 'Lab/Console style',
+  title: 'Archive/2026-12-23 · Console style',
   // The shipped filter bar uses the app router.
   parameters: { nextjs: { appDirectory: true } },
 }

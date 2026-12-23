@@ -5,7 +5,7 @@
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 import { cn } from '@/lib/cn'
-import messages from '../../../messages/it.json'
+import messages from '../../../../messages/it.json'
 import type { DatasetName } from './data'
 
 export type PageName = 'Overview' | 'Provisions' | 'Provision'
