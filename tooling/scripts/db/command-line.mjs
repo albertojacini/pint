@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { FetchFailed } from '../documents/fetch.mjs'
 import { resolveTarget, describeTarget, connect } from './target.mjs'
 
 const SHARED_OPTIONS = {
@@ -19,7 +20,9 @@ const SHARED_OPTIONS = {
  * Run a command line: `commands` maps "noun verb" to
  * `(db, { values, positionals, input, by }) => result`. The result is printed
  * as JSON on stdout, or as it is when it is a string. The target database is
- * printed on stderr before anything runs.
+ * printed on stderr before anything runs. A failed fetch prints its message
+ * alone and exits 1: agents read it to choose the next address, and a stack
+ * trace buries it. Any other error is thrown.
  * @param {{ argv: string[], help: string, options: object, commands: Record<string, Function> }} cli
  *   options: the command line's own options, in parseArgs form.
  */
@@ -40,6 +43,10 @@ export async function run({ argv, help, options, commands }) {
   try {
     const result = await command(db, { values, positionals: positionals.slice(2), input, by: values.by ?? process.env.USER })
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2))
+  } catch (error) {
+    if (!(error instanceof FetchFailed)) throw error
+    console.error(error.message)
+    process.exitCode = 1
   } finally {
     await db.end()
   }

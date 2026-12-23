@@ -7,7 +7,9 @@
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { promisify } from 'node:util'
 import { resolveTarget, connect } from '../db/target.mjs'
 import { inTransaction } from '../db/sql.mjs'
 import { startSite, PAGE, PAGE_TEXT } from '../documents/test-site.mjs'
@@ -167,6 +169,20 @@ test('a fetch that fails stores nothing and says how the address answered', asyn
     inTransaction(db, () => collectDocument(db, { sweepId: sweep.id, place: 'Markets', url: `${site.url}/missing` })),
     /transaction/
   )
+})
+
+test('on the command line, a failed fetch prints how the address answered, without a stack trace', async () => {
+  const sweep = await sweepOn('economy')
+  await addChecklistEntries(db, { sweepId: sweep.id, entries: [{ place: 'Fairs' }] })
+  const cli = new URL('./cli.mjs', import.meta.url).pathname
+  // Not spawnSync: the site answers from this process.
+  const failed = await promisify(execFile)('node', [cli, 'documents', 'fetch', '--sweep', sweep.id, '--place', 'Fairs', '--url', `${site.url}/missing`]).then(
+    () => assert.fail('the command should fail'),
+    (error) => error
+  )
+  assert.equal(failed.code, 1)
+  assert.equal(failed.stdout, '')
+  assert.match(failed.stderr, /^Target: LOCAL.*\n.*\/missing answered 404 Not Found\n$/)
 })
 
 test('a page or file the user supplies is stored like a fetched one, marked as such', async () => {

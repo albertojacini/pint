@@ -19,6 +19,8 @@ One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Document
 
 In a repeated Pass, a Gap left not found before is looked for only in Documents that are new or changed since: first the `newer` snapshot of each Document of `consulted_before` (read it, it is stored), then any of `documents` not in `consulted_before`, then new addresses. A Document of `consulted_before` for that Gap's field with `newer` null is not read again, and an address it was at is fetched again only to see whether it changed (`documents fetch`: read it only when `change` is `changed`). The places below are looked in on those terms.
 
+At every source, an API or open data comes first, then the page with `documents fetch`, and the user's browser last, for one address both have failed on: never to search or browse a site. The APIs known are under "APIs" in [advice-italian-comune.md](../inventory-sweep/advice-italian-comune.md); one found is added there. To find things, query an API directly with `curl`, under a generic client name and with no personal data. When its answer is itself the evidence (a project's cost and dates), collect the narrowest query that gives it with `documents fetch`.
+
 Look in this order, and stop for a Gap once its value is stated by an official Document:
 
 1. **The record's own Documents.** Read each of `documents` (`pnpm -s enrichment documents text <id> --plain`). They are stored already: nothing to fetch.
@@ -28,8 +30,9 @@ Look in this order, and stop for a Gap once its value is stated by an official D
 For each address:
 
 1. `documents fetch --gaps ... --url <url>`. It prints the Document with its `change` (`new`, `changed`, `unchanged`: an unchanged page stores nothing, and a page already read in an earlier Pass need not be read again) and its `tier`.
-2. When the fetch fails or the text is not the page (a cookie wall, a shell built by scripts): read it through the user's browser (the `claude-in-chrome` tools), save the text in the scratchpad, and `pnpm -s enrichment documents add --gaps ... --url <url> --from <file> --obtained browser`.
-3. When the browser cannot reach it either, the Gap waits for a Document: say in `waiting_on` what it should hold and where ([read.md](read.md)).
+2. An address that does not exist gets one attempt: search for the page by its title, rather than trying variants of the address (`/w/`, `/-/`, `/en/`, accents). When the failure names another address, that is the one to collect.
+3. When the fetch fails any other way (403, 429, no answer) or the text is not the page (a cookie wall, a shell built by scripts): look for an API that gives the same thing. Only when there is none, read it through the user's browser (the `claude-in-chrome` tools), save the text in the scratchpad, and `pnpm -s enrichment documents add --gaps ... --url <url> --from <file> --obtained browser`.
+4. When the browser cannot reach it either, the Gap waits for a Document: say in `waiting_on` what it should hold and where ([read.md](read.md)).
 
 ## Rules
 
