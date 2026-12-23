@@ -45,6 +45,7 @@ invent a glyph or fetch a logo, or write anything except through
 - **Writes go through two command lines only**: `pnpm enrichment` (Passes, Gaps) and `pnpm research edits` (deciding and applying Edits). `--help` on each lists every command and its JSON input. Reading the Category tree with `pnpm categories find` is allowed; any other way into the database is not.
 - **The database**: local unless the user asks for prod; then every command gets `--prod`. Each command prints its target on stderr first: check it.
 - **The tables are the memory.** Every step reads its input from the store and leaves its output there, so a step can be run by an agent that has seen nothing else of the Pass. Hold nothing in the conversation that the next step needs.
+- **An API before a page, a page before the browser.** Where a site has an API or open data, that is where to look; `documents fetch` on a page comes next; the user's Chrome is the last resort, for one address both have failed on.
 - **Every Gap is accounted for.** Each ends proposed, not found, no fit, not applicable or waiting, with what that outcome must say. Nothing is guessed: a read value comes from a Document the store holds, a judged one from the rules in the step's file.
 - **Enrichment never decides what exists.** A record that looks wrong (not a Provision, a duplicate, the wrong Category) is a Gap waiting for an answer that says so, for the user to take to a Sweep.
 

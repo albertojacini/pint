@@ -106,8 +106,9 @@ Commands
       nothing; a site another Entity declared is refused.
 
   documents fetch --sweep <id> --place <place> --url <url> [--offline]
-      Fetch an address as a browser would (HTML and PDF to text) and store it
-      as a Document under that Checklist entry. A text unchanged since the
+      Fetch an address as a browser would (HTML and PDF to text; a Wikipedia
+      article through its API; an API's JSON as it is) and store it as a
+      Document under that Checklist entry. A text unchanged since the
       address's last Document stores nothing ("change": "unchanged"); a changed
       text is a new Document and the old one stays. Fails saying how the
       address answered, or where it redirects to when that is another page:

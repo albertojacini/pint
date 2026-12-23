@@ -40,6 +40,7 @@ GLOSSARY.md: a correction you make at approval can become a line there.
 - **Writes go through two command lines only**: `pnpm inventory` (Sweeps, Checklist, Documents, Mentions, Candidates) and `pnpm research edits` (Edits). `--help` on each lists every command and its JSON input. Reading the Category tree with `pnpm categories find` is allowed; any other way into the database is not.
 - **The database**: local unless the user asks for prod; then every command gets `--prod`. Each command prints its target on stderr first: check it.
 - **The tables are the memory.** Every step reads its input from the store and leaves its output there, so a step can be run by an agent that has seen nothing else of the Sweep. Hold nothing in the conversation that the next step needs.
+- **An API before a page, a page before the browser.** Where a site has an API or open data, that is where to look; `documents fetch` on a page comes next; the user's Chrome is the last resort, for one address both have failed on.
 - **Nothing is guessed.** Every fact on a Candidate comes from a Document the store holds. What a Document does not say stays empty, or the Candidate waits for the Document or the answer that would say it.
 
 ## Start

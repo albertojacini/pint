@@ -96,6 +96,50 @@ test('an address that does not answer at all fails, saying so', async () => {
   await assert.rejects(fetchText('http://127.0.0.1:1/'), /did not answer/)
 })
 
+// Wikipedia, answering each request with the next of `answers`.
+const wikipedia = (...answers) => {
+  const asked = []
+  const request = async (url, { headers }) => {
+    asked.push({ url, agent: headers['User-Agent'] })
+    const { status = 200, body = '', ...rest } = answers.shift()
+    return new Response(status === 307 ? null : body, { status, headers: { 'content-type': 'text/html', ...rest } })
+  }
+  return { asked, request }
+}
+const API = 'https://it.wikipedia.org/api/rest_v1/page/html'
+
+test("a Wikipedia article is read through Wikipedia's API, saying what we are", async () => {
+  const { asked, request } = wikipedia({
+    body: `<html><head><title>Linea M5</title></head><body><table data-mw='{"wt":"<ref name=\\"a\\">x</ref>"}'><tr><td>Apertura</td><td>2013</td></tr></table></body></html>`,
+  })
+  const page = await fetchText('https://it.wikipedia.org/wiki/Linea_M5_(Milano)', request)
+  assert.deepEqual(asked, [{ url: `${API}/Linea_M5_(Milano)`, agent: 'document-fetcher/1.0' }])
+  assert.deepEqual(page, { type: 'html', title: 'Linea M5', text: 'Apertura 2013' })
+})
+
+test('a Wikipedia name that redirects gives the article it leads to; a category is read on the site', async () => {
+  const renamed = wikipedia({ status: 307, location: '/w/rest.php/v1/page/ATM/html' }, { body: '<p>ATM</p>' })
+  assert.equal((await fetchText('https://it.wikipedia.org/wiki/Atm_Milano', renamed.request)).text, 'ATM')
+  const category = wikipedia({ body: '<p>Voci</p>' })
+  await fetchText('https://it.wikipedia.org/wiki/Categoria:Trasporti_a_Milano', category.request)
+  assert.equal(category.asked[0].url, 'https://it.wikipedia.org/wiki/Categoria:Trasporti_a_Milano')
+})
+
+test('when Wikipedia answers 429 it is asked again after the wait it names, twice at most', async () => {
+  const waits = []
+  const wait = async (seconds) => void waits.push(seconds)
+  const busy = { status: 429 }
+  const later = wikipedia({ ...busy, 'retry-after': '7' }, busy, { body: '<p>M5</p>' })
+  assert.equal((await fetchText('https://it.wikipedia.org/wiki/M5', later.request, wait)).text, 'M5')
+  assert.deepEqual(waits, [7, 15])
+  await assert.rejects(fetchText('https://it.wikipedia.org/wiki/M5', wikipedia(busy, busy, busy).request, wait), /wiki\/M5 answered 429/)
+})
+
+test('the JSON of an API is stored one value per line, accents as written', async () => {
+  const api = async () => new Response('{"nome":"Citt\\u00e0 Studi","anno":2024}', { headers: { 'content-type': 'application/json' } })
+  assert.deepEqual(await fetchText('https://dati.example.org/api', api), { type: 'other', text: '{\n  "nome": "Città Studi",\n  "anno": 2024\n}' })
+})
+
 test('an address that breaks off while answering fails, saying so', async () => {
   const broken = async () => new Response(new ReadableStream({ start: (c) => c.error(new Error('terminated')) }))
   await assert.rejects(fetchText('https://example.org/', broken), /broke off while answering: terminated/)

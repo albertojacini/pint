@@ -5,7 +5,9 @@
  *
  * Government sites refuse clients that do not look like a browser
  * (comune.milano.it answers 403 to a plain fetcher, 200 to a browser), so
- * every request goes out as one.
+ * every request goes out as one. Wikimedia's sites are the opposite: they
+ * have an API, and refuse clients that pose as a browser (429), so there we
+ * use the API and say what we are.
  */
 
 import { extname } from 'node:path'
@@ -16,6 +18,8 @@ const BROWSER_HEADERS = {
   Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
   'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8',
 }
+
+const API_HEADERS = { ...BROWSER_HEADERS, 'User-Agent': 'document-fetcher/1.0' }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', egrave: 'è', eacute: 'é', agrave: 'à', ograve: 'ò', ugrave: 'ù', igrave: 'ì', euro: '€', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', hellip: '…' }
 
@@ -78,16 +82,48 @@ const pageOf = (address) => {
   return `${site}${path.replace(/\/+$/, '')}${u.search}`
 }
 
+const isWikimedia = (u) => /(^|\.)(wikipedia|wikidata|wikimedia)\.org$/.test(u.hostname.toLowerCase())
+
+// The API address of a Wikipedia article: its HTML, infobox and tables
+// included (the API's plain text drops them). null for anything else: a
+// category too, whose members the API's HTML leaves out.
+function wikipediaApi(url) {
+  const u = new URL(url)
+  const title = /^\/wiki\/(.+)$/.exec(u.pathname)?.[1]
+  if (!/^[a-z-]+\.wikipedia\.org$/.test(u.hostname.toLowerCase()) || !title || u.search) return null
+  if (/^(categoria|category|speciale|special):/i.test(decodeURIComponent(title))) return null
+  return `${u.origin}/api/rest_v1/page/html/${encodeURIComponent(decodeURIComponent(title))}`
+}
+
+const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+
+// Ask Wikimedia, waiting as long as it says (else 5, then 15 seconds) when it
+// answers 429, twice at most. A wait over a minute is not worth it.
+async function askWikimedia(href, init, request, wait) {
+  for (const fallback of [5, 15]) {
+    const response = await request(href, init)
+    if (response.status !== 429) return response
+    const seconds = Number(response.headers.get('retry-after')) || fallback
+    if (seconds > 60) return response
+    await response.body?.cancel()
+    await wait(seconds)
+  }
+  return request(href, init)
+}
+
 const MAX_REDIRECTS = 10
 
 // Follow an address to where it answers, one redirect at a time. An https
 // address stays on https within its site, as in a browser that knows the site
 // is https only: comune.milano.it redirects moved pages to the http form of
 // their new address, and answers every http address with its home page.
-async function follow(url, request) {
+async function follow(url, request, wait = pause) {
   let at = new URL(url)
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
-    const response = await request(at.href, { headers: BROWSER_HEADERS, redirect: 'manual' }).catch((error) => {
+    const answer = isWikimedia(at)
+      ? askWikimedia(at.href, { headers: API_HEADERS, redirect: 'manual' }, request, wait)
+      : request(at.href, { headers: BROWSER_HEADERS, redirect: 'manual' })
+    const response = await answer.catch((error) => {
       throw new FetchFailed(`${at.href} did not answer: ${error.cause?.code ?? error.cause?.message ?? error.message}`, { cause: error })
     })
     const location = response.status >= 300 && response.status < 400 && response.headers.get('location')
@@ -111,7 +147,10 @@ async function read({ response, at }) {
     return { type: 'pdf', text: await pdfToText(bytes) }
   }
   const body = new TextDecoder().decode(bytes)
-  if (/html/i.test(contentType)) return { type: 'html', ...htmlToText(body) }
+  // Wikipedia's API keeps the source of each template in an attribute, with ">" in it.
+  if (/html/i.test(contentType)) return { type: 'html', ...htmlToText(body.replace(/ data-(mw|parsoid)=("[^"]*"|'[^']*')/g, '')) }
+  // One value per line and no \u escapes, so that a quote can be found in it.
+  if (/json/i.test(contentType)) return { type: 'other', text: JSON.stringify(JSON.parse(body), null, 2) }
   return { type: 'other', text: body.trim() }
 }
 
@@ -140,19 +179,23 @@ async function onOldSite(url, request) {
  * removed page often leads to the home page), naming where it led: that text
  * is not this address's. A redirect that only changes the scheme, a leading
  * www or a trailing slash, or the Comune's /-/ to /w/, is followed.
+ * A Wikipedia article is read through Wikipedia's API; a name that redirects
+ * to another article gives that article, as on the site.
  * @param {typeof fetch} [request]  what fetches, for tests.
+ * @param {(seconds: number) => Promise<void>} [wait]  for tests.
  * @returns {Promise<{ type: 'html'|'pdf'|'other', title?: string, text: string }>}
  */
-export async function fetchText(url, request = fetch) {
-  const { response, at } = await follow(url, request)
+export async function fetchText(url, request = fetch, wait = pause) {
+  const api = wikipediaApi(url)
+  const { response, at } = await follow(api ?? url, request, wait)
   if (response.status === 404) {
     const old = await onOldSite(url, request)
     if (old) throw new FetchFailed(`${url} answered 404, but the old site still has the page: collect ${old}`)
   }
-  if (!response.ok) throw new FetchFailed(`${url} answered ${response.status} ${response.statusText}${pageOf(at) === pageOf(url) ? '' : ` (at ${at})`}`)
+  if (!response.ok) throw new FetchFailed(`${url} answered ${response.status} ${response.statusText}${api || pageOf(at) === pageOf(url) ? '' : ` (at ${at})`}`)
   const page = await read({ response, at })
   if (isMissingPage(page)) throw new FetchFailed(`${url} answered ${response.status} with a page titled "${page.title}": there is no such page`)
-  if (pageOf(at) !== pageOf(url)) {
+  if (!api && pageOf(at) !== pageOf(url)) {
     throw new FetchFailed(`${url} redirects to ${at}: collect that address if it is the place, or leave the entry unavailable`)
   }
   return page

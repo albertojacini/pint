@@ -34,6 +34,20 @@ Parents are decided in Resolve from what Documents say, never from a list here. 
 
 Sources list what is new or needs a permit and stay silent on what everyone takes for granted. When the root has such assets (for a city's transport: roads, pavements, road signage, traffic lights, street lighting, public transport stops, bridges and underpasses, public car parks; for education: school buildings; for culture: civic libraries and museums), add one entry, "Obvious assets", and look for a Document naming each.
 
+## APIs
+
+To be used before the pages of the same source ([find.md](find.md), "How to get at a source").
+
+| Source | API | Good for |
+|---|---|---|
+| Wikipedia articles | None to call: `documents fetch` on the article's normal address (`https://it.wikipedia.org/wiki/<title>`) goes through Wikipedia's API by itself, infobox and tables included, and waits when asked to | Opening dates, history, networks |
+| Wikipedia, finding articles | `https://it.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch=<words>`; the articles of a category: `list=categorymembers&cmtitle=Categoria:<name>&cmlimit=500` | The titles to collect |
+| Wikidata | `https://query.wikidata.org/sparql?format=json&query=<SPARQL>` | External ids, everything by one operator |
+| Open data portal (CKAN) | `https://dati.comune.milano.it/api/3/action/package_search?q=<words>&rows=<n>`, or `fq=groups:<theme>`; another comune's portal usually answers at the same path | Assets, zones, names of small things |
+| OpenCoesione | `https://opencoesione.gov.it/it/api/progetti/?format=json&territorio=milano-comune&tema=<theme>` (`trasporti`, ...) | Projects with cohesion money: CUP, title, total cost, payments, progress |
+
+Space the calls: these are shared services.
+
 ## Fetching
 
-`comune.milano.it` refuses plain fetchers; `pnpm inventory documents fetch` reads it with a browser's identity. Pages that build their content with scripts come back nearly empty: read those through the user's browser.
+`comune.milano.it` has no public API known to us, and refuses plain fetchers; `pnpm inventory documents fetch` reads it with a browser's identity. Pages that build their content with scripts come back nearly empty: when no API gives the same thing, read those through the user's browser.

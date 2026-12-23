@@ -130,7 +130,8 @@ Commands
       under the root, or another Entity's (--entity).
 
   documents fetch --gaps <id,...> --url <url> [--offline]
-      Fetch an address as a browser would and store it as a Document (a
+      Fetch an address as a browser would (a Wikipedia article through its
+      API; an API's JSON as it is) and store it as a Document (a
       snapshot; an unchanged text stores nothing), linked to the Gaps it was
       collected for. Prints the Document: Publisher, own, tier, change. A
       failed fetch is logged and says how the address answered.
