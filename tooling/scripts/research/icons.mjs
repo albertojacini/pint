@@ -78,16 +78,28 @@ const look = (icon) => JSON.stringify(icon?.logo ? { logo: icon.logo } : { mark:
  * @returns warnings, one line each.
  */
 export async function iconWarnings(db, provision, icon) {
-  const siblings = await all(
+  return (await iconWarningsOf(db, [{ provision, icon }]))[0]
+}
+
+/**
+ * The warnings of several icons, as iconWarnings, in one query.
+ * @param {{ provision: object, icon: object }[]} proposals  provision: the gov_provisions row.
+ * @returns {string[][]} each proposal's warnings, in the order given.
+ */
+export async function iconWarningsOf(db, proposals) {
+  const provisions = await all(
     db,
-    `SELECT p.title, p.icon AS current,
-            (SELECT e.payload->'icon' FROM research_edits e
-             WHERE e.target_id = p.id AND e.state IN ('pending', 'approved') AND e.payload ? 'icon' ORDER BY e.seq DESC LIMIT 1) AS proposed
+    `SELECT p.id, p.entity_id, p.category_id, p.title, p.icon AS current, e.icon AS proposed
      FROM gov_provisions p
-     WHERE p.entity_id = $1 AND p.category_id IS NOT DISTINCT FROM $2 AND p.id <> $3 ORDER BY p.title`,
-    [provision.entity_id, provision.category_id, provision.id]
+     LEFT JOIN (SELECT DISTINCT ON (target_id) target_id, payload->'icon' AS icon FROM research_edits
+                WHERE state IN ('pending', 'approved') AND payload ? 'icon' ORDER BY target_id, seq DESC) e ON e.target_id = p.id
+     WHERE p.entity_id = ANY($1::uuid[]) ORDER BY p.title`,
+    [[...new Set(proposals.map(({ provision }) => provision.entity_id))]]
   )
-  return siblings
-    .filter((s) => [s.current, s.proposed].some((other) => other && look(other) === look(icon)))
-    .map((s) => `${provision.title} would look the same as its sibling ${s.title}: tell them apart with a badge`)
+  return proposals.map(({ provision, icon }) =>
+    provisions
+      .filter((s) => s.entity_id === provision.entity_id && s.category_id === provision.category_id && s.id !== provision.id)
+      .filter((s) => [s.current, s.proposed].some((other) => other && look(other) === look(icon)))
+      .map((s) => `${provision.title} would look the same as its sibling ${s.title}: tell them apart with a badge`)
+  )
 }

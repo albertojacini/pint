@@ -25,6 +25,7 @@ import {
   recordMentions,
   openMentions,
   recordCandidates,
+  detachDocument,
   findCandidates,
   KIND_OF,
 } from './store.mjs'
@@ -179,6 +180,12 @@ Commands
       mentions: ids of the Mentions behind it, added to those already there.
       A Mention added to a Candidate that has its record makes its Document
       one of the record's sources.
+
+  candidates detach --sweep <id> --key <key> --document <id> --reason <text>
+      Take a Document that is not about a Candidate off it, with its Mentions,
+      and off the sources of the Candidate's record. The Sweep may be
+      approved: its log says who did it and why. A Mention no other Candidate
+      holds is open again. Refused when it is the Candidate's last Document.
 
   candidates find --entity <id|slug|name> [--key <key>] [--text <wording>]
                   [--external-id <id>] [--category <id|key|title>]
@@ -384,6 +391,8 @@ const commands = {
   'mentions open': (db, { values }) => openMentions(db, values.sweep),
   'mentions record': (db, { values, input }) => recordMentions(db, { sweepId: values.sweep, documentId: values.document, mentions: input() }),
   'candidates record': (db, { values, input }) => recordCandidates(db, { sweepId: values.sweep, candidates: input() }),
+  'candidates detach': (db, { values, by }) =>
+    detachDocument(db, { sweepId: values.sweep, key: values.key, documentId: values.document, reason: values.reason, by }),
   'candidates find': (db, { values }) =>
     findCandidates(db, {
       entity: values.entity,

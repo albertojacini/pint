@@ -9,7 +9,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
-import { startSweep, addChecklistEntries, supplyDocument, recordMentions, recordCandidates, findCandidates } from './store.mjs'
+import { startSweep, addChecklistEntries, supplyDocument, recordMentions, recordCandidates, findCandidates, openMentions, detachDocument, sweepReport } from './store.mjs'
 import { approvalTable } from './approval.mjs'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
 
@@ -84,6 +84,34 @@ test('a created record is linked to the Documents its Mentions are in, and to th
   await recordCandidates(db, { sweepId: sweep.id, candidates: [{ key: c.key, mentions: [later.id] }] })
   assert.deepEqual(await sources('provision_id', created.provision_id), [first.url, later.url].sort())
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM research_edits WHERE candidate_id = $1`, [c.id])).rows[0].n, edits)
+})
+
+test('a Document attached by mistake comes off a Candidate and its record, and its Mention is open again', async () => {
+  const sweep = await sweepOn('economy')
+  const right = await mention(sweep, OWN, 'Bando Nidi')
+  const wrong = await mention(sweep, OWN, 'Inclusione')
+  const [c] = await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [
+      { key: key('bando-nidi'), title: 'Bando Nidi', category: 'business-support', verdict: 'provision', reason: 'A standing grant', mentions: [right.id, wrong.id] },
+    ],
+  })
+  const created = await create(sweep, c)
+  const documentOf = (m) => c.mentions.find((x) => x.id === m.id).document_id
+  const detach = (m, reason = 'Another project') => detachDocument(db, { sweepId: sweep.id, key: c.key, documentId: documentOf(m), reason, by: BY })
+
+  await assert.rejects(detach(wrong, ''), /reason/)
+  const detached = await detach(wrong)
+  assert.deepEqual(detached.mentions.map((m) => m.id), [right.id])
+  assert.deepEqual(await sources('provision_id', created.provision_id), [right.url])
+  assert.ok((await openMentions(db, sweep.id)).some((m) => m.id === wrong.id))
+  const line = (await sweepReport(db, sweep.id)).log.find((l) => l.action === 'document.detached' && l.detail.candidate_id === c.id)
+  assert.match(line.message, /Another project/)
+
+  await assert.rejects(detach(wrong), /is not on/)
+  // The last one is refused, and stays.
+  await assert.rejects(detach(right), /no Mention left/)
+  assert.deepEqual(await sources('provision_id', created.provision_id), [right.url])
 })
 
 test('the app reads a record\'s sources', async () => {
