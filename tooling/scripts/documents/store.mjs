@@ -113,17 +113,27 @@ const latestDocument = (db, url) =>
  * @param {string} [entityId]  the Entity it is seen from; without one, nothing is `own`.
  */
 export async function describeDocument(db, documentId, entityId = null) {
-  const document = await one(
+  return (await describeDocuments(db, [documentId], entityId)).get(documentId)
+}
+
+/**
+ * Several Documents, as describeDocument, in one query.
+ * @returns {Map<string, object>} each Document by its id.
+ */
+export async function describeDocuments(db, documentIds, entityId = null) {
+  const documents = await all(
     db,
     `SELECT d.id, d.url, d.title, d.document_type AS type, d.obtained, d.fetched_at, d.content_hash,
             jsonb_build_object('id', p.id, 'name', p.name) AS publisher,
             p.entity_id IS NOT NULL AND p.entity_id IS NOT DISTINCT FROM $2 AS own,
             CASE WHEN p.entity_id IS NOT NULL THEN 'official' ELSE COALESCE(p.reliability_tier, 'unverified') END AS tier
-     FROM sou_documents d LEFT JOIN sou_publishers p ON p.id = d.publisher_id WHERE d.id = $1`,
-    [documentId, entityId]
+     FROM sou_documents d LEFT JOIN sou_publishers p ON p.id = d.publisher_id WHERE d.id = ANY($1::uuid[])`,
+    [documentIds, entityId]
   )
-  if (!document) throw new Error(`No Document ${documentId}`)
-  return document
+  const byId = new Map(documents.map((d) => [d.id, d]))
+  const missing = documentIds.find((id) => !byId.has(id))
+  if (missing) throw new Error(`No Document ${missing}`)
+  return byId
 }
 
 /**

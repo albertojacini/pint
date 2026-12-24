@@ -253,7 +253,7 @@ const commands = {
   },
   'pass approval': async (db, { values, positionals }) => {
     const table = await approvalTable(db, positionals[0])
-    const sheet = await writeIconSheet(db, positionals[0])
+    const sheet = await writeIconSheet(db, table)
     if (sheet && !values['no-open']) execFileSync('open', [sheet])
     return values.full ? { ...table, contact_sheet: sheet } : approvalAsText(table, sheet)
   },

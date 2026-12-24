@@ -793,6 +793,47 @@ export async function linkSources(db, kind, recordId, documentIds) {
   return added.map((d) => d.document_id)
 }
 
+/**
+ * Take a Document that is not about a Candidate off it: the Candidate no
+ * longer holds the Document's Mentions, and its record, if it has one, no
+ * longer has the Document as a source. The Document and its Mentions stay;
+ * a Mention no other Candidate holds is open again, for the next Sweep that
+ * collects the Document to resolve. The Sweep may be approved: this corrects
+ * what it did, and its log says who did it and why. Refused when the
+ * Candidate would be left with no Mention: then the Verdict is what is wrong.
+ * @param {{ sweepId: string, key: string, documentId: string, reason: string, by: string }} options
+ *   key: of a Candidate of the Sweep's Entity. reason: one sentence.
+ * @returns the Candidate, as findCandidates.
+ */
+export async function detachDocument(db, { sweepId, key, documentId, reason, by }) {
+  if (!reason?.trim()) throw new Error('Detaching a Document needs the reason')
+  const sweep = await sweepById(db, sweepId)
+  const c = await one(db, `SELECT * FROM inventory_candidates WHERE entity_id = $1 AND key = $2`, [sweep.entity.id, key])
+  if (!c) throw new Error(`No Candidate "${key}" of ${sweep.entity.name}`)
+  return inTransaction(db, async () => {
+    const mentions = await all(
+      db,
+      `DELETE FROM inventory_candidate_mentions cm USING inventory_mentions m
+       WHERE m.id = cm.mention_id AND cm.candidate_id = $1 AND m.document_id = $2 RETURNING m.id`,
+      [c.id, documentId]
+    )
+    const link = RECORD_OF[c.verdict]?.link
+    const sources =
+      link && c[link] ? await all(db, `DELETE FROM gov_record_documents WHERE ${link} = $1 AND document_id = $2 RETURNING id`, [c[link], documentId]) : []
+    if (!mentions.length && !sources.length) throw new Error(`Document ${documentId} is not on Candidate "${key}"`)
+    if (!(await one(db, `SELECT 1 FROM inventory_candidate_mentions WHERE candidate_id = $1 LIMIT 1`, [c.id]))) {
+      throw new Error(`Candidate "${key}" would have no Mention left: change its Verdict instead`)
+    }
+    await checkAnnounced(db, { kind: c.verdict, status: c.status, candidateIds: [c.id], entityId: c.entity_id, what: `Candidate "${key}"` })
+    await log(db, sweepId, 'document.detached', `${c.title} (${key}): Document detached by ${by}. ${reason}`, {
+      candidate_id: c.id,
+      document_id: documentId,
+      mentions: mentions.map((m) => m.id),
+    })
+    return candidateById(db, c.id)
+  })
+}
+
 // A stored or given value, comparable: a day as YYYY-MM-DD, an object with
 // its keys sorted, absent as null.
 function normal(v) {
