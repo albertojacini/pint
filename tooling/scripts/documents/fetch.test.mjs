@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { fetchText, textOfFile } from './fetch.mjs'
-import { startSite, PAGE_TEXT } from './test-site.mjs'
+import { startSite, pdfOf, PAGE_TEXT } from './test-site.mjs'
 
 let site
 
@@ -33,6 +33,21 @@ test('a PDF is stored as its text', async () => {
   const pdf = await fetchText(`${site.url}/bilancio.pdf`)
   assert.equal(pdf.type, 'pdf')
   assert.match(pdf.text, /Programma triennale delle opere pubbliche/)
+})
+
+// Postgres refuses the character U+0000 in a text.
+test('null characters in the text of a PDF or a page are left out', async () => {
+  const pdf = await textOfFile('piano.pdf', pdfOf('Piano\\000 Aria e Clima'))
+  assert.equal(pdf.text, 'Piano Aria e Clima')
+  const page = await textOfFile('piano.html', Buffer.from('<head><title>Pi\0ano</title></head><p>Aria\0 e&#0; Clima</p>'))
+  assert.deepEqual([page.title, page.text], ['Piano', 'Aria e Clima'])
+})
+
+test('a binary file of a kind not read here is refused, not stored as text', async () => {
+  const doc = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0x50, 0])
+  const answer = () => Promise.resolve(new Response(doc, { headers: { 'content-type': 'application/msword' } }))
+  await assert.rejects(fetchText('https://example.org/protocollo.doc', answer), /protocollo\.doc is a binary file \(application\/msword\)/)
+  await assert.rejects(textOfFile('protocollo.doc', doc), /protocollo\.doc is a binary file/)
 })
 
 test('an address that does not answer with a page fails, saying how it answered', async () => {

@@ -29,6 +29,18 @@ const decode = (s) =>
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (whole, name) => ENTITIES[name.toLowerCase()] ?? whole)
 
+// Without the null characters some PDFs and pages carry among good text:
+// Postgres refuses them.
+const withoutNulls = (s) => s.replaceAll('\0', '')
+
+// Bytes read as plain text. A null character there means a binary file (an old
+// .doc, an image): decoded, it is noise, not the text of a Document.
+function plainText(bytes, name, contentType) {
+  const text = new TextDecoder().decode(bytes)
+  if (text.includes('\0')) throw new FetchFailed(`${name} is a binary file${contentType ? ` (${contentType})` : ''}: save it as text or PDF and supply that`)
+  return text.trim()
+}
+
 /**
  * What a reader sees of an HTML page: no markup, scripts or styles, one line
  * per block, no blank lines. Two fetches of a page that differ only in markup
@@ -42,11 +54,11 @@ export function htmlToText(html) {
     .replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/section|\/article|\/nav|\/header|\/footer|\/ul|\/ol|\/table|\/dd|\/dt)\b[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
-  const lines = decode(body)
+  const lines = withoutNulls(decode(body))
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-  return { title: title && decode(title).replace(/\s+/g, ' ').trim(), text: lines.join('\n') }
+  return { title: title && withoutNulls(decode(title)).replace(/\s+/g, ' ').trim(), text: lines.join('\n') }
 }
 
 /** The text of a PDF, pages one after the other. */
@@ -54,7 +66,7 @@ export async function pdfToText(bytes) {
   const pdf = await getDocumentProxy(new Uint8Array(bytes))
   const { text } = await extractText(pdf, { mergePages: false })
   return text
-    .map((page) => page.trim())
+    .map((page) => withoutNulls(page).trim())
     .filter(Boolean)
     .join('\n\n')
 }
@@ -151,7 +163,7 @@ async function read({ response, at }) {
   if (/html/i.test(contentType)) return { type: 'html', ...htmlToText(body.replace(/ data-(mw|parsoid)=("[^"]*"|'[^']*')/g, '')) }
   // One value per line and no \u escapes, so that a quote can be found in it.
   if (/json/i.test(contentType)) return { type: 'other', text: JSON.stringify(JSON.parse(body), null, 2) }
-  return { type: 'other', text: body.trim() }
+  return { type: 'other', text: plainText(bytes, at, contentType) }
 }
 
 // A missing page answered 200 all the same, told by its title: the Comune's
@@ -213,5 +225,5 @@ export async function textOfFile(name, bytes) {
   const extension = extname(name).toLowerCase()
   if (extension === '.pdf') return { type: 'pdf', text: await pdfToText(bytes) }
   if (extension === '.html' || extension === '.htm') return { type: 'html', ...htmlToText(bytes.toString('utf8')) }
-  return { type: 'other', text: bytes.toString('utf8').trim() }
+  return { type: 'other', text: plainText(bytes, name) }
 }
