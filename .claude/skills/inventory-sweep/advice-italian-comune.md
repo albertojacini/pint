@@ -10,6 +10,9 @@ Each row is a kind of place, with what it tends to yield. A Sweep puts on its Ch
 |---|---|---|
 | Service catalogue | Instruments, permits, services | `/servizi` on the comune's site, one page per procedure. Triage by title; open one page per instrument and collapse the rest into it. Things of a root also sit under other topics (school, welfare, local police, environment, participation): read the service list of every topic for them |
 | Topic pages | Named zones, plans, projects, works under way | `/argomenti` on the comune's site |
+| Business portal | Permits and notices for businesses, markets, shops | The comune's portal for businesses (for Milano, `fareimpresa.comune.milano.it`) |
+| Theme portals | Projects and calls missing from the topic pages | The comune's own portals on one theme (for Milano, `economiaelavoro.comune.milano.it`): open the category pages too, the main list leaves projects out |
+| Food policy pages, pages on EU-funded projects | Programmes whose measures are Provisions or Initiatives one by one | The comune's site; serve economy, environment and social protection |
 | Register of regulations | Regulations | `/amministrazione/regolamenti-comunali`. Instruments set by resolution are absent from it |
 | Owned companies and supervised bodies | Ownership stakes; sales, new stakes and reorganisations | Amministrazione Trasparente > Enti controllati (art. 22 D.Lgs. 33/2013), and the yearly plan for the comune's holdings (art. 20 D.Lgs. 175/2016) |
 | Report on local public services | Contracted services | Amministrazione Trasparente > Bandi di gara e contratti (art. 30 D.Lgs. 201/2022). Often an image-only PDF: ask the user for a text copy when it reads empty |
@@ -45,9 +48,11 @@ To be used before the pages of the same source ([find.md](find.md), "How to get 
 | Wikidata | `https://query.wikidata.org/sparql?format=json&query=<SPARQL>` | External ids, everything by one operator |
 | Open data portal (CKAN) | `https://dati.comune.milano.it/api/3/action/package_search?q=<words>&rows=<n>`, or `fq=groups:<theme>`; another comune's portal usually answers at the same path | Assets, zones, names of small things |
 | OpenCoesione | `https://opencoesione.gov.it/it/api/progetti/?format=json&territorio=milano-comune&tema=<theme>` (`trasporti`, ...) | Projects with cohesion money: CUP, title, total cost, payments, progress |
+| Milano's document repository (Nextcloud) | `curl -X PROPFIND -H 'Depth: 1' https://repository.comune.milano.it/public.php/dav/files/<share token>/` lists a public share's files; each is fetched at its own address under it | Budget and plan annexes shared as a folder |
+| CIIP (WordPress) | `https://ciip-consulta.it/wp-json/wp/v2/posts?categories=34&_fields=date,title,link` | Milano's Centro per la cultura della prevenzione, safety at work |
 
 Space the calls: these are shared services.
 
 ## Fetching
 
-`comune.milano.it` has no public API known to us, and refuses plain fetchers; `pnpm inventory documents fetch` reads it with a browser's identity. Pages that build their content with scripts come back nearly empty: when no API gives the same thing, read those through the user's browser.
+`comune.milano.it` has no public API known to us, and refuses plain fetchers; `pnpm inventory documents fetch` reads it with a browser's identity. A scanned resolution can come back as its stamps only: run text recognition on it and supply the text. Pages that build their content with scripts come back nearly empty: when no API gives the same thing, read those through the user's browser.
