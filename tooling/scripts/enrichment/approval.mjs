@@ -10,10 +10,10 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { one, all } from '../db/sql.mjs'
+import { all } from '../db/sql.mjs'
 import { pendingEdits } from '../research/edits.mjs'
-import { iconWarnings } from '../research/icons.mjs'
-import { describeDocument } from '../documents/store.mjs'
+import { iconWarningsOf } from '../research/icons.mjs'
+import { describeDocuments } from '../documents/store.mjs'
 import { passReport } from './store.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -22,6 +22,12 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const ROOT_KEY = `(WITH RECURSIVE up AS (SELECT id, parent_id, key FROM tax_categories WHERE id = p.category_id
                                        UNION ALL SELECT c.id, c.parent_id, c.key FROM tax_categories c JOIN up ON c.id = up.parent_id)
                   SELECT key FROM up WHERE parent_id IS NULL)`
+
+// Provisions by id, each its row with the name of its Entity.
+async function provisionsById(db, ids) {
+  const rows = await all(db, `SELECT p.*, e.name AS entity FROM gov_provisions p JOIN gov_entities e ON e.id = p.entity_id WHERE p.id = ANY($1::uuid[])`, [ids])
+  return new Map(rows.map((r) => [r.id, r]))
+}
 
 /**
  * Everything the user decides on at the end of a Pass.
@@ -39,29 +45,37 @@ const ROOT_KEY = `(WITH RECURSIVE up AS (SELECT id, parent_id, key FROM tax_cate
 export async function approvalTable(db, passId) {
   const { pass, counts, gaps } = await passReport(db, passId)
   const gapOf = Object.fromEntries(gaps.map((g) => [g.id, g]))
-  const edits = []
-  for (const edit of await pendingEdits(db, { passId })) {
+  const pending = await pendingEdits(db, { passId })
+  // One query for each kind of thing the Edits name, however many Edits there
+  // are: asked Edit by Edit, a Pass of 400 takes minutes on production.
+  const icons = pending.filter((e) => 'icon' in e.payload)
+  const provisions = await provisionsById(db, [...icons.map((e) => e.target_id), ...pending.filter((e) => e.operation === 'target').map((e) => e.payload.provision_id)])
+  const iconWarnings = await iconWarningsOf(db, icons.map((e) => ({ provision: provisions.get(e.target_id), icon: e.payload.icon })))
+  const warningsOf = new Map(icons.map((e, i) => [e.id, iconWarnings[i]]))
+  // What a read value rests on. A target is read on its own: its quote and
+  // Document are its entry in the Gap's value.
+  const readOf = (edit) => {
     const gap = gapOf[edit.gap_id]
-    const record = await one(db, `SELECT * FROM ${edit.target_table} WHERE id = $1`, [edit.target_id])
-    const warnings = 'icon' in edit.payload ? await iconWarnings(db, record, edit.payload.icon) : []
-    // A target is read on its own: its quote and Document are its entry in the Gap's value.
-    const read = edit.operation === 'target' ? (gap?.value ?? []).find((t) => t.provision_id === edit.payload.provision_id) ?? {} : gap
+    return edit.operation === 'target' ? (gap?.value ?? []).find((t) => t.provision_id === edit.payload.provision_id) ?? {} : gap
+  }
+  const named = pending.filter((e) => gapOf[e.gap_id]).flatMap((e) => [readOf(e).document_id, ...gapOf[e.gap_id].cited_ids])
+  const documents = await describeDocuments(db, [...new Set(named.filter(Boolean))], pass.entity.id)
+  const edits = pending.map((edit) => {
+    const gap = gapOf[edit.gap_id]
+    const read = readOf(edit)
     const shown = gap && {
       id: gap.id,
       field: gap.field,
       record: gap.record,
       quote: read.quote ?? null,
-      document: read.document_id ? await describeDocument(db, read.document_id, gap.record.entity_id) : null,
-      cited: await Promise.all(gap.cited_ids.map((id) => describeDocument(db, id, gap.record.entity_id))),
+      document: read.document_id ? documents.get(read.document_id) : null,
+      cited: gap.cited_ids.map((id) => documents.get(id)),
       superseded: gap.superseded,
     }
     // The Provision a target Edit names, and its Entity: it may be another's.
-    const provision =
-      edit.operation === 'target'
-        ? await one(db, `SELECT p.id, p.title, e.name AS entity FROM gov_provisions p JOIN gov_entities e ON e.id = p.entity_id WHERE p.id = $1`, [edit.payload.provision_id])
-        : undefined
-    edits.push({ ...edit, gap: shown, warnings, ...(provision && { provision }) })
-  }
+    const { id, title, entity } = (edit.operation === 'target' && provisions.get(edit.payload.provision_id)) || {}
+    return { ...edit, gap: shown, warnings: warningsOf.get(edit.id) ?? [], ...(id && { provision: { id, title, entity } }) }
+  })
   const outcome = (o, waitingFor) => gaps.filter((g) => g.outcome === o && (!waitingFor || g.waiting_for === waitingFor))
   return {
     pass,
@@ -78,10 +92,10 @@ export async function approvalTable(db, passId) {
  * What the contact sheet draws: each leaf Category with a pending icon Edit
  * of the Pass, with every Provision of the Entity in it, its icon now and the
  * one proposed, so a proposal is judged among its siblings.
+ * @param table  the Pass's approval table (approvalTable).
  * @returns {{ title, groups: { category, rows: { id, title, root, current, proposed, editId, confidence, warnings }[] }[] }}
  */
-export async function iconSheet(db, passId) {
-  const { pass, edits } = await approvalTable(db, passId)
+export async function iconSheet(db, { pass, edits }) {
   const icons = edits.filter((e) => 'icon' in e.payload)
   const proposedFor = Object.fromEntries(icons.map((e) => [e.target_id, e]))
   const categories = await all(
@@ -89,16 +103,16 @@ export async function iconSheet(db, passId) {
     `SELECT DISTINCT k.id, k.title FROM gov_provisions p JOIN tax_categories k ON k.id = p.category_id WHERE p.id = ANY($1::uuid[]) ORDER BY k.title`,
     [icons.map((e) => e.target_id)]
   )
-  const groups = []
-  for (const category of categories) {
-    const provisions = await all(
-      db,
-      `SELECT p.id, p.title, p.icon, ${ROOT_KEY} AS root FROM gov_provisions p WHERE p.entity_id = $1 AND p.category_id = $2 ORDER BY p.title`,
-      [pass.entity.id, category.id]
-    )
-    groups.push({
-      category: category.title,
-      rows: provisions.map((p) => {
+  const provisions = await all(
+    db,
+    `SELECT p.id, p.title, p.icon, p.category_id, ${ROOT_KEY} AS root FROM gov_provisions p WHERE p.entity_id = $1 AND p.category_id = ANY($2::uuid[]) ORDER BY p.title`,
+    [pass.entity.id, categories.map((c) => c.id)]
+  )
+  const groups = categories.map((category) => ({
+    category: category.title,
+    rows: provisions
+      .filter((p) => p.category_id === category.id)
+      .map((p) => {
         const edit = proposedFor[p.id]
         return {
           id: p.id,
@@ -111,8 +125,7 @@ export async function iconSheet(db, passId) {
           warnings: edit?.warnings ?? [],
         }
       }),
-    })
-  }
+  }))
   return { title: `Icons proposed by the Pass of ${pass.entity.name}, ${pass.category.title}`, groups }
 }
 
@@ -120,13 +133,14 @@ export async function iconSheet(db, passId) {
  * Write the contact sheet of a Pass as an HTML file, drawn by the app's own
  * icon component (contact-sheet.mjs, run with tsx). Nothing is written when
  * the Pass proposes no icon.
+ * @param table  the Pass's approval table (approvalTable).
  * @param {{ out?: string }} [options]  out: the file; default, in the system's temporary directory.
  * @returns the file's path, or null.
  */
-export async function writeIconSheet(db, passId, { out } = {}) {
-  const sheet = await iconSheet(db, passId)
+export async function writeIconSheet(db, table, { out } = {}) {
+  const sheet = await iconSheet(db, table)
   if (!sheet.groups.length) return null
-  const file = out ?? join(tmpdir(), `pint-icons-${passId}.html`)
+  const file = out ?? join(tmpdir(), `pint-icons-${table.pass.id}.html`)
   execFileSync(join(ROOT, 'node_modules/.bin/tsx'), ['--tsconfig', join(ROOT, 'tooling/scripts/enrichment/tsconfig.json'), join(ROOT, 'tooling/scripts/enrichment/contact-sheet.mjs'), file], {
     input: JSON.stringify(sheet),
     stdio: ['pipe', 'inherit', 'inherit'],
