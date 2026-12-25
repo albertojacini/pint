@@ -4,6 +4,8 @@ import {
   getDeliveryVerdict,
   getAdministrationInOffice,
   getDeliveryStage,
+  getDeliveryStanding,
+  getDeliveryFigures,
   type InitiativeDeliveryInput,
 } from './initiative-delivery.ts'
 
@@ -174,4 +176,38 @@ test('stage: no known status and past its target date is in no list', () => {
     getDeliveryStage(initiative({ status: null, targetOn: '2025-12-31' }), TODAY),
     null
   )
+})
+
+test('standing: an open initiative past its promised date is overdue', () => {
+  assert.equal(getDeliveryStanding(initiative({ targetOn: '2025-01-01' }), TODAY), 'overdue')
+})
+
+test('standing: delivered late is still delivered, and no status is under way', () => {
+  assert.equal(
+    getDeliveryStanding(initiative({ status: 'delivered', targetOn: '2020-01-01', endedOn: '2024-01-01' }), TODAY),
+    'delivered'
+  )
+  assert.equal(getDeliveryStanding(initiative({ status: null, targetOn: '2020-01-01' }), TODAY), 'under_way')
+  assert.equal(getDeliveryStanding(initiative({ status: 'dropped' }), TODAY), 'dropped')
+})
+
+test('figures count open, late, delivered in the term and what was due', () => {
+  const figures = getDeliveryFigures(
+    [
+      initiative({ status: 'planned' }),
+      initiative({ status: 'in_progress', targetOn: '2025-06-30' }), // late
+      initiative({ status: 'delivered', targetOn: '2023-01-01', endedOn: '2022-12-01' }), // on time, in term
+      initiative({ status: 'delivered', targetOn: '2019-01-01', endedOn: '2020-03-01' }), // late, before the term
+      initiative({ status: 'delivered', endedOn: '2024-05-01' }), // in term, never promised
+      initiative({ status: 'dropped', targetOn: '2020-01-01', endedOn: '2021-11-01' }),
+      initiative({ status: null, targetOn: '2020-01-01' }),
+    ],
+    '2021-10-18',
+    TODAY
+  )
+  assert.deepEqual(figures, { known: 6, open: 2, late: 1, deliveredInTerm: 2, due: 3, onTime: 1 })
+})
+
+test('figures: without a term, deliveries in it are not counted', () => {
+  assert.equal(getDeliveryFigures([initiative({ status: 'delivered', endedOn: '2024-05-01' })], null, TODAY).deliveredInTerm, null)
 })
