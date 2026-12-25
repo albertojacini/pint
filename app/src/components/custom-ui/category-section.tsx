@@ -16,6 +16,8 @@ export type CategorySectionProps = {
   total: number
   /** At the end of the title's line: the link to all of them. */
   action?: ReactNode
+  /** Above the Categories: what the section wants read first (figures, a diagram). */
+  lead?: ReactNode
   /** Every root Category, in the tree's order, those with nothing too. */
   roots: Array<{
     key: string
@@ -113,7 +115,7 @@ function A({
   )
 }
 
-export function CategorySection({ title, total, action, roots, lists }: CategorySectionProps) {
+export function CategorySection({ title, total, action, lead, roots, lists }: CategorySectionProps) {
   const categories: Item[] = roots.flatMap((root) => [
     {
       key: root.key,
@@ -143,6 +145,7 @@ export function CategorySection({ title, total, action, roots, lists }: Category
 
   return (
     <RuledSubsection title={<>{title}<Count>{n(total)}</Count></>} action={action}>
+      {lead && <div className="mb-7">{lead}</div>}
       <div className="space-y-5 text-sm leading-6 text-foreground/80">
         <Flow items={categories} />
         {lists.length > 0 && (

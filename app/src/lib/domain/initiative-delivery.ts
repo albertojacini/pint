@@ -76,6 +76,69 @@ export function getDeliveryStage(
   return null
 }
 
+// How an initiative stands today, in one word: what the overview's timeline
+// draws its dot as. One with no status is taken as under way: it is on the
+// timeline only because it has a start date.
+export type DeliveryStanding = 'delivered' | 'dropped' | 'overdue' | 'under_way'
+
+export function getDeliveryStanding(
+  initiative: InitiativeDeliveryInput,
+  today: string
+): DeliveryStanding {
+  if (initiative.status === 'delivered' || initiative.status === 'dropped') return initiative.status
+  return getTiming(initiative, today) === 'late' ? 'overdue' : 'under_way'
+}
+
+// The overview's headline numbers for an entity's initiatives.
+export type DeliveryFigures = {
+  /** With a status at all: 0 means nothing can be said yet. */
+  known: number
+  /** Announced, planned or in progress. */
+  open: number
+  /** Of the open ones, past their promised date. */
+  late: number
+  /** Delivered since termStart; null when no term was given. */
+  deliveredInTerm: number | null
+  /** Delivered with both dates known, or open and late: what was due so far. */
+  due: number
+  /** Of those, delivered by the promised date. */
+  onTime: number
+}
+
+// termStart: the first day of the Administration in office, null when unknown.
+export function getDeliveryFigures(
+  initiatives: InitiativeDeliveryInput[],
+  termStart: string | null,
+  today: string
+): DeliveryFigures {
+  const figures: DeliveryFigures = {
+    known: 0,
+    open: 0,
+    late: 0,
+    deliveredInTerm: termStart === null ? null : 0,
+    due: 0,
+    onTime: 0,
+  }
+  for (const initiative of initiatives) {
+    const { status, endedOn } = initiative
+    if (status === null) continue
+    figures.known++
+    const timing = getTiming(initiative, today)
+    if (status === 'delivered') {
+      if (termStart !== null && endedOn && endedOn >= termStart) figures.deliveredInTerm!++
+      if (timing !== 'unknown') figures.due++
+      if (timing === 'on_time') figures.onTime++
+    } else if (status !== 'dropped') {
+      figures.open++
+      if (timing === 'late') {
+        figures.late++
+        figures.due++
+      }
+    }
+  }
+  return figures
+}
+
 export type AdministrationTerm = {
   id: string
   termStart: string

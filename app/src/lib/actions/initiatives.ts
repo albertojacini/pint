@@ -8,7 +8,7 @@ import {
   administrations,
   entities,
 } from '@/lib/db/schema'
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
 import { categoryAndBelow, getCategoryTree } from '@/lib/actions/categories'
@@ -20,9 +20,13 @@ import {
 } from '@/lib/domain/category-section'
 import {
   getDeliveryStage,
+  getDeliveryStanding,
+  getDeliveryFigures,
   getDeliveryVerdict,
   getAdministrationInOffice,
+  type DeliveryFigures,
   type DeliveryStage,
+  type DeliveryStanding,
   type DeliveryVerdict,
 } from '@/lib/domain/initiative-delivery'
 
@@ -93,17 +97,70 @@ export type InitiativesSection = {
   roots: SectionRoot[]
   /** One list per stage of delivery, each with its first few Initiatives. */
   stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean }>>
+  figures: DeliveryFigures
+  /** The entity's Administrations, oldest first. */
+  terms: Array<{ id: string; termStart: string; termEnd: string | null }>
+  /** The most relevant Initiatives that have a start date: the timeline's dots. */
+  timeline: Array<{
+    id: string
+    slug: string
+    title: string
+    tagline: string | null
+    root: { key: string; title: string } | null
+    relevance: number | null
+    standing: DeliveryStanding
+    firstNamedOn: string | null
+    startedOn: string
+    targetOn: string | null
+    endedOn: string | null
+  }>
 }
+
+// How many Initiatives the overview's timeline draws at most. The query stops
+// there, so the page's weight does not grow with the entity.
+const TIMELINE_LIMIT = 60
 
 // The overview's Initiatives section: the entity's Initiatives counted by root
 // Category and sub-area, and short lists by stage of delivery. An Initiative
 // with neither a stage nor a date is only counted.
+// Every Initiative of the entity is read once, with the few columns the counts
+// and lists need; the columns the timeline shows (tagline, first-named day)
+// are read only for the Initiatives it draws.
 export async function getInitiativesSection(
   entityId: string,
   limit = 6
 ): Promise<InitiativesSection> {
-  const [tree, rows] = await Promise.all([
+  const [tree, terms, drawn, rows] = await Promise.all([
     getCategoryTree(),
+    db
+      .select({
+        id: administrations.id,
+        termStart: administrations.termStart,
+        termEnd: administrations.termEnd,
+      })
+      .from(administrations)
+      .where(eq(administrations.entityId, entityId))
+      .orderBy(asc(administrations.termStart)),
+    db
+      .select({
+        id: initiatives.id,
+        slug: initiatives.slug,
+        title: initiatives.title,
+        tagline: initiatives.tagline,
+        categoryId: initiatives.categoryId,
+        status: initiatives.status,
+        relevance: initiatives.relevance,
+        firstNamedOn: initiatives.firstNamedOn,
+        startedOn: initiatives.startedOn,
+        targetOn: initiatives.targetOn,
+        endedOn: initiatives.endedOn,
+        plannedCost: initiatives.plannedCost,
+        actualCost: initiatives.actualCost,
+      })
+      .from(initiatives)
+      .where(and(eq(initiatives.entityId, entityId), isNotNull(initiatives.startedOn)))
+      .orderBy(sql`${initiatives.relevance} desc nulls last`, asc(initiatives.title))
+      .limit(TIMELINE_LIMIT),
     db
       .select({
         id: initiatives.id,
@@ -145,9 +202,35 @@ export async function getInitiativesSection(
       })
       .slice(0, limit)
 
+  // The Administration in office: the last one to have started.
+  const inOffice = terms.filter((a) => toIsoDate(a.termStart) <= today).at(-1)
+
   return {
     total: rows.length,
     roots: countByCategory(tree, rows.map((row) => row.categoryId)),
+    figures: getDeliveryFigures(rows, inOffice ? toIsoDate(inOffice.termStart) : null, today),
+    terms: terms.map((a) => ({
+      id: a.id,
+      termStart: toIsoDate(a.termStart),
+      termEnd: a.termEnd ? toIsoDate(a.termEnd) : null,
+    })),
+    timeline: drawn.map((row) => {
+      const rootKey = rootKeyOf(tree, row.categoryId)
+      const root = tree.find((c) => c.key === rootKey && c.parentId === null)
+      return {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        tagline: row.tagline,
+        root: root ? { key: root.key, title: root.title } : null,
+        relevance: row.relevance,
+        standing: getDeliveryStanding(row, today),
+        firstNamedOn: row.firstNamedOn,
+        startedOn: row.startedOn!,
+        targetOn: row.targetOn,
+        endedOn: row.endedOn,
+      }
+    }),
     stages: {
       late: list('late', (row) => row.targetOn, 1),
       upcoming: list('upcoming', (row) => row.targetOn, 1),
