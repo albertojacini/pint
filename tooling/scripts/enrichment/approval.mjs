@@ -1,6 +1,7 @@
 /**
- * The approval of a Pass: one table, least sure first, and for icon Edits a
- * contact sheet that draws them as citizens will see them. The user decides
+ * The approval of a Pass: one table, least sure first; for relevance Edits a
+ * list ranked by level; and for icon Edits a contact sheet that draws them as
+ * citizens will see them. The user decides
  * the Edits (`pnpm research edits`, or `pnpm enrichment gaps answer` to give
  * the right value), then approves the Pass. Read only, except for the sheet's
  * HTML file. Vocabulary: GLOSSARY.md, "Pipeline".
@@ -11,10 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { all } from '../db/sql.mjs'
-import { pendingEdits } from '../research/edits.mjs'
+import { pendingEdits, isRelevance } from '../research/edits.mjs'
 import { iconWarningsOf } from '../research/icons.mjs'
 import { describeDocuments } from '../documents/store.mjs'
-import { passReport } from './store.mjs'
+import { passReport, rankedRelevance } from './store.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -36,7 +37,9 @@ async function provisionsById(db, ids) {
  *     pendingEdits), each with its `gap` (field, record; for a read value its
  *     `quote` and `document`, or the `cited` Documents of a description, and
  *     the values it replaces, `superseded`) and `warnings`; a target Edit
- *     with its `provision` (id, title, entity), and its own quote and Document;
+ *     with its `provision` (id, title, entity), and its own quote and Document.
+ *     Not those of relevance, which are in:
+ *   relevance: object | null  the ranked list, as rankedRelevance;
  *   questions: object[]  Gaps waiting for the user's answer (the question in waiting_on);
  *   documents: object[]  Gaps waiting for a Document (what it should hold in waiting_on);
  *   no_fit: object[]  Gaps nothing in the vocabulary fits (what is missing in reason);
@@ -45,7 +48,7 @@ async function provisionsById(db, ids) {
 export async function approvalTable(db, passId) {
   const { pass, counts, gaps } = await passReport(db, passId)
   const gapOf = Object.fromEntries(gaps.map((g) => [g.id, g]))
-  const pending = await pendingEdits(db, { passId })
+  const pending = (await pendingEdits(db, { passId })).filter((e) => !isRelevance(e))
   // One query for each kind of thing the Edits name, however many Edits there
   // are: asked Edit by Edit, a Pass of 400 takes minutes on production.
   const icons = pending.filter((e) => 'icon' in e.payload)
@@ -81,6 +84,7 @@ export async function approvalTable(db, passId) {
     pass,
     counts,
     edits,
+    relevance: await rankedRelevance(db, pass, gaps),
     questions: outcome('waiting', 'answer'),
     documents: outcome('waiting', 'document'),
     no_fit: outcome('no-fit'),

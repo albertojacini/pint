@@ -19,6 +19,10 @@ import {
   targetOptions,
   answerGap,
   iconPrecedents,
+  relevanceSet,
+  recordRelevance,
+  moveRelevance,
+  approveRelevance,
   recordBrief,
   collectDocument,
   supplyDocument,
@@ -54,7 +58,8 @@ Commands
 
   pass approval <pass id> [--full] [--no-open]
       The approval table, where every Pass ends: its pending Edits, least
-      sure first, with their warnings; the questions waiting for the user;
+      sure first, with their warnings; the relevance proposed, as a list
+      ranked by level, * on each record whose level is pending; the questions waiting for the user;
       the Gaps waiting for a Document; the Gaps no vocabulary fits; the Gaps
       not found. When the Pass proposes icons, writes their contact sheet (the
       proposed icons next to their siblings' at 16 and 40px, drawn by the
@@ -119,6 +124,26 @@ Commands
       \`pnpm research edits apply\`: none when the value is the record's
       (confirmed), or a first-named day no Administration covers (the Gap
       waits, asking for the Administration).
+
+  relevance set --pass <id>
+      What the judge of relevance reads: every record under the root with an
+      open relevance Gap ("to_judge"), as the Pass would leave it (values
+      proposed and not applied count), and those that have a level already
+      ("standing"). Refused while a read Gap has no outcome.
+
+  relevance record --pass <id>                                    (JSON input)
+      The levels of the whole set, all or none: an array of { "gap_id",
+      "level" (1 to 4), "confidence", "reason"? }. Refused when an open
+      relevance Gap is left out. Each proposes its Edit, or stands when the
+      record has that level already (confirmed).
+
+  relevance move --pass <id> --record <id> --level <1 to 4>
+      Move a record to another level of the ranked list before approving it:
+      its pending Edit is replaced by the user's (--by).
+
+  relevance approve --pass <id>
+      Approve the ranked list: every pending relevance Edit of the Pass. Then
+      \`pnpm research edits apply\`.
 
   record brief --pass <id> --record <id>
       What the reader of one record needs: the record, its Gaps, and where to
@@ -205,7 +230,26 @@ function reportAsText({ pass, counts, gaps, edits, log }) {
   ].join('\n')
 }
 
-function approvalAsText({ pass, counts, edits, questions, documents, no_fit, not_found }, sheet) {
+// The ranked list: a level at a time, * on the records whose level is pending.
+const rankedAsText = ({ pending, levels }) => [
+  `Relevance, ranked (${pending} pending, marked *)`,
+  ...levels.flatMap(({ level, records }) => [
+    `  Level ${level}`,
+    ...records.map((r) =>
+      [
+        `    ${r.edit_id ? '*' : ' '} ${r.id}  ${r.title} (${r.kind})`,
+        r.edit_id && r.confidence.toFixed(2),
+        r.edit_id && r.was !== null && `was ${r.was}`,
+        r.reason,
+      ]
+        .filter(Boolean)
+        .join('  ')
+    ),
+  ]),
+  '',
+]
+
+function approvalAsText({ pass, counts, edits, relevance, questions, documents, no_fit, not_found }, sheet) {
   const list = (title, items, line) => [`${title} (${items.length})`, ...items.map((i) => `  ${line(i)}`), '']
   return [
     `Approval of Pass ${pass.id}: ${pass.entity.name}, ${pass.category.title}${pass.open ? '' : ' (approved)'}`,
@@ -226,6 +270,7 @@ function approvalAsText({ pass, counts, edits, questions, documents, no_fit, not
         ...e.warnings.map((w) => `        ! ${w}`),
       ].join('\n')
     ),
+    ...(relevance ? rankedAsText(relevance) : []),
     ...(sheet ? [`Contact sheet of the icons: ${sheet}`, ''] : []),
     ...list('Questions', questions, (g) => `${g.id}  ${g.record.title}: ${g.waiting_on}`),
     ...list('Waiting for a Document', documents, (g) => `${g.id}  ${g.record.title}: ${g.waiting_on}`),
@@ -267,6 +312,10 @@ const commands = {
   'gaps list': (db, { values }) => passGaps(db, values.pass, { outcome: values.outcome }),
   'gaps record': (db, { values, input, by }) => recordGap(db, { gapId: values.gap, by, ...input() }),
   'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by, document_ids: ids(values.documents) }),
+  'relevance set': (db, { values }) => relevanceSet(db, values.pass),
+  'relevance record': (db, { values, input, by }) => recordRelevance(db, { passId: values.pass, by, levels: input() }),
+  'relevance move': (db, { values, by }) => moveRelevance(db, { passId: values.pass, recordId: values.record, level: Number(values.level), by }),
+  'relevance approve': (db, { values, by }) => approveRelevance(db, { passId: values.pass, by }),
   'record brief': (db, { values }) => recordBrief(db, { passId: values.pass, recordId: values.record }),
   'record targets': (db, { values }) => targetOptions(db, { passId: values.pass, entity: values.entity }),
   'documents fetch': (db, { values }) => collectDocument(db, { gapIds: ids(values.gaps), url: values.url, offline: values.offline }),
@@ -308,6 +357,7 @@ const options = {
   pass: { type: 'string' },
   gap: { type: 'string' },
   outcome: { type: 'string' },
+  level: { type: 'string' },
   provision: { type: 'string' },
   idea: { type: 'string' },
 }

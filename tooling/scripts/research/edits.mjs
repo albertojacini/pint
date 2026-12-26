@@ -214,6 +214,9 @@ const JUDGED = ['icon', 'relevance']
 /** The levels of relevance, highest first (GLOSSARY.md, "Relevance"; its rubric is the Enrichment skill's judge-relevance.md). */
 export const RELEVANCE_LEVELS = [4, 3, 2, 1]
 
+/** Whether an Edit sets a relevance: approved on its ranked list (Enrichment's rankedRelevance), not in the approval table. */
+export const isRelevance = (edit) => edit.operation === 'update' && 'relevance' in edit.payload
+
 // What a create's payload may set over what comes from its Candidate: a
 // wording or a Category corrected at approval. Status and first-named day come
 // from the Candidate alone (read in a Document), and the rest is the record's
@@ -515,14 +518,15 @@ export async function withdrawEdits(db, { ids, by }) {
 /**
  * "Approve everything above this line": approve a Sweep's pending Edits in
  * the approval table's order (pendingEdits: least sure first, then as
- * proposed), up to and including the Edit named. The ones below stay pending.
+ * proposed), up to and including the Edit named. The ones below stay pending,
+ * and so do relevance Edits, which are not in the table (isRelevance).
  * @param {{ sweepId?: string, passId?: string, editId: string, by: string }} options
  *   the Sweep or the Pass whose table it is.
  * @returns the Edits approved, in the table's order.
  */
 export async function approveThrough(db, { sweepId, passId, editId, by }) {
   if ((!sweepId && !passId) || !editId) throw new Error('Name the Sweep or the Pass, and the Edit that is the line')
-  const table = await pendingEdits(db, { sweepId, passId })
+  const table = (await pendingEdits(db, { sweepId, passId })).filter((e) => !isRelevance(e))
   const line = table.findIndex((e) => e.id === editId)
   if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of ${sweepId ? `Sweep ${sweepId}` : `Pass ${passId}`}`)
   const ids = table.slice(0, line + 1).map((e) => e.id)

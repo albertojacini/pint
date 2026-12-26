@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { one, all, update, insert, inTransaction, inATransaction } from '../db/sql.mjs'
+import { one, all, update, insert, inTransaction, inATransaction, isoDay } from '../db/sql.mjs'
 import { findEntity, findCategory, linkSources, KIND_OF } from '../inventory/store.mjs'
 import {
   checkQuote,
@@ -26,7 +26,7 @@ import {
   ownSites,
   TIERS,
 } from '../documents/store.mjs'
-import { proposeEdits, decideEdits, withdrawEdits, onEditRejected, administrationOn, COSTS } from '../research/edits.mjs'
+import { proposeEdits, decideEdits, pendingEdits, withdrawEdits, onEditRejected, administrationOn, isRelevance, COSTS, RELEVANCE_LEVELS } from '../research/edits.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -588,6 +588,181 @@ export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
 }
 
 onEditRejected(gapRejected)
+
+// ============================================================================
+// Relevance
+// ============================================================================
+
+// Every record of a Pass's Entity and root, with its relevance Gap in the
+// Pass, if any, and its level as the Pass would leave it.
+async function rankedRecords(db, pass, gaps) {
+  const relevanceGaps = new Map(gaps.filter((g) => g.field === 'relevance').map((g) => [g.record_id, g]))
+  const records = []
+  for (const table of Object.values(TABLE_OF)) {
+    for (const row of await recordsUnder(db, table, pass.entity.id, pass.category.id)) {
+      const gap = relevanceGaps.get(row.id)
+      records.push({ kind: KIND_OF[table], row, gap, level: gap?.outcome === 'proposed' ? gap.value : row.relevance })
+    }
+  }
+  return records
+}
+
+/**
+ * What the judge of relevance reads: every record of the Pass's Entity under
+ * its root whose relevance is to judge, together, so the levels are
+ * consistent with each other. Each is as the Pass would leave it: a value
+ * proposed and not applied yet counts. Refused while a read Gap has no
+ * outcome, since a level rests on what those say.
+ * @returns {{ pass,
+ *   to_judge: object[]  one per open relevance Gap: gap_id, id, kind, title,
+ *     tagline, description, category (key), status, its days and costs, its
+ *     `parent` (title), `children` (titles), `targets` ({ title, effect }),
+ *     `documents` (how many it is found in) and `level`, the one it has now, if any;
+ *   standing: { id, kind, title, tagline, level }[]  the others that have a
+ *     level: judged before, or in this Pass already }}
+ */
+export async function relevanceSet(db, passId) {
+  const pass = await passById(db, passId)
+  const gaps = await passGaps(db, passId)
+  const unread = gaps.filter((g) => !g.outcome && fieldOf(g.record_table, g.field).kind === 'read').length
+  if (unread) throw new Error(`Pass ${passId} has ${unread} read Gap${unread === 1 ? '' : 's'} with no outcome: relevance is judged once they are settled`)
+
+  const records = await rankedRecords(db, pass, gaps)
+  const toJudge = records.filter((r) => r.gap && !r.gap.outcome)
+  const proposed = new Map()
+  for (const g of gaps.filter((g) => g.outcome === 'proposed')) proposed.set(g.record_id, { ...proposed.get(g.record_id), [g.field]: g.value })
+
+  const ids = toJudge.map((r) => r.row.id)
+  const family = await all(db, `SELECT id, title, parent_id FROM gov_provisions WHERE entity_id = $1 ORDER BY title, id`, [pass.entity.id])
+  const documents = await all(
+    db,
+    `SELECT record_id, count(DISTINCT document_id)::int AS n
+     FROM (SELECT coalesce(provision_id, initiative_id) AS record_id, document_id FROM gov_record_documents
+           UNION ALL SELECT g.record_id, d.document_id FROM enrichment_gap_documents d JOIN enrichment_gaps g ON g.id = d.gap_id WHERE g.pass_id = $2) l
+     WHERE record_id = ANY($1::uuid[]) GROUP BY record_id`,
+    [ids, passId]
+  )
+  // An Initiative's targets, those proposed over those it has: any Entity's Provisions.
+  const targetsOf = ({ row }) => [...new Map([...(row.targets ?? []), ...(proposed.get(row.id)?.targets ?? [])].map((t) => [t.provision_id, t.effect]))]
+  const targeted = await all(db, `SELECT id, title FROM gov_provisions WHERE id = ANY($1::uuid[])`, [toJudge.flatMap((r) => targetsOf(r).map(([id]) => id))])
+  const titleOf = new Map([...family, ...targeted].map((p) => [p.id, p.title]))
+  const categories = new Map((await all(db, `SELECT id, key FROM tax_categories`)).map((c) => [c.id, c.key]))
+
+  const described = (r) => {
+    const { targets: _, ...values } = proposed.get(r.row.id) ?? {}
+    const row = { ...r.row, ...values }
+    const days = r.kind === 'provision' ? ['starts_on', 'ends_on'] : ['first_named_on', 'started_on', 'target_on', 'ended_on']
+    return {
+      gap_id: r.gap.id,
+      id: row.id,
+      kind: r.kind,
+      title: row.title,
+      tagline: row.tagline,
+      description: row.description,
+      category: categories.get(row.category_id),
+      status: row.status,
+      ...Object.fromEntries(days.map((f) => [f, isoDay(row[f]) ?? null])),
+      ...(r.kind === 'provision'
+        ? { parent: titleOf.get(row.parent_id) ?? null, children: family.filter((p) => p.parent_id === row.id).map((p) => p.title) }
+        : {
+            // pg reads a bigint (a cost) as a string.
+            ...Object.fromEntries(COSTS.map((f) => [f, row[f] === null ? null : Number(row[f])])),
+            currency: row.currency,
+            targets: targetsOf(r).map(([id, effect]) => ({ title: titleOf.get(id), effect })),
+          }),
+      documents: documents.find((d) => d.record_id === row.id)?.n ?? 0,
+      level: r.level,
+    }
+  }
+  return {
+    pass,
+    to_judge: toJudge.map(described),
+    standing: records
+      .filter((r) => !toJudge.includes(r) && r.level !== null)
+      .map(({ kind, row, level }) => ({ id: row.id, kind, title: row.title, tagline: row.tagline, level })),
+  }
+}
+
+/**
+ * Record the levels of a root judged together, all or none: each proposes its
+ * record's relevance Edit, or stands when the record has it already
+ * (confirmed). Refused unless every open relevance Gap of the Pass is given a
+ * level; one recorded before may be given again, and is replaced.
+ * @param {{ passId: string, by: string, levels: { gap_id: string, level: number, confidence: number, reason?: string }[] }} options
+ *   reason: one line saying why, shown at approval.
+ * @returns the Gaps recorded, in the order given.
+ */
+export async function recordRelevance(db, { passId, by, levels }) {
+  await openPass(db, passId)
+  const gaps = (await passGaps(db, passId)).filter((g) => g.field === 'relevance')
+  const given = new Set(levels.map((l) => l.gap_id))
+  for (const id of given) if (!gaps.some((g) => g.id === id)) throw new Error(`${id} is not a relevance Gap of Pass ${passId}`)
+  const missing = gaps.filter((g) => !g.outcome && !given.has(g.id))
+  if (missing.length) throw new Error(`Relevance is judged over the whole set: give every open relevance Gap a level (missing ${missing.map((g) => g.record.title).join(', ')})`)
+  return inTransaction(db, async () => {
+    const recorded = []
+    for (const { gap_id, level, confidence, reason } of levels) {
+      recorded.push((await recordOutcome(db, { gapId: gap_id, by, outcome: 'proposed', value: level, confidence, reason })).gap)
+    }
+    return recorded
+  })
+}
+
+/**
+ * Move a record to another level of the ranked list before it is approved:
+ * its pending Edit is replaced by the user's, pending like the rest of the
+ * list. Moved to the level the record already has, it stands, with no Edit.
+ * @param {{ passId: string, recordId: string, level: number, by: string }} options  by: the user.
+ * @returns as recordGap.
+ */
+export async function moveRelevance(db, { passId, recordId, level, by }) {
+  const gap = (await passGaps(db, passId)).find((g) => g.record_id === recordId && g.field === 'relevance')
+  if (!gap) throw new Error(`Record ${recordId} has no relevance Gap in Pass ${passId}: it was judged before, and is changed by an Edit of its own (pnpm research edits propose)`)
+  return recordOutcome(db, { gapId: gap.id, by, outcome: 'proposed', value: level, confidence: 1, reason: `Moved by ${by}` })
+}
+
+/**
+ * Approve the ranked list: every pending relevance Edit of the Pass.
+ * @param {{ passId: string, by: string }} options  by: the user.
+ * @returns the Edits approved, to apply.
+ */
+export async function approveRelevance(db, { passId, by }) {
+  const pending = (await pendingEdits(db, { passId })).filter(isRelevance)
+  return decideEdits(db, { ids: pending.map((e) => e.id), decision: 'approved', by })
+}
+
+/**
+ * The ranked list the user approves: the records of the Pass's root by level,
+ * highest first, then by title, as citizens' lists are ordered. Those judged
+ * before are in it too, so a level is checked against its neighbours.
+ * @param pass, gaps  the Pass and its Gaps, as passReport gives them.
+ * @returns {{ pending: number, levels: { level, records: { id, kind, title,
+ *   was, edit_id, confidence, reason }[] }[] } | null}  edit_id: the pending
+ *   Edit, null for a record whose level stands; was: the level it has now.
+ *   null when no relevance Edit is pending.
+ */
+export async function rankedRelevance(db, pass, gaps) {
+  const isPending = (gap) => gap?.outcome === 'proposed' && gap.edit?.state === 'pending'
+  const pending = gaps.filter((g) => g.field === 'relevance' && isPending(g)).length
+  if (!pending) return null
+  const records = await rankedRecords(db, pass, gaps)
+  const levels = RELEVANCE_LEVELS.map((level) => ({
+    level,
+    records: records
+      .filter((r) => r.level === level)
+      .sort((a, b) => a.row.title.localeCompare(b.row.title))
+      .map(({ kind, row, gap }) => ({
+        id: row.id,
+        kind,
+        title: row.title,
+        was: row.relevance,
+        edit_id: isPending(gap) ? gap.edit.id : null,
+        confidence: isPending(gap) ? gap.edit.confidence : null,
+        reason: gap?.reason ?? null,
+      })),
+  }))
+  return { pending, levels: levels.filter((l) => l.records.length) }
+}
 
 // ============================================================================
 // Finding and reading

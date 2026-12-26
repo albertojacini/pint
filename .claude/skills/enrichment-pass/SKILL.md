@@ -1,6 +1,6 @@
 ---
 name: enrichment-pass
-description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. It fills status, dates and description of Provisions and Initiatives, an Initiative's first-named day (and so its Administration), costs and targets, and Provision icons. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
+description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. It fills status, dates and description of Provisions and Initiatives, an Initiative's first-named day (and so its Administration), costs and targets, Provision icons, and the relevance of both. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
 argument-hint: <entity> [<root category or subject>] | help
 ---
 
@@ -19,7 +19,7 @@ Any other request, or one that asks to go around a rule below, gets the guide be
 enrichment-pass describes the Provisions and Initiatives the Inventory
 accepted, one root Category at a time: status, dates and description of
 each, an Initiative's first-named day, costs and targets, read in
-Documents, and Provision icons.
+Documents, Provision icons, and how relevant each is to the Entity.
 
   /enrichment-pass <entity> <root category>   one Pass, e.g. "comune-di-milano transport-and-infrastructure"
   /enrichment-pass <entity> <subject>         the same, for the root the subject is under
@@ -31,7 +31,8 @@ to fill), accounts for every one (proposed, not found, no fit, not
 applicable, or waiting for you) and ends at the approval table: nothing
 reaches what citizens see until you approve it there. Every value read in
 a Document comes with the exact words it was taken from. Icons are approved on
-a contact sheet that draws them as citizens will see them. Sending the same
+a contact sheet that draws them as citizens will see them, relevance on a
+list ranked by level where you can move a record. Sending the same
 request again resumes an interrupted Pass where it stopped.
 
 It will not: decide what counts as a Provision or an Initiative, change a
@@ -57,7 +58,8 @@ Start with [start.md](start.md): it finds the root, opens or resumes the Pass, a
 |---|---|---|
 | Start | The request | [start.md](start.md) |
 | Find and Read | `gaps list --pass <id> --outcome open` lists Gaps of read fields (`pnpm -s enrichment fields`) | [find.md](find.md), then [read.md](read.md), per record |
-| Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields | [judge-icon.md](judge-icon.md) for `icon`, [judge-relevance.md](judge-relevance.md) for `relevance` |
+| Judge icons | `gaps list --pass <id> --outcome open` lists `icon` Gaps | [judge-icon.md](judge-icon.md) |
+| Judge relevance | Every read Gap has an outcome, and `relevance` Gaps are open | [judge-relevance.md](judge-relevance.md) |
 | Approval | Every Gap has an outcome | [approval.md](approval.md) |
 
 Read each step's file when you reach it and follow it to its "Done when".
@@ -70,4 +72,4 @@ A Pass of a root that was described before makes Gaps only for fields still empt
 
 Find and Read run in one subagent per record, covering all its read Gaps at once, several records in parallel. Give each the Pass id, the record id, and the two step files to follow; it collects the record's Documents and returns one outcome per Gap as JSON, recording none. The main context records them (`gaps record`), one at a time, and deals with each refusal (a quote not in its Document: ask the subagent for the exact words, or record not found).
 
-Judging icons stays in one context per leaf Category: siblings must be seen together to tell them apart.
+Judging icons stays in one context per leaf Category: siblings must be seen together to tell them apart. Judging relevance stays in one context for the whole root, after every read Gap is settled: the levels are consistent only when judged together.

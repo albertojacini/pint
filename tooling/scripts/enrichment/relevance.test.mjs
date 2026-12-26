@@ -1,15 +1,16 @@
 /**
  * Relevance, a judged field on four levels: its Edits, which need no
- * Documents; the Gap of a record not judged yet; and what a new version of
- * the rubric reopens. Runs against the local database, seeded
+ * Documents; the Gap of a record not judged yet; what a new version of the
+ * rubric reopens; and the set judged together and approved as a ranked list. Runs against the local database, seeded
  * (`pnpm db:reset`), on Entities made for the run and removed at the end.
  */
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
-import { startPass, passGaps, recordGap, approvePass } from './store.mjs'
-import { setUp, entity, provision, initiative, cleanUp } from './test-fixtures.mjs'
+import { proposeEdits, decideEdits, applyEdits, pendingEdits, approveThrough } from '../research/edits.mjs'
+import { startPass, passGaps, recordGap, approvePass, relevanceSet, recordRelevance, moveRelevance, approveRelevance } from './store.mjs'
+import { approvalTable } from './approval.mjs'
+import { setUp, entity, provision, initiative, document, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -126,4 +127,146 @@ test('a Pass judged under a rubric that changed before its approval leaves the l
   await db.query(`UPDATE enrichment_gaps SET basis = '{"rubric": 0}' WHERE id = $1`, [gap.id])
   await closePass(pass.id)
   assert.equal((await relevanceGaps((await start(e)).id)).length, 1)
+})
+
+// ----------------------------------------------------------------------------
+// The set judged together, and its approval
+// ----------------------------------------------------------------------------
+
+// A Pass over a network, one of its lines, an extension of it and a small
+// service, none judged, each with a few read Gaps.
+async function networkPass() {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const network = await metro(e, { tagline: 'Rete metropolitana', description: null })
+  await provision(db, e, { title: 'Linea M1', category: 'metro', icon: ICON, relevance: null, parent_id: network.id })
+  await provision(db, e, { title: 'Bici rubate', category: 'cycling', icon: ICON, relevance: null })
+  await provision(db, e, { title: 'Tram', category: 'surface-networks', icon: ICON, relevance: 3 })
+  const extension = await initiative(db, e, { title: 'Prolungamento M1', category: 'metro', relevance: null, ...DROPPED, planned_cost: 1000000, currency: 'EUR' })
+  const pass = await start(e)
+  const gap = async (title, field) => (await passGaps(db, pass.id)).find((g) => g.record.title === title && g.field === field)
+  return { e, pass, network, extension, gap, by }
+}
+
+// Give the network the description its Pass proposes and the extension its target, and settle the rest.
+async function settleRead({ pass, network, gap }) {
+  const { db, tag, by } = ctx
+  const { id: doc } = await document(db, tag, { text: 'La metropolitana ha cinque linee. Il prolungamento della M1 estende la rete.' })
+  await recordGap(db, { gapId: (await gap('Metropolitana', 'description')).id, by, outcome: 'proposed', value: 'Cinque linee.', confidence: 0.9, cited_ids: [doc] })
+  await recordGap(db, {
+    gapId: (await gap('Prolungamento M1', 'targets')).id, by, outcome: 'proposed', confidence: 0.9,
+    value: [{ provision_id: network.id, effect: 'changes', document_id: doc, quote: 'estende la rete' }],
+  })
+  for (const g of (await passGaps(db, pass.id, { outcome: 'open' })).filter((g) => g.field !== 'relevance')) {
+    await recordGap(db, { gapId: g.id, by, outcome: 'not-applicable', reason: 'Non serve alla prova' })
+  }
+}
+
+const LEVELS = { Metropolitana: 4, 'Linea M1': 3, 'Prolungamento M1': 3, 'Bici rubate': 1 }
+const judged = (set) => set.to_judge.map((r) => ({ gap_id: r.gap_id, level: LEVELS[r.title], confidence: 0.8, reason: `Perché ${r.title}` }))
+const ranked = (table) => table.relevance.levels.map((l) => [l.level, l.records.map((r) => `${r.title}${r.edit_id ? '' : ' (stands)'}`)])
+
+test('the relevance set holds every open relevance Gap of the root with what the judge needs, as the Pass would leave it', async () => {
+  const { db } = ctx
+  const p = await networkPass()
+  // Judged after the read fields: refused before.
+  await assert.rejects(relevanceSet(db, p.pass.id), /read Gaps? with no outcome/)
+  await settleRead(p)
+
+  const set = await relevanceSet(db, p.pass.id)
+  const of = Object.fromEntries(set.to_judge.map((r) => [r.title, r]))
+  assert.deepEqual(Object.keys(of).sort(), ['Bici rubate', 'Linea M1', 'Metropolitana', 'Prolungamento M1'])
+  // The description and the target are only proposed yet, and are there all the same.
+  assert.deepEqual([of.Metropolitana.kind, of.Metropolitana.tagline, of.Metropolitana.description, of.Metropolitana.status], ['provision', 'Rete metropolitana', 'Cinque linee.', 'ended'])
+  assert.deepEqual(of.Metropolitana.children, ['Linea M1'])
+  assert.equal(of['Linea M1'].parent, 'Metropolitana')
+  assert.deepEqual(of['Prolungamento M1'].targets, [{ title: 'Metropolitana', effect: 'changes' }])
+  assert.equal(of['Prolungamento M1'].planned_cost, 1000000)
+  assert.equal(of['Prolungamento M1'].documents, 0)
+  // The one already judged is there to be consistent with.
+  assert.deepEqual(set.standing.map((r) => [r.title, r.level]), [['Tram', 3]])
+})
+
+test('a set is proposed whole, one record is moved to another level, and approving applies one Edit per record', async () => {
+  const { db, by } = ctx
+  const p = await networkPass()
+  await settleRead(p)
+  const set = await relevanceSet(db, p.pass.id)
+  const levels = judged(set)
+
+  // Judged together: a set that leaves a record out, or holds a wrong level, records nothing.
+  await assert.rejects(recordRelevance(db, { passId: p.pass.id, by, levels: levels.slice(1) }), /every open relevance Gap/)
+  await assert.rejects(recordRelevance(db, { passId: p.pass.id, by, levels: levels.map((l, i) => (i ? l : { ...l, level: 9 })) }), /1 to 4/)
+  assert.equal((await relevanceSet(db, p.pass.id)).to_judge.length, 4)
+
+  await recordRelevance(db, { passId: p.pass.id, by, levels })
+  assert.deepEqual((await relevanceSet(db, p.pass.id)).to_judge, [])
+  const before = await approvalTable(db, p.pass.id)
+  assert.deepEqual(ranked(before), [
+    [4, ['Metropolitana']],
+    [3, ['Linea M1', 'Prolungamento M1', 'Tram (stands)']],
+    [1, ['Bici rubate']],
+  ])
+  assert.equal(before.relevance.levels[0].records[0].reason, 'Perché Metropolitana')
+  // Decided on the list, not in the table of the other Edits, nor by a line drawn in it.
+  assert.ok(before.edits.length > 0 && before.edits.every((e) => !('relevance' in e.payload)))
+  await approveThrough(db, { passId: p.pass.id, editId: before.edits.at(-1).id, by })
+  const pending = await pendingEdits(db, { passId: p.pass.id })
+  assert.equal(pending.length, 4)
+  assert.ok(pending.every((e) => 'relevance' in e.payload))
+  await assert.rejects(approveThrough(db, { passId: p.pass.id, editId: pending[0].id, by }), /not a pending Edit of Pass/)
+
+  // Moved before approval: its Edit is replaced, still pending.
+  const { edits: [moved] } = await moveRelevance(db, { passId: p.pass.id, recordId: p.extension.id, level: 2, by })
+  assert.deepEqual([moved.payload, moved.state], [{ relevance: 2 }, 'pending'])
+  assert.deepEqual(ranked(await approvalTable(db, p.pass.id)), [
+    [4, ['Metropolitana']],
+    [3, ['Linea M1', 'Tram (stands)']],
+    [2, ['Prolungamento M1']],
+    [1, ['Bici rubate']],
+  ])
+  const tram = (await passGaps(db, p.pass.id)).find((g) => g.record.title === 'Tram')
+  assert.equal(tram, undefined)
+  await assert.rejects(moveRelevance(db, { passId: p.pass.id, recordId: p.pass.id, level: 2, by }), /no relevance Gap/)
+
+  const approved = await approveRelevance(db, { passId: p.pass.id, by })
+  assert.equal(approved.length, 4)
+  await applyEdits(db, { passId: p.pass.id })
+  await approvePass(db, { passId: p.pass.id, by })
+  assert.equal(await relevanceOf('gov_provisions', p.network.id), 4)
+  assert.equal(await relevanceOf('gov_initiatives', p.extension.id), 2)
+
+  // One applied Edit per record, each traced to its Pass and its Gap.
+  const { rows } = await db.query(
+    `SELECT e.target_id, g.record_id, g.field, e.document_ids FROM research_edits e JOIN enrichment_gaps g ON g.id = e.gap_id AND g.pass_id = e.pass_id
+     WHERE e.pass_id = $1 AND e.state = 'applied' AND e.payload ? 'relevance'`,
+    [p.pass.id]
+  )
+  assert.equal(rows.length, 4)
+  assert.equal(new Set(rows.map((r) => r.target_id)).size, 4)
+  assert.ok(rows.every((r) => r.target_id === r.record_id && r.field === 'relevance' && !r.document_ids.length))
+})
+
+test('a level moved back to the one the record has stands, with no Edit', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const p = await metro(e, { relevance: 3 })
+  const first = await start(e)
+  await closePass(first.id)
+  // Judged by a Pass under an older rubric, so judged again.
+  await db.query(
+    `INSERT INTO enrichment_gaps (pass_id, record_table, record_id, field, outcome, value, basis) VALUES ($1, 'gov_provisions', $2, 'relevance', 'proposed', '3', '{"rubric": 0}')`,
+    [first.id, p.id]
+  )
+  const pass = await start(e)
+  const set = await relevanceSet(db, pass.id)
+  assert.equal(set.to_judge[0].level, 3)
+  await recordRelevance(db, { passId: pass.id, by, levels: [{ gap_id: set.to_judge[0].gap_id, level: 4, confidence: 0.6 }] })
+  assert.equal((await approvalTable(db, pass.id)).relevance.levels[0].records[0].was, 3)
+  const { gap, edits } = await moveRelevance(db, { passId: pass.id, recordId: p.id, level: 3, by })
+  assert.deepEqual([gap.outcome, edits], ['confirmed', []])
+  // Nothing is left to approve, so there is no list.
+  assert.equal((await approvalTable(db, pass.id)).relevance, null)
+  await closePass(pass.id)
+  assert.deepEqual(await relevanceGaps((await start(e)).id), [])
 })

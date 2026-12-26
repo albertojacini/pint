@@ -19,12 +19,36 @@ A change to this table, its anchors or its examples raises `RELEVANCE_RUBRIC` in
 
 ## Input
 
-- The open relevance Gaps: `pnpm -s enrichment gaps list --pass <id> --outcome open`, those with `field` `relevance`.
+- The Pass id.
+- The set: `pnpm -s enrichment relevance set --pass <id>`. `to_judge` holds every record of the Entity under the root with an open relevance Gap: title, tagline, description, status, dates, an Initiative's costs and targets, a Provision's parent and children, `documents` (how many Documents it is found in) and `level`, the one it has now, if any. Values this Pass proposes and nobody has approved yet are in it. `standing` holds the records that have a level already: judge the new ones next to them. The store refuses the set while a read Gap has no outcome.
 
 ## Output
 
-- One outcome per Gap: `pnpm -s enrichment gaps record --gap <gap id> --json '{ "outcome": "proposed", "value": <1 to 4>, "confidence": 0.0-1.0 }'`. No Document is named. Every record has a level: never no fit, never not applicable.
+- The levels of the whole set, in one command: `pnpm -s enrichment relevance record --pass <id> --file <file>`, an array of `{ "gap_id": "<id>", "level": 1-4, "confidence": 0.0-1.0, "reason": "<one line>" }`, one per record of `to_judge`. The store refuses a set that leaves one out. No Document is named.
+
+## Steps
+
+One context judges the whole root, Provisions and Initiatives together: never one record at a time, never split between subagents.
+
+1. **Read the whole set** before giving any level.
+2. **Place the top first**: the few things the Entity would not be the same without. Then the marginal ones. Then the middle.
+3. **Weigh each record** on four inputs, for this Entity and not in general:
+   - who is touched: how many residents, how often, how deeply;
+   - money: what it costs or brings in, against the Entity's other records;
+   - how present it is in the Documents: `documents`, and whether others than the Entity write about it;
+   - how hard it is to undo: a tunnel, a sale, a regulation renewed every year.
+
+   No input decides alone. A missing cost or few Documents says that Pint knows little, not that the thing is small.
+4. **Compare neighbours**: read each level's records side by side. One that stands out goes up or down. A child is seldom above its parent; an Initiative is judged on what it sets out to change, not on the level of its target.
+5. **Reason**: one line per record, saying what put it there ("Used daily by most residents"), never repeating the level.
+6. **Confidence**: 0.9 when the anchor plainly fits, 0.7 when a neighbouring level could be argued, 0.5 or less when the record says too little.
+
+## Rules
+
+- A root need not use all four levels: one with nothing that defines the Entity has no 4.
+- Every record has a level: never no fit, never not applicable. When only the user can say, record the rest of the set with your best level at a low confidence, and say so in its reason.
+- The level of a record in `standing` is not this Pass's to change: tell the user when one looks wrong next to the new ones.
 
 ## Done when
 
-No relevance Gap of the Pass is open.
+`relevance set` returns an empty `to_judge`. Go to [approval.md](approval.md).

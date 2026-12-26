@@ -82,7 +82,8 @@ Commands
   edits approve (--sweep <id> | --pass <id>) --through <edit id>
       "Approve everything above this line": the pending Edits in the
       approval table's order (least sure first, then as proposed), up to and
-      including that Edit. The ones below stay pending.
+      including that Edit. The ones below stay pending, and so do relevance
+      Edits, approved on their own list (\`pnpm enrichment relevance approve\`).
 
   edits apply <edit id>... | --sweep <id> | --pass <id>
       Write approved Edits to the tables Pint shows, one transaction each, in
