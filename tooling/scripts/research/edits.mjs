@@ -587,6 +587,18 @@ async function repoint(db, table, from, to) {
   }
 }
 
+// Two records found to be one can hold the same Change: the one that stays
+// keeps its own, so a deadline that moved once is not counted twice.
+async function dropRepeatedChanges(db, kind, from, to) {
+  await db.query(
+    `DELETE FROM gov_changes c USING gov_changes kept
+     WHERE c.target_type = $1 AND c.target_id = $2 AND kept.target_type = $1 AND kept.target_id = $3
+       AND (c.kind, c.date, c.field, c.old_value, c.new_value, c.description)
+           IS NOT DISTINCT FROM (kept.kind, kept.date, kept.field, kept.old_value, kept.new_value, kept.description)`,
+    [kind, from, to]
+  )
+}
+
 // Delete a record that was never right. What hangs off it by foreign key goes
 // with it or lets go (the database's rules); its tags and Changes go too.
 // Refused while people discuss it: their posts are not research's to delete.
@@ -668,6 +680,7 @@ async function writeOnRecord(db, edit) {
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
+    await dropRepeatedChanges(db, KIND_OF[found.table], edit.merge_source_id, found.row.id)
     await repoint(db, found.table, edit.merge_source_id, found.row.id)
     await db.query(`DELETE FROM ${found.table} WHERE id = $1`, [edit.merge_source_id])
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)

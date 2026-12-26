@@ -9,6 +9,7 @@ import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { RecordSources } from '@/components/sources/record-sources'
 import { InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
+import { slipFacts } from '@/components/initiatives/slip'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
 import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getRecordSources } from '@/lib/actions/sources'
@@ -43,9 +44,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const sources = await getRecordSources({ initiativeId: initiative.id })
   const timeline = await getRecordTimeline({ initiativeId: initiative.id })
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
-  const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium' })
-
-  const { firstDeadline, moves } = initiative.verdict
+  const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })
 
   // Status first, and only when known: nothing stands in for a missing one.
   const facts = [
@@ -55,11 +54,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
     initiative.endedOn
       ? ti('endedOn', { date: formatDate(initiative.endedOn) })
       : initiative.targetOn && ti('dueOn', { date: formatDate(initiative.targetOn) }),
-    // A deadline that was moved: where it first stood, when that is known, and how many times.
-    moves > 0 &&
-      firstDeadline !== initiative.targetOn &&
-      ti('firstPromised', { date: formatDate(firstDeadline!) }),
-    moves > 0 && ti('moved', { moves }),
+    ...slipFacts(ti, initiative.verdict, initiative.targetOn, formatDate),
   ].filter((fact): fact is string => Boolean(fact))
   const marks = [
     initiative.verdict.timing === 'overdue' && ti('overdue'),

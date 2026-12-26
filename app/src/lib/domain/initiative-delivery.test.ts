@@ -134,11 +134,16 @@ test('a zero cost is a real figure, not a missing one', () => {
   assert.equal(verdict.budget, 'over')
 })
 
-const postponed = (date: string, oldValue: string | null): DeliveryChange => ({ kind: 'postponed', date, oldValue })
-const cost = (date: string, oldValue: string): DeliveryChange => ({ kind: 'cost', date, oldValue })
+const postponed = (date: string, oldValue: string | null, newValue: string | null = null): DeliveryChange => ({
+  kind: 'postponed',
+  date,
+  oldValue,
+  newValue,
+})
+const cost = (date: string, oldValue: string): DeliveryChange => ({ kind: 'cost', date, oldValue, newValue: null })
 
 test('with no postponement the first known deadline is the target date, never moved', () => {
-  const step: DeliveryChange = { kind: 'step', date: '2024-01-01', oldValue: null }
+  const step: DeliveryChange = { kind: 'step', date: '2024-01-01', oldValue: null, newValue: null }
   const verdict = getDeliveryVerdict(initiative({ targetOn: '2029-12-31' }), [step], TODAY)
   assert.deepEqual([verdict.firstDeadline, verdict.moves], ['2029-12-31', 0])
 })
@@ -158,6 +163,21 @@ test('a deadline first brought forward and then postponed: the first known one i
   const changes = [postponed('2022-01-01', '2028-12-31'), postponed('2023-01-01', '2027-12-31')]
   const verdict = getDeliveryVerdict(initiative({ targetOn: '2029-12-31' }), changes, TODAY)
   assert.equal(verdict.firstDeadline, '2028-12-31')
+})
+
+test('a move dated late, by the day Pint saw it, is still the first when the others follow from it', () => {
+  const changes = [
+    postponed('2026-12-01', '2026-06-30', '2028-12-31'),
+    postponed('2026-12-10', '2024-12-31', '2026-06-30'), // seen after the next one was dated
+  ]
+  const verdict = getDeliveryVerdict(initiative({ targetOn: '2028-12-31' }), changes, TODAY)
+  assert.equal(verdict.firstDeadline, '2024-12-31')
+})
+
+test('a deadline moved and moved back: the first known one is the oldest', () => {
+  const changes = [postponed('2024-01-01', '2026-12-31', '2025-12-31'), postponed('2023-01-01', '2025-12-31', '2026-12-31')]
+  const verdict = getDeliveryVerdict(initiative({ targetOn: '2025-12-31' }), changes, TODAY)
+  assert.equal(verdict.firstDeadline, '2025-12-31')
 })
 
 test('a postponement whose old deadline is not known is a move all the same', () => {

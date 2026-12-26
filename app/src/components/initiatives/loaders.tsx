@@ -1,9 +1,10 @@
-import { getFormatter, getTranslations } from 'next-intl/server'
+import { getTranslations } from 'next-intl/server'
 import { getInitiativesSection } from '@/lib/actions/initiatives'
 import { CategorySection } from '@/components/custom-ui/category-section'
 import { ViewAllLink } from '@/components/custom-ui/view-all-link'
 import { InitiativesFigures } from './initiatives-figures'
 import { InitiativesTimeline } from './initiatives-timeline'
+import { slipFacts } from './slip'
 import { distance, entityPath, initiativePath } from '@/lib/utils'
 
 // The overview's lists, in the order they are shown.
@@ -23,8 +24,6 @@ export async function InitiativesSectionLoader({
     getInitiativesSection(entity.id),
     getTranslations('initiatives'),
   ])
-  const format = await getFormatter()
-  const day = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeZone: 'UTC' })
   const today = new Date()
   const inOffice = section.terms.filter((term) => new Date(term.termStart) <= today).at(-1)
   const base = `${entityPath(entity)}/initiatives`
@@ -65,21 +64,15 @@ export async function InitiativesSectionLoader({
           root: i.root,
           href: initiativePath(entity, i),
           // Among the finished ones, a dropped one says so.
-          // One whose deadline moved says how often, and on hover where it first stood.
+          // One whose deadline moved says so.
           value: [
             i.dropped && t('dropped').toLowerCase(),
             i.date && distance(i.date, today),
-            i.slip.moves > 0 && t('moved', { moves: i.slip.moves }),
+            ...slipFacts(t, i.slip, i.targetOn, (iso) => iso.slice(0, 4)),
           ]
             .filter(Boolean)
             .join(' · '),
-          hint:
-            [
-              i.date && day(i.date),
-              i.slip.moves > 0 && i.slip.firstDeadline && t('firstPromised', { date: day(i.slip.firstDeadline) }),
-            ]
-              .filter(Boolean)
-              .join(', ') || undefined,
+          hint: i.date ?? undefined,
         })),
       })).filter((list) => list.items.length > 0)}
     />

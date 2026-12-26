@@ -609,8 +609,8 @@ export const changes = pgTable(
   'gov_changes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // The Event that records it. Nothing writes it for now: a Change cites its
-    // Documents directly (gov_change_documents).
+    // The Event that records it. No pipeline writes it, only the seed: a Change
+    // cites its Documents directly (gov_change_documents).
     eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),
     targetType: text('target_type', {
       enum: ['provision', 'initiative', 'entity', 'administration'],

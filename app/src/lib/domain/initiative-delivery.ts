@@ -7,7 +7,9 @@
 // every page that shows an initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
-// This file has no imports so it can run under `node --test` as is.
+// This file imports only types, so it can run under `node --test` as is.
+
+import type { ChangeKind } from './government.ts'
 
 export type InitiativeDeliveryInput = {
   // Null when no Document read states it.
@@ -23,10 +25,11 @@ export type InitiativeDeliveryInput = {
 
 // What the verdict reads of an initiative's Changes, in any order.
 export type DeliveryChange = {
-  kind: 'step' | 'postponed' | 'cost' | 'status' | 'parameter' | 'other'
+  kind: ChangeKind
   date: string
-  // The deadline (postponed) or the planned cost (cost) it replaced.
+  // The deadline (postponed) or the planned cost (cost) it replaced, and the one it set.
   oldValue: string | null
+  newValue: string | null
 }
 
 // overdue: still open past its current deadline; late: delivered after the
@@ -75,12 +78,15 @@ export function getDeliverySlip(
   }
 }
 
-// The value the oldest Change of a kind replaced: the first one Pint knows of.
+// The first value Pint knows of among the Changes of a kind: one that a Change
+// replaced and none had set. A Change can be dated by the day Pint saw it, so
+// dates only decide between several such values, or when a value came back.
 function firstValue(changes: DeliveryChange[], kind: DeliveryChange['kind']): string | null {
-  const [oldest] = changes
+  const moves = changes
     .filter((c) => c.kind === kind && c.oldValue !== null)
     .sort((a, b) => a.date.localeCompare(b.date))
-  return oldest?.oldValue ?? null
+  const first = moves.find((c) => !moves.some((other) => other.newValue === c.oldValue)) ?? moves[0]
+  return first?.oldValue ?? null
 }
 
 function getDeliveredTiming(endedOn: string | null, firstDeadline: string | null): DeliveryTiming {

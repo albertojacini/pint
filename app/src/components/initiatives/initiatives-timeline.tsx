@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/utils'
+import { slipFacts } from './slip'
 import type { DeliverySlip, DeliveryStanding } from '@/lib/domain/initiative-delivery'
 
 export type InitiativesTimelineProps = {
@@ -231,14 +232,7 @@ export function InitiativesTimeline({ today, terms, items }: InitiativesTimeline
               {shown.targetOn && <div>{t('dueOn', { date: month(shown.targetOn) })}</div>}
               {shown.slip.moves > 0 && (
                 <div>
-                  {[
-                    shown.slip.firstDeadline &&
-                      shown.slip.firstDeadline !== shown.targetOn &&
-                      t('firstPromised', { date: month(shown.slip.firstDeadline) }),
-                    t('moved', { moves: shown.slip.moves }),
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
+                  {slipFacts(t, shown.slip, shown.targetOn, month).join(', ')}
                 </div>
               )}
               {shown.endedOn && <div>{t('endedOn', { date: month(shown.endedOn) })}</div>}

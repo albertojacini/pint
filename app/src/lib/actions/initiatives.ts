@@ -100,7 +100,7 @@ export type InitiativesSection = {
   total: number
   roots: SectionRoot[]
   /** One list per stage of delivery, each with its first few Initiatives. */
-  stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean; slip: DeliverySlip }>>
+  stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean; targetOn: string | null; slip: DeliverySlip }>>
   figures: DeliveryFigures
   /** The entity's Administrations, oldest first. */
   terms: Array<{ id: string; termStart: string; termEnd: string | null }>
@@ -202,6 +202,7 @@ export async function getInitiativesSection(
         root: rootKeyOf(tree, row.categoryId),
         date: dateOf(row),
         dropped: row.status === 'dropped',
+        targetOn: row.targetOn,
         slip: slipOf(row),
       }))
       .sort((a, b) => {
@@ -400,6 +401,7 @@ async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryC
       kind: changes.kind,
       date: changes.date,
       oldValue: changes.oldValue,
+      newValue: changes.newValue,
     })
     .from(changes)
     .where(
