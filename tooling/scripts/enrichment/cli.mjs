@@ -98,8 +98,10 @@ Commands
                         effect, document_id, quote }], each its own target
                         Edit. A first-named day no Administration covers
                         waits for an answer.
+                        relevance: "value" is a level, 1 to 4. It is always
+                        proposed, or waits for an answer.
         no-fit          "reason": the vocabulary entry that is missing.
-                        Judged fields only.
+                        Judged fields with a vocabulary (icon) only.
         not-found       "consulted_ids": the Documents looked in. Read fields only.
         not-applicable  "reason".
         waiting         "waiting_for": document | answer, "waiting_on": what

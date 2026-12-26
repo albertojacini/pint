@@ -80,7 +80,7 @@ function invented(count: number, areas: number): Item[] {
       href: '#',
       tagline: 'An invented project, to see the timeline full.',
       root: { key: root.key, title: root.title },
-      relevance: 4 + Math.floor(random() ** 2 * 7),
+      relevance: 1 + Math.floor(random() ** 2 * 4),
       standing: getDeliveryStanding({ status, targetOn, endedOn, plannedCost: null, actualCost: null }, TODAY),
       firstNamedOn: random() < 0.5 ? iso(start - random() * 3) : null,
       startedOn: iso(start),

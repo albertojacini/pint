@@ -84,7 +84,7 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
           <SectionL2Title>{provision.title}</SectionL2Title>
         </Link>
 
-        {/* Relevance indicator (5 dots) */}
+        {/* Relevance indicator (4 dots) */}
         <div className="flex-shrink-0">
           <RelevanceDots score={provision.relevance} />
         </div>

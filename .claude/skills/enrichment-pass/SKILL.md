@@ -57,14 +57,14 @@ Start with [start.md](start.md): it finds the root, opens or resumes the Pass, a
 |---|---|---|
 | Start | The request | [start.md](start.md) |
 | Find and Read | `gaps list --pass <id> --outcome open` lists Gaps of read fields (`pnpm -s enrichment fields`) | [find.md](find.md), then [read.md](read.md), per record |
-| Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields | [judge-icon.md](judge-icon.md) for `icon` |
+| Judge | `gaps list --pass <id> --outcome open` lists Gaps of judged fields | [judge-icon.md](judge-icon.md) for `icon`, [judge-relevance.md](judge-relevance.md) for `relevance` |
 | Approval | Every Gap has an outcome | [approval.md](approval.md) |
 
 Read each step's file when you reach it and follow it to its "Done when".
 
 ## A repeated Pass
 
-A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, empty or not, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document, a Document consulted for it has changed, or the status has moved since, and for Gaps left no fit when the vocabulary has changed since. A Gap left not found is looked for again only in the Documents that are new or changed ([find.md](find.md)). With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
+A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, empty or not, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document, a Document consulted for it has changed, or the status has moved since, for Gaps left no fit when the vocabulary has changed since, and for every relevance judged under an older version of its rubric. A Gap left not found is looked for again only in the Documents that are new or changed ([find.md](find.md)). With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
 
 ## Subagents
 

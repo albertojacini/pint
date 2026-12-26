@@ -177,11 +177,12 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
 // its place, and the fields Enrichment fills on that kind of record. Status
 // has its own Edit.
 const UPDATABLE = {
-  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'description', 'starts_on', 'ends_on'],
+  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'relevance', 'description', 'starts_on', 'ends_on'],
   gov_initiatives: [
     'title',
     'tagline',
     'category_id',
+    'relevance',
     'description',
     'started_on',
     'target_on',
@@ -208,7 +209,10 @@ const comparable = (v) => JSON.stringify(isoDay(v) ?? null)
 
 // Fields set by Pint's rules rather than read in a Document: an update that
 // sets only these needs no Documents.
-const JUDGED = ['icon']
+const JUDGED = ['icon', 'relevance']
+
+/** The levels of relevance, highest first (GLOSSARY.md, "Relevance"; its rubric is the Enrichment skill's judge-relevance.md). */
+export const RELEVANCE_LEVELS = [4, 3, 2, 1]
 
 // What a create's payload may set over what comes from its Candidate: a
 // wording or a Category corrected at approval. Status and first-named day come
@@ -238,6 +242,7 @@ async function updatePayload(db, { table, row }, payload) {
   if (unknown.length) throw new Error(`An update of a ${KIND_OF[table]} sets only ${UPDATABLE[table].join(', ')}: not ${unknown.join(', ')}`)
   const checked = { ...payload }
   if ('icon' in checked) await checkIcon(db, row, checked.icon)
+  if ('relevance' in checked && !RELEVANCE_LEVELS.includes(checked.relevance)) throw new Error(`relevance ${JSON.stringify(checked.relevance)}: a level from 1 to 4`)
   if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
   if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
   if (checked.description && checked.description.length > DESCRIPTION_MAX) {
@@ -393,7 +398,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
  *   - update: payload sets title, tagline, category_id (an id, key or title),
- *     description (at most DESCRIPTION_MAX characters); on a Provision
+ *     description (at most DESCRIPTION_MAX characters), relevance (1 to 4); on a Provision
  *     parent_id (a Provision of the Entity), icon (a spec from the
  *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
  *     started_on, target_on, ended_on, first_named_on (days as YYYY-MM-DD),
@@ -402,7 +407,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     first_named_on also sets administration_id to the Entity's
  *     Administration in office that day; refused, proposed or applied, when
  *     none is. A field on the other kind of record is refused. document_ids
- *     required, except when it sets only icon.
+ *     required, except when it sets only judged fields (icon, relevance).
  *   - target: on an Initiative, payload { provision_id, effect }: adds the
  *     Provision as a target (any Entity's) with its effect (EFFECTS), changes
  *     the effect of one it has, or, effect null, removes it. Refused when it

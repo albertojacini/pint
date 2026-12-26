@@ -69,8 +69,8 @@ export const enrichmentGaps = pgTable(
     // an Initiative's gov_initiative_provisions rows, each its own Edit).
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
-    // carries gap_id); confirmed: a read value the record already has, so no
-    // Edit, its Documents linked as sources directly (set by the store, not
+    // carries gap_id); confirmed: a value the record already has, so no Edit,
+    // a read one's Documents linked as sources directly (set by the store, not
     // the reader); not-found: a read field no consulted Document states
     // (consulted_ids); no-fit: a judged field nothing in its vocabulary fits
     // (reason: the missing entry); not-applicable: the field does not apply
@@ -99,7 +99,8 @@ export const enrichmentGaps = pgTable(
     superseded: jsonb('superseded'),
     // What the outcome rested on, taken when the Pass is approved, so a
     // repeated Pass knows whether anything changed since: for a judged field,
-    // { vocabulary: <hash> }; for a read field, { documents: <hash of the
+    // { vocabulary: <hash> }, or { rubric: <version> }, the rubric the value
+    // was judged by, taken when it is recorded; for a read field, { documents: <hash of the
     // latest snapshot of each address among the record's sources and the
     // Documents consulted or collected for the Gap>, status }.
     basis: jsonb('basis').$type<Record<string, unknown>>(),

@@ -365,6 +365,10 @@ export const provisions = pgTable('gov_provisions', {
   // the future, ended means ends_on is in the past. Seeding checks this.
   // Null when no Document read states it: nothing is assumed.
   status: text('status', { enum: PROVISION_STATUSES }),
+  // How much of the Entity's public life it takes up (GLOSSARY.md,
+  // "Relevance"): 1 to 4, 4 the most, relative to the Entity. Judged by
+  // Enrichment's rubric and set through an Edit; kept when the Provision ends.
+  // Null until judged. Shown as order and size, never as a number.
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
   // The Provision's place in the tree of policy areas: the deepest Category
@@ -501,7 +505,8 @@ export const initiatives = pgTable(
     // under way; delivered: end state reached; dropped: abandoned before
     // delivery. Null when no Document read states it: nothing is assumed.
     status: text('status', { enum: INITIATIVE_STATUSES }),
-    relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
+    // 1 to 4, as gov_provisions.relevance; kept when it is delivered or dropped.
+    relevance: integer('relevance'),
     // The Initiative's own place in the tree of policy areas, as on
     // gov_provisions.category_id. Null when not known.
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
@@ -616,7 +621,6 @@ export const changes = pgTable('gov_changes', {
     .notNull()
     .default('actual'),
   date: timestamp('date', { withTimezone: true }),
-  relevance: integer('relevance'), // 1-10 scale, how significant is this change
   description: text('description'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })

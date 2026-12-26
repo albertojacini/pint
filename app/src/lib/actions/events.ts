@@ -2,7 +2,7 @@
 
 import { db } from '@/lib/db/client'
 import { events, changes } from '@/lib/db/schema'
-import { eq, desc, and, gte, lte, max, sql } from 'drizzle-orm'
+import { eq, desc, and, gte, lte } from 'drizzle-orm'
 
 export async function getEvents() {
   const allEvents = await db
@@ -52,27 +52,4 @@ export async function getEventsByEntity(entityId: string, options?: GetEventsByE
   if (options?.limit) query = query.limit(options.limit)
 
   return await query
-}
-
-export async function getMostRelevantEventsByEntity(entityId: string, limit = 5) {
-  const results = await db
-    .select({
-      id: events.id,
-      title: events.title,
-      descriptionShort: events.descriptionShort,
-      type: events.type,
-      date: events.date,
-      relevance: max(changes.relevance).as('max_relevance'),
-    })
-    .from(events)
-    .innerJoin(changes, eq(changes.eventId, events.id))
-    .where(and(
-      eq(changes.targetType, 'entity'),
-      eq(changes.targetId, entityId),
-    ))
-    .groupBy(events.id)
-    .orderBy(sql`max_relevance desc nulls last`)
-    .limit(limit)
-
-  return results
 }

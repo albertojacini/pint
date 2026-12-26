@@ -25,7 +25,7 @@ export type InitiativesTimelineProps = {
     href: string
     tagline: string | null
     root: { key: string; title: string } | null
-    /** 1–10; null when not judged yet. */
+    /** 1–4; null when not judged yet. */
     relevance: number | null
     standing: DeliveryStanding
     firstNamedOn: string | null
@@ -54,9 +54,10 @@ const yearOf = (iso: string) => Number(iso.slice(0, 4))
 /** "transport and infrastructure" → "Transport and infrastructure". */
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
 
-/** An Initiative nobody judged yet counts as a middling one. */
-const weight = (item: Item) => item.relevance ?? 5
-const size = (item: Item) => Math.min(15, Math.max(6, 6 + (weight(item) - 4) * 1.5))
+/** An Initiative nobody judged yet counts as one of level 2. */
+const weight = (item: Item) => item.relevance ?? 2
+/** 6, 9, 12 or 15 pixels, by level. */
+const size = (item: Item) => 3 + weight(item) * 3
 
 const MARK: Record<DeliveryStanding, string> = {
   delivered: 'bg-emerald-600 ring-2 ring-background',

@@ -9,7 +9,6 @@ export interface ChangeWithContext {
   description: string | null
   createdAt: Date
   date: Date | null
-  relevance: number | null
   type: string // 'actual' | 'planned'
   targetType: string
   targetId: string
@@ -76,7 +75,6 @@ export async function getChangesByEntity(entityId: string): Promise<ChangeWithCo
       description: changes.description,
       createdAt: changes.createdAt,
       date: changes.date,
-      relevance: changes.relevance,
       type: changes.type,
       targetType: changes.targetType,
       targetId: changes.targetId,
@@ -136,7 +134,6 @@ export async function getChangesByProvision(provisionId: string): Promise<Change
       description: changes.description,
       createdAt: changes.createdAt,
       date: changes.date,
-      relevance: changes.relevance,
       type: changes.type,
       targetType: changes.targetType,
       targetId: changes.targetId,

@@ -310,7 +310,7 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_changes',
-        columns: ['id', 'event_id', 'target_type', 'target_id', 'initiative_id', 'type', 'date', 'relevance', 'description'],
+        columns: ['id', 'event_id', 'target_type', 'target_id', 'initiative_id', 'type', 'date', 'description'],
         values: [
           id,
           eventId,
@@ -319,7 +319,6 @@ export async function seedProvisions(client, supabase, idMaps) {
           initiativeId,
           change.type || 'actual',
           change.date ? new Date(change.date).toISOString() : null,
-          change.relevance || null,
           change.description || null
         ],
       })

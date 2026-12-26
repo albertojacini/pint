@@ -11,6 +11,8 @@
  * - parent: the title of the Provision it sits under, of the same entity.
  * - status: left out when no Document states it (the Inventory records
  *   status only when it reads it), as on 'Autostazioni'.
+ * - relevance: 1 to 4 ("Relevance" in GLOSSARY.md); left out when not judged
+ *   yet, as on 'Autostazioni'.
  * - category: the key of its Category in the tree
  *   (tooling/scripts/categories/tree.mjs). Optional.
  * - Sources (gov_record_documents) are given on the Documents, in
@@ -25,13 +27,13 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazioni',
+    relevance: 3,
     slug: 'partecipazioni',
     tagline: 'Partecipazioni azionarie del Comune in società ed enti',
     description:
       'Il Comune di Milano detiene partecipazioni azionarie in diverse società che operano in settori strategici per la città, tra cui trasporto pubblico, energia, aeroporti e servizi idrici. Le partecipazioni rappresentano uno strumento di governance attraverso cui il Comune esercita controllo diretto o influenza significativa sulla fornitura di servizi pubblici essenziali.',
     types: ['ownership'],
     status: 'active',
-    relevance: 7,
     highlights: {
       items: [
         { label: 'Società partecipate', value: '25+' },
@@ -42,6 +44,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione ATM',
+    relevance: 3,
     slug: 'partecipazione-atm',
     parent: 'Partecipazioni',
     tagline: 'Partecipazione azionaria al 100% in ATM, azienda trasporti pubblici',
@@ -64,7 +67,6 @@ export const provisions = [
 **Quali alternative?** Modello concessione (come Londra), misto pubblico-privato (come Parigi), o privatizzazione totale (rara per trasporto urbano).`,
     types: ['ownership'],
     status: 'active',
-    relevance: 8,
     highlights: {
       items: [
         { label: 'Ownership', value: '100%' },
@@ -189,6 +191,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Pedaggi urbani',
+    relevance: 4,
     slug: 'pedaggi-urbani',
     tagline:
       'Zone a traffico limitato per ridurre inquinamento e congestione con pedaggi e restrizioni.',
@@ -219,7 +222,6 @@ export const provisions = [
 **È a prova di futuro?** Progettata con roadmap 2030. Crescita veicoli elettrici potrebbe ridurre ricavi; potrebbe servire ristrutturazione. Obiettivi climatici probabilmente stringeranno ulteriormente le restrizioni.`,
     types: ['taxation'],
     status: 'active',
-    relevance: 9,
     idea: 'Urban congestion charge',
     highlights: {
       items: [
@@ -373,6 +375,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Metropolitana',
+    relevance: 4,
     slug: 'metropolitana',
     parent: 'Trasporto pubblico locale',
     tagline: 'Rete metropolitana di Milano, di proprietà comunale',
@@ -381,7 +384,6 @@ export const provisions = [
     category: 'metro',
     types: ['infrastructure'],
     status: 'active',
-    relevance: 9,
     highlights: {
       items: [
         { label: 'Linee', value: '5' },
@@ -393,12 +395,12 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Olimpiadi Invernali Milano-Cortina 2026',
+    relevance: 4,
     tagline: 'Giochi olimpici invernali ospitati a Milano e Cortina d\'Ampezzo',
     description:
       'Milano e Cortina d\'Ampezzo ospitano i **XXV Giochi Olimpici Invernali** dal *6 al 22 febbraio 2026*, seguiti dalle Paralimpiadi dal *6 al 15 marzo*. Il programma prevede interventi su **infrastrutture sportive**, mobilità e rigenerazione urbana, con un budget complessivo di *€1,5 miliardi* per il comitato organizzatore e oltre *€3 miliardi* in opere connesse. Milano ospita le gare di **pattinaggio**, **hockey su ghiaccio** e le **cerimonie** allo stadio di *San Siro*, mentre Cortina accoglie le discipline alpine e di scivolamento.',
     types: ['hosting'],
     status: 'ended',
-    relevance: 10,
     startsOn: '2026-02-06',
     endsOn: '2026-02-22',
     highlights: {
@@ -413,12 +415,12 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Expo Milano 2015',
+    relevance: 4,
     tagline: 'Esposizione universale "Nutrire il Pianeta, Energia per la Vita"',
     description:
       'Milano ha ospitato l\'**Esposizione Universale 2015** sul tema *"Nutrire il Pianeta, Energia per la Vita"*, con **145 paesi partecipanti** e oltre *21 milioni di visitatori* in sei mesi. Il sito espositivo di *1,1 km²* a Rho-Pero ha generato investimenti per *€14 miliardi* in infrastrutture, trasporti e rigenerazione urbana, inclusa la costruzione della **Metro Linea 5** e il potenziamento della rete autostradale.',
     types: ['hosting'],
     status: 'ended',
-    relevance: 9,
     startsOn: '2015-05-01',
     endsOn: '2015-10-31',
     highlights: {
@@ -432,12 +434,12 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Pre-COP26 Milano 2021',
+    relevance: 2,
     tagline: 'Conferenza preparatoria alla COP26 sul clima',
     description:
       'Milano ha ospitato la **Pre-COP26** dal *30 settembre al 2 ottobre 2021*, riunendo i ministri dell\'ambiente di oltre **50 paesi** per negoziati preparatori alla conferenza di Glasgow. L\'evento si è tenuto al **MiCo** e ha incluso la *Youth4Climate*, con **400 giovani delegati** da 197 paesi che hanno presentato proposte su transizione energetica, mobilità e giustizia climatica.',
     types: ['hosting'],
     status: 'ended',
-    relevance: 6,
     startsOn: '2021-09-30',
     endsOn: '2021-10-02',
     highlights: {
@@ -450,12 +452,12 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Paralimpiadi Invernali Milano-Cortina 2026',
+    relevance: 3,
     tagline: 'Giochi paralimpici invernali, seguito delle Olimpiadi',
     description:
       'Le **Paralimpiadi Invernali 2026** si terranno dal *6 al 15 marzo* a Milano e Cortina, con circa *700 atleti* da **45 paesi** in competizione in *6 discipline*. Milano ospiterà le gare di **para ice hockey** e le cerimonie, mentre Cortina accoglierà le discipline alpine e nordiche. L\'evento utilizza le stesse infrastrutture olimpiche, con adattamenti per l\'accessibilità.',
     types: ['hosting'],
     status: 'ended',
-    relevance: 8,
     startsOn: '2026-03-06',
     endsOn: '2026-03-15',
     highlights: {
@@ -469,6 +471,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Public Space Occupation Permits (Dehors)',
+    relevance: 2,
     tagline: 'Outdoor seating permits for restaurants',
     description:
       'Municipal regulation governing outdoor seating areas (*dehors*) for restaurants and bars, including **design standards**, **size limits**, seasonal permissions, and **accessibility requirements**. Permits cost *€15-30/m²* per month with a minimum pedestrian clearance of *1.5m*.',
@@ -493,7 +496,6 @@ export const provisions = [
 **Cosa manca?** Studio impatto flussi pedonali, dati monitoraggio livelli rumore, analisi economica effetti su attività vicine.`,
     types: ['regulation'],
     status: 'active',
-    relevance: 6,
     highlights: {
       items: [
         { label: 'Permit Duration', value: '1-3 Years' },
@@ -623,6 +625,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Zona a basse emissioni',
+    relevance: 4,
     slug: 'zona-a-basse-emissioni',
     tagline: 'Divieto di accesso e circolazione per i veicoli più inquinanti (Area B)',
     status: 'active',
@@ -632,6 +635,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Zone a traffico limitato',
+    relevance: 2,
     slug: 'zone-a-traffico-limitato',
     tagline: 'Zone in cui possono entrare solo i veicoli autorizzati',
     status: 'active',
@@ -641,6 +645,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Aree pedonali',
+    relevance: 2,
     slug: 'aree-pedonali',
     tagline: 'Strade e piazze chiuse ai veicoli',
     status: 'active',
@@ -649,6 +654,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Zone 30',
+    relevance: 3,
     slug: 'zone-30',
     tagline: 'Aree con limite di velocità a 30 km/h',
     status: 'active',
@@ -657,6 +663,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Sosta regolamentata',
+    relevance: 3,
     slug: 'sosta-regolamentata',
     tagline: 'Sosta su strada a pagamento e riservata ai residenti',
     status: 'active',
@@ -665,6 +672,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Parcheggi pubblici',
+    relevance: 2,
     slug: 'parcheggi-pubblici',
     tagline: 'Parcheggi in struttura in concessione, residenziali e di interscambio',
     status: 'active',
@@ -674,6 +682,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Rimozione forzata',
+    relevance: 2,
     slug: 'rimozione-forzata',
     tagline: 'Rimozione e custodia dei veicoli in divieto',
     status: 'active',
@@ -682,6 +691,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione MM',
+    relevance: 2,
     slug: 'partecipazione-mm',
     tagline: 'Partecipazione al 100% in MM, società di ingegneria delle linee di trasporto',
     status: 'active',
@@ -691,6 +701,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione SPV Linea M4',
+    relevance: 2,
     slug: 'partecipazione-spv-linea-m4',
     tagline: 'Partecipazione al 66,67% nella società concessionaria della linea M4',
     status: 'active',
@@ -700,6 +711,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione SEA',
+    relevance: 3,
     slug: 'partecipazione-sea',
     tagline: 'Partecipazione al 54,81% in SEA, la società degli aeroporti di Linate e Malpensa',
     status: 'active',
@@ -709,6 +721,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione AMAT',
+    relevance: 1,
     slug: 'partecipazione-amat',
     tagline: "Partecipazione al 100% in AMAT, l'agenzia per mobilità, ambiente e territorio",
     status: 'active',
@@ -718,6 +731,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione A2A',
+    relevance: 3,
     slug: 'partecipazione-a2a',
     tagline: 'Partecipazione al 25% in A2A',
     status: 'active',
@@ -727,6 +741,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Partecipazione Agenzia di Bacino TPL',
+    relevance: 1,
     slug: 'partecipazione-agenzia-di-bacino-tpl',
     tagline: "Quota del 40% nell'agenzia che programma il trasporto pubblico del bacino",
     status: 'active',
@@ -736,6 +751,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Trasporto pubblico locale',
+    relevance: 4,
     slug: 'trasporto-pubblico-locale',
     tagline: 'Reti e tariffe del trasporto pubblico urbano',
     status: 'active',
@@ -745,6 +761,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Linea M1',
+    relevance: 3,
     slug: 'linea-m1',
     tagline: 'Linea metropolitana M1',
     status: 'active',
@@ -755,6 +772,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Linea M2',
+    relevance: 3,
     slug: 'linea-m2',
     tagline: 'Linea metropolitana M2',
     status: 'active',
@@ -764,6 +782,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Linea M3',
+    relevance: 3,
     slug: 'linea-m3',
     tagline: 'Linea metropolitana M3',
     status: 'active',
@@ -773,6 +792,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Linea M4',
+    relevance: 3,
     slug: 'linea-m4',
     tagline: 'Linea metropolitana M4',
     status: 'active',
@@ -783,6 +803,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Linea M5',
+    relevance: 3,
     slug: 'linea-m5',
     tagline: 'Linea metropolitana M5, in concessione a Metro 5 S.p.A.',
     status: 'active',
@@ -792,6 +813,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Rete tranviaria',
+    relevance: 3,
     slug: 'rete-tranviaria',
     tagline: 'Rete dei tram urbani',
     status: 'active',
@@ -801,6 +823,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Rete filoviaria',
+    relevance: 2,
     slug: 'rete-filoviaria',
     tagline: 'Rete dei filobus',
     status: 'active',
@@ -810,6 +833,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Rete autobus',
+    relevance: 3,
     slug: 'rete-autobus',
     tagline: 'Rete degli autobus urbani, con linee notturne e a chiamata',
     status: 'active',
@@ -819,6 +843,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Tariffe del trasporto pubblico',
+    relevance: 3,
     slug: 'tariffe-del-trasporto-pubblico',
     tagline: 'Sistema tariffario del trasporto pubblico e agevolazioni',
     status: 'active',
@@ -828,6 +853,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Mobilità in sharing',
+    relevance: 2,
     slug: 'mobilita-in-sharing',
     tagline: 'Biciclette, auto, scooter e monopattini in condivisione di operatori autorizzati',
     status: 'active',
@@ -836,6 +862,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Bike sharing pubblico',
+    relevance: 2,
     slug: 'bike-sharing-pubblico',
     tagline: 'Servizio pubblico di biciclette in condivisione a stazioni fisse (BikeMi)',
     status: 'active',
@@ -845,6 +872,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Car pooling',
+    relevance: 1,
     slug: 'car-pooling',
     tagline: 'Posti auto gratuiti nei parcheggi ATM per chi condivide il viaggio',
     status: 'active',
@@ -853,6 +881,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Sosta biciclette',
+    relevance: 2,
     slug: 'sosta-biciclette',
     tagline: 'Rastrelliere e velostazioni',
     status: 'active',
@@ -861,6 +890,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Piste ciclabili',
+    relevance: 3,
     slug: 'piste-ciclabili',
     tagline: 'Rete degli itinerari ciclabili',
     status: 'active',
@@ -869,6 +899,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Licenze taxi',
+    relevance: 2,
     slug: 'licenze-taxi',
     tagline: 'Rilascio delle licenze taxi e posteggi',
     status: 'active',
@@ -877,6 +908,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Noleggio con conducente',
+    relevance: 2,
     slug: 'noleggio-con-conducente',
     tagline: 'Autorizzazioni per il noleggio con conducente di auto e autobus',
     status: 'active',
@@ -885,6 +917,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Trasporto scolastico per studenti con disabilità',
+    relevance: 2,
     slug: 'trasporto-scolastico-per-studenti-con-disabilita',
     tagline: 'Trasporto a scuola per studenti con disabilità',
     status: 'active',
@@ -893,6 +926,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Bus turistici',
+    relevance: 1,
     slug: 'bus-turistici',
     tagline: 'Permessi e aree di sosta per gli autobus turistici',
     status: 'active',
@@ -901,6 +935,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Passi carrabili',
+    relevance: 1,
     slug: 'passi-carrabili',
     tagline: "Autorizzazione all'accesso dei veicoli dalla strada alle proprietà",
     status: 'active',
@@ -909,6 +944,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Aree di carico e scarico',
+    relevance: 2,
     slug: 'aree-di-carico-e-scarico',
     tagline: 'Stalli riservati al carico e scarico delle merci',
     status: 'active',
@@ -917,6 +953,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Rete stradale',
+    relevance: 3,
     slug: 'rete-stradale',
     tagline: 'Le strade comunali e la loro manutenzione',
     status: 'active',
@@ -925,6 +962,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Controllo del traffico',
+    relevance: 2,
     slug: 'controllo-del-traffico',
     tagline: 'Centrale di controllo del traffico e semafori',
     status: 'active',
@@ -933,6 +971,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Illuminazione pubblica',
+    relevance: 2,
     slug: 'illuminazione-pubblica',
     tagline: 'Illuminazione delle strade, gestita da A2A',
     status: 'active',
@@ -941,6 +980,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Ricarica dei veicoli elettrici',
+    relevance: 2,
     slug: 'ricarica-dei-veicoli-elettrici',
     tagline: 'Punti di ricarica pubblici per veicoli elettrici',
     status: 'active',
@@ -949,6 +989,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: "Misure per la qualità dell'aria",
+    relevance: 2,
     slug: 'misure-per-la-qualita-dell-aria',
     tagline: "Regolamento per la qualità dell'aria e limitazioni temporanee del traffico",
     status: 'active',
@@ -957,6 +998,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Manomissione del suolo pubblico',
+    relevance: 1,
     slug: 'manomissione-del-suolo-pubblico',
     tagline: 'Autorizzazione ai lavori che manomettono il suolo pubblico',
     status: 'active',
@@ -965,6 +1007,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Zona portuale della Darsena',
+    relevance: 1,
     slug: 'zona-portuale-della-darsena',
     tagline: 'Funzioni portuali delegate al Comune per la Darsena',
     status: 'active',
@@ -973,6 +1016,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Mobility management',
+    relevance: 1,
     slug: 'mobility-management',
     tagline: 'Coordinamento dei piani di spostamento casa-lavoro',
     status: 'active',
@@ -981,6 +1025,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Infomobilità',
+    relevance: 2,
     slug: 'infomobilita',
     tagline: 'Informazioni in tempo reale su traffico e mobilità',
     status: 'active',
@@ -989,6 +1034,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Dissuasori di sosta',
+    relevance: 1,
     slug: 'dissuasori-di-sosta',
     tagline: 'Autorizzazione a installare dissuasori a proprie spese',
     status: 'active',
@@ -997,6 +1043,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Corsie riservate',
+    relevance: 2,
     slug: 'corsie-riservate',
     tagline: 'Corsie riservate ai mezzi pubblici e ai veicoli autorizzati',
     status: 'active',
@@ -1005,6 +1052,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Strade scolastiche',
+    relevance: 2,
     slug: 'strade-scolastiche',
     tagline: 'Strade chiuse al traffico negli orari di ingresso e uscita da scuola',
     status: 'active',
@@ -1013,6 +1061,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Trasporto scolastico',
+    relevance: 2,
     slug: 'trasporto-scolastico',
     tagline: 'Scuolabus per alunni lontani da scuola e senza collegamenti diretti',
     status: 'active',
@@ -1021,6 +1070,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Sostegno alla mobilità',
+    relevance: 2,
     slug: 'sostegno-alla-mobilita',
     tagline: 'Contributo annuale per residenti con disabilità motoria che non possono usare i mezzi pubblici',
     status: 'active',
@@ -1029,6 +1079,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Trasporto ai seggi elettorali per persone con disabilità',
+    relevance: 1,
     slug: 'trasporto-ai-seggi-elettorali',
     tagline: 'Trasporto ai seggi per elettori con disabilità',
     status: 'active',
@@ -1037,6 +1088,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Trasporti eccezionali',
+    relevance: 1,
     slug: 'trasporti-eccezionali',
     tagline: 'Permessi e nulla osta per i trasporti eccezionali',
     status: 'active',
@@ -1045,6 +1097,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Segnaletica stradale',
+    relevance: 2,
     slug: 'segnaletica-stradale',
     tagline: 'Segnaletica stradale e autorizzazioni per la segnaletica privata',
     status: 'active',
@@ -1053,6 +1106,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Sgombero neve',
+    relevance: 2,
     slug: 'sgombero-neve',
     tagline: 'Salatura e sgombero della neve da strade, marciapiedi e fermate',
     status: 'active',
@@ -1061,6 +1115,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Educazione stradale',
+    relevance: 2,
     slug: 'educazione-stradale',
     tagline: 'Corsi di educazione stradale della Polizia Locale',
     status: 'active',
@@ -1076,6 +1131,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Recupero bici rubate',
+    relevance: 1,
     slug: 'recupero-bici-rubate',
     tagline: 'Recupero delle biciclette rubate',
     status: 'active',
@@ -1084,6 +1140,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Accesso dei veicoli ai cimiteri',
+    relevance: 1,
     slug: 'accesso-veicoli-ai-cimiteri',
     tagline: 'Permesso di accesso dei veicoli privati ai cimiteri',
     status: 'active',
@@ -1092,6 +1149,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Controlli e sanzioni stradali',
+    relevance: 2,
     slug: 'controlli-e-sanzioni-stradali',
     tagline: 'Controlli, autovelox e sanzioni per le violazioni del Codice della strada',
     status: 'active',
@@ -1100,6 +1158,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Contrassegni per persone con disabilità',
+    relevance: 2,
     slug: 'contrassegni-per-persone-con-disabilita',
     tagline: 'Contrassegno di sosta e circolazione per persone con disabilità, con aree di sosta personalizzate',
     status: 'active',
@@ -1108,6 +1167,7 @@ export const provisions = [
   {
     entity: 'Comune di Milano',
     title: 'Impianti di distribuzione carburanti',
+    relevance: 1,
     slug: 'impianti-di-distribuzione-carburanti',
     tagline: 'Autorizzazione comunale per installare o modificare distributori di carburanti',
     status: 'active',

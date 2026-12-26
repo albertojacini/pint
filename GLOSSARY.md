@@ -33,6 +33,10 @@ _Avoid_: Policy, Measure, Intervention, asset
 An Administration's effort toward an intended end state: the decisions, permits, funding and works it undertakes to build, reform, introduce, host or end something. It is the effort, never the thing itself: "Nuovo Stadio" names the Comune's approvals and sale, not the building. It answers "what is the Administration doing?" and is judged on delivery: on time, on budget, or dropped. It belongs to one Entity, records the Administration that launched it and may outlive that Administration. It can target the Provisions it creates, changes or ends. When several Entities work toward the same thing, each has its own Initiative, with its own dates and its own share of the cost. It exists from the first time the Administration itself names a specific end state, in its own plan, programme or statement, and the Administration in office on that day launched it. Until an act commits the Entity to it (a resolution, a line in the programme of works, a call for tenders) it is announced, and an announced effort is recorded only when it is discussed on its own outside the government's pages. It is announced, planned, in progress, delivered or dropped. An abandoned Initiative is dropped, never removed: only something that was never an Initiative is removed. An effort with no end state is not an Initiative: yearly upkeep, a programme that goes on adding without a final extent, a direction stated in a planning document ("more 30 km/h streets"). Lots, phases and sites are detail inside an Initiative; a part is its own Initiative only when the Entity promised it on its own, with its own end date or cost (each metro extension, not each station).
 _Avoid_: Project, program, promise, plan
 
+**Relevance**:
+How much of an Entity's public life a Provision or an Initiative takes up: how many people it touches, how much money, how present it is, how hard it is to undo. It has four levels, from 4 (it defines the Entity) to 1 (few notice it), and is relative to the Entity: a village's only bus line can be at the top for that village. It is judged by Pint's written rubric, never stated by a Document, and a thing that is over keeps its own. Citizens see it as order and size, never as a number.
+_Avoid_: Importance, priority, score, rating
+
 **Provision Type**:
 A label for the kind of Provision (e.g. regulation, ownership stake, hosting). A Provision can have several.
 
@@ -133,7 +137,7 @@ One run of Enrichment over one Entity and one root Category, covering the record
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
 **Gap**:
-One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon). The Pass accounts for every Gap: proposed, confirmed (a read field the Documents state as the record already has it), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's rules fits), not applicable, or waiting for a Document or an answer from the user.
+One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
 
 **Edit**:

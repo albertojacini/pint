@@ -25,6 +25,9 @@
  *   vocabulary: a judged field's closed set, whose change reopens its "no
  *     fit" Gaps (the module's path from the repo root).
  *   rubric: the skill's step file that says how to fill it.
+ *   rubricVersion: a judged field's rubric as a number, raised when the rubric
+ *     changes: a value judged under another version is out of date. Such a
+ *     field always has a value, so it is never no fit or not applicable.
  *
  * `targets` is not a column: it is the Initiative's gov_initiative_provisions
  * rows, read as [{ provision_id, effect }] (null when it has none), and each
@@ -50,6 +53,19 @@ const INITIATIVE_OVER = ['delivered', 'dropped']
 // An Initiative not yet over, whose end date cannot be stated yet.
 const INITIATIVE_UNDER_WAY = ['announced', 'planned', 'in_progress']
 
+/** The version of the relevance rubric: raise it whenever the rubric in judge-relevance.md changes. */
+export const RELEVANCE_RUBRIC = 1
+
+const relevance = (record) => ({
+  field: 'relevance',
+  record,
+  kind: 'judged',
+  outOfDate: null,
+  notApplicable: null,
+  rubricVersion: RELEVANCE_RUBRIC,
+  rubric: '.claude/skills/enrichment-pass/judge-relevance.md',
+})
+
 export const FIELDS = [
   {
     field: 'icon',
@@ -60,6 +76,9 @@ export const FIELDS = [
     vocabulary: 'app/src/lib/icons/vocabulary.mjs',
     rubric: '.claude/skills/enrichment-pass/judge-icon.md',
   },
+  // How much of the Entity's public life it takes up, 1 to 4. A record that is over keeps its own.
+  relevance('provision'),
+  relevance('initiative'),
   // Status, when the Inventory left it empty; checked again, found or not, while the record is not over.
   {
     field: 'status',

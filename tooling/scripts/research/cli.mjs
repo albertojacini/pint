@@ -32,8 +32,8 @@ Commands
                  tagline, Category, parent's record; status and first-named
                  day only when read). Applied, the record is linked to the
                  Documents its Candidate's Mentions are in.
-        update   set title, tagline, category_id (id, key or title) on a
-                 record; on a Provision also parent_id (a Provision of the
+        update   set title, tagline, category_id (id, key or title) or
+                 relevance (1 to 4) on a record; on a Provision also parent_id (a Provision of the
                  Entity) or icon (a spec from the icon vocabulary, checked:
                  \`pnpm enrichment icons vocabulary\`; a sibling that would
                  look the same gives a warning), description, starts_on,
@@ -58,7 +58,7 @@ Commands
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
       document_ids: the Documents that show the change; required on update,
-        status and target, except an update that sets only icon and a target
+        status and target, except an update that sets only icon or relevance and a target
         removed. Applied, they
         become sources of the record.
       Enrichment proposes its Edits through \`pnpm enrichment gaps record\`,

@@ -16,7 +16,7 @@ import { parseUrlSlug, idStartsWith, entityPath } from '@/lib/utils'
 import { CouncilDots } from '@/components/administrations/council-dots'
 import { ExecutiveMembers } from '@/components/administrations/executive-members'
 import { ElectionsSection } from '@/components/administrations/election-cards'
-import { getEventsByEntity, getMostRelevantEventsByEntity } from '@/lib/actions/events'
+import { getEventsByEntity } from '@/lib/actions/events'
 import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
 import { ProvisionsSectionLoader } from '@/components/provisions/loaders'
@@ -58,10 +58,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
   }
 
   // Fetch events, provisions, and relationships for this entity
-  const [latestEvents, mostRelevantEvents] = await Promise.all([
-    getEventsByEntity(entity.id, { limit: 10 }),
-    getMostRelevantEventsByEntity(entity.id, 10),
-  ])
+  const latestEvents = await getEventsByEntity(entity.id, { limit: 10 })
 
   const relationships = await getGroupedEntityRelationships(entity.id)
 
@@ -285,9 +282,6 @@ export default async function EntityPage({ params }: EntityPageProps) {
           </div>
         }
       >
-        <RuledSubsection title={t('mostRelevant')}>
-          <EventList events={mostRelevantEvents} />
-        </RuledSubsection>
         <RuledSubsection title={t('latest')}>
           <EventList events={latestEvents} />
         </RuledSubsection>

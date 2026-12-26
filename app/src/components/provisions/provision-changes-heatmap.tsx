@@ -9,21 +9,18 @@ interface ProvisionChangesHeatmapProps {
 
 const MONTHS = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic']
 
-// Color scale based on relevance (1-10), using positive (green) with varying opacity
-function getColor(relevance: number | null): string {
-  if (relevance === null) return 'hsl(var(--muted))'
-  if (relevance <= 2) return 'hsl(var(--positive) / 0.2)'
-  if (relevance <= 4) return 'hsl(var(--positive) / 0.4)'
-  if (relevance <= 6) return 'hsl(var(--positive) / 0.6)'
-  if (relevance <= 8) return 'hsl(var(--positive) / 0.8)'
+// The more Changes in a month, the stronger the green
+function getColor(count: number): string {
+  if (count === 0) return 'hsl(var(--muted))'
+  if (count === 1) return 'hsl(var(--positive) / 0.4)'
+  if (count === 2) return 'hsl(var(--positive) / 0.7)'
   return 'hsl(var(--positive))'
 }
 
 export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProps) {
   // Build the heatmap data
-  const { years, dataMap, changesByCell } = useMemo(() => {
+  const { years, changesByCell } = useMemo(() => {
     // Group changes by year-month
-    const map = new Map<string, number>() // "YYYY-MM" -> max relevance
     const cellChanges = new Map<string, ChangeWithContext[]>() // "YYYY-MM" -> changes
 
     changes.forEach((change) => {
@@ -35,13 +32,6 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
       const month = d.getMonth() // 0-11
       const key = `${year}-${month}`
 
-      const relevance = change.relevance || 5
-      const existing = map.get(key)
-      if (!existing || relevance > existing) {
-        map.set(key, relevance)
-      }
-
-      // Track changes for tooltips
       const existingChanges = cellChanges.get(key) || []
       existingChanges.push(change)
       cellChanges.set(key, existingChanges)
@@ -53,7 +43,7 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
       .filter((d): d is Date => d !== null)
       .map((d) => new Date(d))
 
-    if (dates.length === 0) return { years: [], dataMap: map, changesByCell: cellChanges }
+    if (dates.length === 0) return { years: [], changesByCell: cellChanges }
 
     const minYear = Math.min(...dates.map((d) => d.getFullYear()))
     const maxYear = Math.max(...dates.map((d) => d.getFullYear()))
@@ -63,7 +53,7 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
       yearList.push(y)
     }
 
-    return { years: yearList, dataMap: map, changesByCell: cellChanges }
+    return { years: yearList, changesByCell: cellChanges }
   }, [changes])
 
   if (changes.length === 0 || years.length === 0) return null
@@ -89,9 +79,8 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
                 </td>
                 {years.map((year) => {
                   const key = `${year}-${monthIndex}`
-                  const relevance = dataMap.get(key) || null
                   const cellChanges = changesByCell.get(key) || []
-                  const hasData = relevance !== null
+                  const hasData = cellChanges.length > 0
 
                   // Build tooltip
                   const tooltip = cellChanges.length > 0
@@ -106,7 +95,7 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
                         className={`w-5 h-5 rounded-sm transition-colors ${
                           hasData ? 'cursor-pointer hover:ring-2 hover:ring-primary/50' : ''
                         }`}
-                        style={{ backgroundColor: getColor(relevance) }}
+                        style={{ backgroundColor: getColor(cellChanges.length) }}
                         title={tooltip}
                       >
                         {cellChanges.length > 1 && (
@@ -122,22 +111,6 @@ export function ProvisionChangesHeatmap({ changes }: ProvisionChangesHeatmapProp
             ))}
           </tbody>
         </table>
-      </div>
-
-      {/* Legend */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>Rilevanza:</span>
-        <div className="flex items-center gap-1">
-          <span>Bassa</span>
-          <div className="flex gap-0.5">
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'hsl(var(--positive) / 0.2)' }} />
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'hsl(var(--positive) / 0.4)' }} />
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'hsl(var(--positive) / 0.6)' }} />
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'hsl(var(--positive) / 0.8)' }} />
-            <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: 'hsl(var(--positive))' }} />
-          </div>
-          <span>Alta</span>
-        </div>
       </div>
     </div>
   )

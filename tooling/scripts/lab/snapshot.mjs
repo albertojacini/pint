@@ -155,7 +155,7 @@ async function readHistory(db, entityId) {
      )
      SELECT json_build_object('type', t.type, 'key', t.key) AS target, i.slug AS initiative,
             e.date::text AS "eventDate", e.title AS "eventTitle",
-            c.type, (c.date AT TIME ZONE 'UTC')::date::text AS date, c.relevance, c.description
+            c.type, (c.date AT TIME ZONE 'UTC')::date::text AS date, c.description
      FROM gov_changes c
      JOIN targets t ON t.type = c.target_type AND t.id = c.target_id
      LEFT JOIN gov_initiatives i ON i.id = c.initiative_id

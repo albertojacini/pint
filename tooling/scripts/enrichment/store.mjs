@@ -81,8 +81,8 @@ const recordsUnder = (db, table, entityId, rootId) =>
   )
 
 // What a field's outcomes on a record rest on now: for a judged field, its
-// vocabulary as it stands; for a read field, its status and the Documents it
-// could be read in: the record's sources and those consulted or collected
+// vocabulary as it stands, or the version of its rubric; for a read field, its
+// status and the Documents it could be read in: the record's sources and those consulted or collected
 // for its Gap (`gap.id`, when there is one), each as its address's latest
 // snapshot. A Gap closed on another basis is looked at again: a "not found"
 // when a Document has been added to the record since, or one consulted has
@@ -90,6 +90,7 @@ const recordsUnder = (db, table, entityId, rootId) =>
 // status has moved.
 const vocabularies = new Map()
 async function basisOf(db, entry, { record_table: table, record_id: recordId, id: gapId = null }) {
+  if (entry.rubricVersion) return { rubric: entry.rubricVersion }
   if (entry.vocabulary) {
     if (!vocabularies.has(entry.vocabulary)) {
       const hash = createHash('sha256').update(readFileSync(ROOT + entry.vocabulary)).digest('hex').slice(0, 16)
@@ -118,21 +119,36 @@ const stable = (v) =>
 const same = (a, b) => JSON.stringify(stable(a ?? null)) === JSON.stringify(stable(b ?? null))
 const filled = (v) => v !== null && v !== undefined && !(typeof v === 'string' && !v.trim())
 
-// Whether a record's field needs a Gap in a new Pass: empty, or filled and out
-// of date; and not settled by an earlier Pass's Gap (not found, no fit, not
-// applicable) on the same basis. An empty field rechecked while out of date
-// (fields.mjs, recheckEmpty: a status) is never settled.
-async function needsGap(db, entry, table, record) {
-  const outOfDate = !!entry.outOfDate?.(record)
-  if (filled(record[entry.field])) return outOfDate
-  if (entry.recheckEmpty && outOfDate) return true
-  const last = await one(
+// The Gap an approved Pass last had on a record's field, if any.
+const lastGap = (db, entry, table, record) =>
+  one(
     db,
     `SELECT g.id, g.outcome, g.basis FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
      WHERE g.record_table = $1 AND g.record_id = $2 AND g.field = $3 AND p.approved_at IS NOT NULL
      ORDER BY p.approved_at DESC LIMIT 1`,
     [table, record.id, entry.field]
   )
+
+// Whether a value was judged under another version of its field's rubric. One
+// no Pass has judged (set by an Edit of the user's own) counts as judged under
+// the first; one whose last Gap was left without a level is still to judge.
+async function judgedBefore(db, entry, table, record) {
+  const last = await lastGap(db, entry, table, record)
+  if (!last) return entry.rubricVersion !== 1
+  return !(['proposed', 'confirmed'].includes(last.outcome) && same(last.basis, { rubric: entry.rubricVersion }))
+}
+
+// Whether a record's field needs a Gap in a new Pass: empty, or filled and out
+// of date (for one with a rubric, judged under another version of it); and not
+// settled by an earlier Pass's Gap (not found, no fit, not applicable) on the
+// same basis. An empty field rechecked while out of date
+// (fields.mjs, recheckEmpty: a status) is never settled.
+async function needsGap(db, entry, table, record) {
+  if (entry.rubricVersion) return !filled(record[entry.field]) || judgedBefore(db, entry, table, record)
+  const outOfDate = !!entry.outOfDate?.(record)
+  if (filled(record[entry.field])) return outOfDate
+  if (entry.recheckEmpty && outOfDate) return true
+  const last = await lastGap(db, entry, table, record)
   return !(last && SETTLED.includes(last.outcome) && same(last.basis, await basisOf(db, entry, { record_table: table, record_id: record.id, id: last.id })))
 }
 
@@ -228,9 +244,12 @@ export async function approvePass(db, { passId, by }) {
   return inTransaction(db, async () => {
     // What each outcome rests on, as the Pass leaves the records: its applied
     // Edits' Documents are sources and its statuses are set by now, so a
-    // repeated Pass with nothing new reopens nothing.
+    // repeated Pass with nothing new reopens nothing. A level rests on the
+    // rubric it was judged by, which may have changed since: it is left.
     for (const gap of await all(db, `SELECT id, record_table, record_id, field FROM enrichment_gaps WHERE pass_id = $1`, [passId])) {
-      const basis = await basisOf(db, fieldOf(gap.record_table, gap.field), gap)
+      const entry = fieldOf(gap.record_table, gap.field)
+      if (entry.rubricVersion) continue
+      const basis = await basisOf(db, entry, gap)
       await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
     }
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
@@ -245,7 +264,8 @@ export async function approvePass(db, { passId, by }) {
 // ============================================================================
 
 export const GAP_OUTCOMES = ['proposed', 'confirmed', 'not-found', 'no-fit', 'not-applicable', 'waiting']
-// confirmed is the store's: a value proposed that the record already has.
+// confirmed is the store's: a value proposed that the record already has (a
+// level judged again and left as it is, too).
 const RECORDED = GAP_OUTCOMES.filter((o) => o !== 'confirmed')
 const GAP_WAITING_FOR = ['document', 'answer']
 
@@ -299,6 +319,7 @@ const ARRAYS = ['consulted_ids', 'cited_ids']
 async function checkOutcome(db, entry, gap, o) {
   const where = `Gap ${gap.record.title}: ${gap.field}`
   if (!RECORDED.includes(o.outcome)) throw new Error(`${where}: outcome "${o.outcome}" is not one of ${RECORDED.join(', ')}`)
+  if (entry.rubricVersion && !['proposed', 'waiting'].includes(o.outcome)) throw new Error(`${where} always has a level: it is proposed, or waits for an answer`)
   if (o.outcome === 'not-found') {
     if (entry.kind === 'judged') throw new Error(`${where} is judged: it is proposed or no fit, never not found`)
     if (!o.consulted_ids?.length) throw new Error(`${where}: not found needs the Documents consulted (consulted_ids)`)
@@ -411,8 +432,8 @@ const told = (g) =>
  *   quote?: string, document_id?: string, readings?: { value, quote, document_id, dated? }[],
  *   cited_ids?: string[], consulted_ids?: string[] }} options
  *   by: who proposes the Edit. outcome: proposed (value, confidence) |
- *   not-found (read fields; consulted_ids) | no-fit (judged fields; reason: the
- *   missing vocabulary entry) | not-applicable (reason) | waiting
+ *   not-found (read fields; consulted_ids) | no-fit (judged fields with a
+ *   vocabulary; reason: its missing entry) | not-applicable (reason) | waiting
  *   (waiting_for, waiting_on: what the Document should hold, or the question).
  * @returns {{ gap, edits: object[], warnings: string[] }}  edits: the Edits
  *   proposed, none unless proposed (one per target new to an Initiative,
@@ -452,7 +473,9 @@ async function recordOutcome(db, { gapId, by, ...given }, { answered = false } =
     }
   }
   const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (ARRAYS.includes(f) ? [] : null)]))
-  const unchanged = OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
+  // A level said again under a new version of the rubric is judged anew.
+  const rejudged = entry.rubricVersion && gap.basis && !same(gap.basis, await basisOf(db, entry, gap))
+  const unchanged = !rejudged && OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
   if (unchanged) return { gap, edits: [], warnings: [] }
   const waiting = await all(db, `SELECT id, state FROM research_edits WHERE gap_id = $1 AND state IN ('pending', 'approved') ORDER BY seq`, [gap.id])
   const approved = waiting.find((e) => e.state === 'approved')

@@ -16,6 +16,7 @@
  *   can name a provision of another entity.
  * - status: announced (named by the administration, no act yet), planned,
  *   in_progress, delivered or dropped; left out when no Document states it.
+ * - relevance: 1 to 4 ("Relevance" in GLOSSARY.md). Optional.
  * - firstNamedOn: the day the administration first named its end state.
  * - category: the key of its Category in the tree. Optional.
  * - Sources (gov_record_documents) are given on the Documents, in
@@ -34,7 +35,7 @@ export const initiatives = [
     description:
       'La **Fase 1** del progetto **MIND** (Milano Innovation District) ha trasformato il sito di *Expo 2015* in un polo per ricerca, innovazione e scienze della vita. Il progetto, gestito da **Lendlease**, prevede investimenti privati per *€4,5 miliardi* su *1 milione di m²*. La prima fase ha incluso l\'insediamento di **Human Technopole**, il campus di **Università Statale** e il nuovo ospedale **Galeazzi-Sant\'Ambrogio**.',
     status: 'delivered',
-    relevance: 7,
+    relevance: 3,
     startedOn: '2019-01-01',
     targetOn: '2025-12-31',
     // Launched by the 2016-2021 administration, delivered under its successor.
@@ -50,7 +51,7 @@ export const initiatives = [
     description:
       'Il Comune di Milano cura progettazione e realizzazione del **prolungamento della linea M1** dalla stazione di *Sesto FS* fino a **Monza-Bettola**, con *3 nuove stazioni* su un tracciato di *3,3 km*. L\'investimento complessivo è di *€560 milioni*, cofinanziato da Stato, Regione Lombardia e Comune. L\'opera servirà un bacino di *200.000 residenti* e punta a ridurre di *15.000 auto/giorno* il traffico sull\'asse Milano-Monza.',
     status: 'in_progress',
-    relevance: 6,
+    relevance: 3,
     startedOn: '2026-06-01',
     targetOn: '2029-12-31',
     plannedCost: 140_000_000, // the Comune's share of the €560M
@@ -67,7 +68,7 @@ export const initiatives = [
     description:
       'La **Regione Lombardia** cofinanzia il prolungamento della linea *M1* da Sesto FS a **Monza-Bettola**, realizzato dal Comune di Milano. Il contributo regionale copre una parte dei *€560 milioni* complessivi, insieme a Stato e Comune.',
     status: 'in_progress',
-    relevance: 4,
+    relevance: 2,
     startedOn: '2026-06-01',
     targetOn: '2029-12-31',
     plannedCost: 120_000_000, // the Regione's share of the €560M
@@ -84,7 +85,7 @@ export const initiatives = [
     description:
       'Il Comune di Milano gestisce la **cessione dell\'area di San Siro** e l\'iter autorizzativo per il **Nuovo Stadio**: un impianto da *60.000 posti* accanto all\'attuale Meazza, con demolizione successiva dello stadio storico e creazione di un parco urbano. Il costo stimato di *€1,2 miliardi* è interamente a carico di **AC Milan** e **FC Internazionale**. Il progetto include strutture commerciali, un museo del calcio e spazi per eventi.',
     status: 'planned',
-    relevance: 9,
+    relevance: 4,
     targetOn: '2030-09-30',
     provisions: [],
   },
@@ -96,7 +97,7 @@ export const initiatives = [
     description:
       'Il **Piano Quartieri** stanzia *€120 milioni* per interventi di rigenerazione in **9 quartieri periferici** di Milano, con focus su sicurezza, verde pubblico, mobilità dolce e spazi aggregativi. Ogni quartiere riceve un pacchetto personalizzato di interventi co-progettati con i residenti attraverso *assemblee pubbliche*. Il programma include la riqualificazione di *15 piazze*, la creazione di *8 nuove aree verdi* e il potenziamento dell\'illuminazione pubblica.',
     status: 'in_progress',
-    relevance: 5,
+    relevance: 2,
     startedOn: '2026-09-01',
     targetOn: '2028-12-31',
     plannedCost: 120_000_000,
@@ -112,7 +113,7 @@ export const initiatives = [
     category: 'urban-regeneration',
     tagline: 'Riapertura dei Navigli tombinati lungo la cerchia interna',
     status: 'announced',
-    relevance: 6,
+    relevance: 3,
     firstNamedOn: '2022-03-15',
     provisions: [],
   },
