@@ -20,6 +20,7 @@ import { getEventsByEntity } from '@/lib/actions/events'
 import { EventHeatmapLoader } from '@/components/events/loaders'
 import { EventList } from '@/components/events/event-list'
 import { ProvisionsSectionLoader } from '@/components/provisions/loaders'
+import { EntityPointsLoader } from '@/components/entities/loaders'
 import { InitiativesSectionLoader } from '@/components/initiatives/loaders'
 import { ViewAllLink } from '@/components/custom-ui/view-all-link'
 import { PageNavBar, type PageNavSection } from '@/components/custom-ui/page-nav'
@@ -256,6 +257,7 @@ export default async function EntityPage({ params }: EntityPageProps) {
       >
         <ProvisionsSectionLoader entity={entity} />
         <InitiativesSectionLoader entity={entity} />
+        <EntityPointsLoader entity={entity} />
       </RuledSection>
 
       {entity.financialOverview && (

@@ -175,6 +175,9 @@
   },
   "timeline": {
     "title": "Cronologia",
+    "aroundToday": "Cosa sta cambiando",
+    "recent": "Di recente",
+    "coming": "In arrivo",
     "planned": "previsto",
     "seen": "visto il {day}",
     "via": "tramite {initiative}",

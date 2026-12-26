@@ -175,6 +175,9 @@
   },
   "timeline": {
     "title": "Timeline",
+    "aroundToday": "What is changing",
+    "recent": "Recently",
+    "coming": "Coming soon",
     "planned": "planned",
     "seen": "seen {day}",
     "via": "via {initiative}",

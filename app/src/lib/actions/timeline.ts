@@ -5,7 +5,9 @@ import { administrations, changes, initiatives, provisions } from '@/lib/db/sche
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import {
   buildTimeline,
+  selectAround,
   type NamedTerm,
+  type RecordPoint,
   type TimelineChange,
   type TimelinePoint,
 } from '@/lib/domain/timeline'
@@ -30,6 +32,97 @@ export async function getRecordTimeline(
     loadTerms(row.entityId),
   ])
   return buildTimeline({ kind: 'initiative', ...row }, recordChanges.get(row.id) ?? [], terms, today)
+}
+
+// A record an Entity's point belongs to, with what a page needs to name it.
+export type PointRecord = {
+  kind: 'provision' | 'initiative'
+  id: string
+  slug: string
+  title: string
+  relevance: number | null
+  // Of an Initiative's costs
+  currency: string | null
+}
+
+// How far from today, either way, a point still counts as recent or coming.
+const WINDOW_DAYS = 180
+
+// What changed lately in an Entity and what is planned or due soon, across
+// the timelines of all its Provisions and Initiatives.
+export async function getEntityPoints(entityId: string): Promise<{
+  recent: RecordPoint<PointRecord>[]
+  coming: RecordPoint<PointRecord>[]
+}> {
+  const today = new Date().toISOString().slice(0, 10)
+  const [provisionRows, initiativeRows, terms] = await Promise.all([
+    db
+      .select({
+        id: provisions.id,
+        slug: provisions.slug,
+        title: provisions.title,
+        relevance: provisions.relevance,
+        status: provisions.status,
+        startsOn: provisions.startsOn,
+        endsOn: provisions.endsOn,
+      })
+      .from(provisions)
+      .where(eq(provisions.entityId, entityId)),
+    db
+      .select({
+        id: initiatives.id,
+        slug: initiatives.slug,
+        title: initiatives.title,
+        relevance: initiatives.relevance,
+        currency: initiatives.currency,
+        status: initiatives.status,
+        firstNamedOn: initiatives.firstNamedOn,
+        startedOn: initiatives.startedOn,
+        targetOn: initiatives.targetOn,
+        endedOn: initiatives.endedOn,
+      })
+      .from(initiatives)
+      .where(eq(initiatives.entityId, entityId)),
+    loadTerms(entityId),
+  ])
+  const [provisionChanges, initiativeChanges] = await Promise.all([
+    loadChanges('provision', provisionRows.map((row) => row.id)),
+    loadChanges('initiative', initiativeRows.map((row) => row.id)),
+  ])
+  const { recent, coming } = selectAround(
+    [
+      ...provisionRows.map((row) => ({
+        ...row,
+        kind: 'provision' as const,
+        currency: null,
+        over: row.status === 'ended' || (row.endsOn !== null && row.endsOn < today),
+        points: buildTimeline({ kind: 'provision', ...row }, provisionChanges.get(row.id) ?? [], terms, today),
+      })),
+      ...initiativeRows.map((row) => ({
+        ...row,
+        kind: 'initiative' as const,
+        over:
+          row.status === 'delivered' ||
+          row.status === 'dropped' ||
+          (row.endedOn !== null && row.endedOn <= today),
+        points: buildTimeline({ kind: 'initiative', ...row }, initiativeChanges.get(row.id) ?? [], terms, today),
+      })),
+    ],
+    today,
+    WINDOW_DAYS
+  )
+  const named = ({ record, point }: (typeof recent)[number]): RecordPoint<PointRecord> => ({
+    record: {
+      kind: record.kind,
+      id: record.id,
+      slug: record.slug,
+      title: record.title,
+      relevance: record.relevance,
+      currency: record.currency,
+    },
+    point,
+  })
+  return { recent: recent.map(named), coming: coming.map(named) }
 }
 
 // The Changes of some records of one kind, by record.

@@ -79,6 +79,18 @@ export const changes = [
     date: "2029-12-31",
     description: "Apertura di 3 nuove stazioni M1 fino a Monza-Bettola"
   },
+  // Announced for a day to come: it shows among what is coming in the entity
+  {
+    targetType: "provision",
+    targetName: "Pedaggi urbani",
+    kind: "parameter",
+    field: "tariffa veicoli elettrici",
+    oldValue: "gratuita",
+    newValue: "3 €",
+    type: "planned",
+    date: "2027-04-01",
+    description: "Area C a pagamento anche per i veicoli elettrici"
+  },
   // Approvazione bilancio previsionale 2025
   {
     event: "Approvazione bilancio previsionale 2025",

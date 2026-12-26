@@ -92,3 +92,42 @@ function inOffice(administrations: NamedTerm[], day: string, today: string) {
   if (!term || (day > today && term.termEnd === null)) return null
   return { id: term.id, name: term.name }
 }
+
+// --- An Entity's records around today ---
+
+export type RecordPoints = {
+  title: string
+  relevance: number | null
+  // Ended, delivered or dropped: nothing more is coming for it
+  over: boolean
+  points: TimelinePoint[]
+}
+
+export type RecordPoint<R> = { record: R; point: TimelinePoint }
+
+// The points of several records' timelines within some days of today: what
+// happened lately, latest first, and what is planned or due, soonest first.
+// On one day the most relevant record comes first, those not judged last.
+export function selectAround<R extends RecordPoints>(
+  records: R[],
+  today: string,
+  days: number
+): { recent: RecordPoint<R>[]; coming: RecordPoint<R>[] } {
+  const from = addDays(today, -days)
+  const to = addDays(today, days)
+  const all = records.flatMap((record) => record.points.map((point) => ({ record, point })))
+  const byRelevance = (a: RecordPoint<R>, b: RecordPoint<R>) =>
+    (b.record.relevance ?? 0) - (a.record.relevance ?? 0) || a.record.title.localeCompare(b.record.title)
+  return {
+    recent: all
+      .filter(({ point }) => !point.planned && point.day >= from && point.day <= today)
+      .sort((a, b) => b.point.day.localeCompare(a.point.day) || byRelevance(a, b)),
+    coming: all
+      .filter(({ record, point }) => point.planned && !record.over && point.day >= today && point.day <= to)
+      .sort((a, b) => a.point.day.localeCompare(b.point.day) || byRelevance(a, b)),
+  }
+}
+
+function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10)
+}
