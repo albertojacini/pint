@@ -47,7 +47,7 @@ export default async function ProvisionsPage({
     search: filters.search,
     type: filters.type,
     status: filters.status,
-    sort: filters.sort || 'title-asc',
+    sort: filters.sort,
     category: filters.category,
   })
   const category = filters.category ? await getCategoryTitle(filters.category) : null

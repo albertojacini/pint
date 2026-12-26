@@ -47,7 +47,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 // Still to come: a planned day, which an extension or an early end may move.
 const planned = (v) => v != null && isoDay(v) > today()
 
-// A record whose life is over: nothing about it goes out of date.
+// A record whose life is over: no read field of it goes out of date.
 const PROVISION_OVER = ['ended']
 const INITIATIVE_OVER = ['delivered', 'dropped']
 // An Initiative not yet over, whose end date cannot be stated yet.

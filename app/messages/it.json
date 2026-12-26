@@ -144,7 +144,7 @@
     "overdue": "in ritardo",
     "late": "completato in ritardo",
     "overBudget": "oltre il budget",
-    "promisedFor": "Previsto per il {date}",
+    "dueOn": "Previsto per il {date}",
     "endedOn": "Concluso il {date}",
     "via": "tramite {initiative}",
     "description": "Descrizione",
@@ -169,7 +169,7 @@
     "timelineToday": "Oggi",
     "timelineOtherAreas": "Altre aree",
     "timelineStarted": "avviato nel {year}",
-    "timelinePromised": "previsto per il {year}",
+    "timelineDue": "previsto per il {year}",
     "timelineDelivered": "completato nel {year}",
     "timelineDropped": "abbandonato nel {year}"
   },
@@ -323,6 +323,7 @@
     "table": "Tabella",
     "parameters": "Parametri",
     "narrative": "Narrativa",
+    "byRelevance": "Rilevanza",
     "az": "A → Z",
     "za": "Z → A"
   },

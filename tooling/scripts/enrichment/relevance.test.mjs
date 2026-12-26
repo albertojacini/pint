@@ -29,12 +29,25 @@ const relevanceGaps = async (passId) => (await passGaps(ctx.db, passId)).filter(
 const start = (e) => startPass(ctx.db, { entity: e.slug, category: ROOT, by: ctx.by })
 const relevanceOf = async (table, id) => (await ctx.db.query(`SELECT relevance FROM ${table} WHERE id = $1`, [id])).rows[0].relevance
 
-// Settle every open Gap but relevance as not applicable, so the Pass can close.
-async function closePass(passId) {
+// Settle every open Gap but relevance as not applicable.
+async function settleOthers(passId) {
   const { db, by } = ctx
   for (const g of (await passGaps(db, passId, { outcome: 'open' })).filter((g) => g.field !== 'relevance')) {
     await recordGap(db, { gapId: g.id, by, outcome: 'not-applicable', reason: 'Non serve alla prova' })
   }
+}
+
+// Give every open relevance Gap of a Pass the same level, the other Gaps settled first. @returns the Gaps.
+async function judgeAll(passId, level) {
+  const { db, by } = ctx
+  await settleOthers(passId)
+  const open = (await relevanceGaps(passId)).filter((g) => !g.outcome)
+  return recordRelevance(db, { passId, by, levels: open.map((g) => ({ gap_id: g.id, level, confidence: 0.8 })) })
+}
+
+async function closePass(passId) {
+  const { db, by } = ctx
+  await settleOthers(passId)
   await decideEdits(db, { passId, decision: 'approved', by })
   await applyEdits(db, { passId })
   await approvePass(db, { passId, by })
@@ -84,16 +97,20 @@ test('a record with no relevance has a relevance Gap, a dropped one too; it alwa
   assert.deepEqual(gaps.map((g) => [g.record.title, g.outcome]), [['Metropolitana', null], ['Funivia', null]])
   await assert.rejects(recordGap(db, { gapId: gaps[0].id, by, outcome: 'no-fit', reason: 'x' }), /always has a level/)
   await assert.rejects(recordGap(db, { gapId: gaps[0].id, by, outcome: 'not-applicable', reason: 'x' }), /always has a level/)
-  await assert.rejects(recordGap(db, { gapId: gaps[0].id, by, outcome: 'proposed', value: 7, confidence: 0.9 }), /1 to 4/)
+  // One Gap at a time, before the read fields or before its set, it is not judged.
+  await assert.rejects(recordGap(db, { gapId: gaps[0].id, by, outcome: 'proposed', value: 4, confidence: 0.9 }), /whole root together/)
+  const levels = gaps.map((g) => ({ gap_id: g.id, level: 3, confidence: 0.8 }))
+  await assert.rejects(recordRelevance(db, { passId: pass.id, by, levels }), /read Gaps? with no outcome/)
+  await assert.rejects(moveRelevance(db, { passId: pass.id, recordId: gaps[0].record_id, level: 2, by }), /not judged yet/)
 })
 
 test('judged under the current rubric a record has no relevance Gap; a new version of the rubric reopens every one', async () => {
-  const { db, tag, by } = ctx
+  const { db, tag } = ctx
   const e = await entity(db, tag)
   const p = await metro(e)
   const i = await initiative(db, e, { title: 'Funivia', category: 'metro', relevance: null, ...DROPPED })
   const pass = await start(e)
-  for (const g of await relevanceGaps(pass.id)) await recordGap(db, { gapId: g.id, by, outcome: 'proposed', value: 3, confidence: 0.8 })
+  await judgeAll(pass.id, 3)
   await closePass(pass.id)
   assert.equal(await relevanceOf('gov_provisions', p.id), 3)
   assert.equal(await relevanceOf('gov_initiatives', i.id), 3)
@@ -109,21 +126,17 @@ test('judged under the current rubric a record has no relevance Gap; a new versi
   assert.deepEqual(reopened.map((g) => [g.record.title, g.record.value]), [['Metropolitana', 3], ['Funivia', 3]])
 
   // The same level again stands, with no Edit, and is judged under the current rubric.
-  for (const g of reopened) {
-    const { gap, edits } = await recordGap(db, { gapId: g.id, by, outcome: 'proposed', value: 3, confidence: 0.8 })
-    assert.deepEqual([gap.outcome, edits], ['confirmed', []])
-  }
+  assert.deepEqual((await judgeAll(third.id, 3)).map((g) => [g.outcome, g.edit]), [['confirmed', null], ['confirmed', null]])
   await closePass(third.id)
   assert.deepEqual(await relevanceGaps((await start(e)).id), [])
 })
 
 test('a Pass judged under a rubric that changed before its approval leaves the levels out of date', async () => {
-  const { db, tag, by } = ctx
+  const { db, tag } = ctx
   const e = await entity(db, tag)
   await metro(e)
   const pass = await start(e)
-  const [gap] = await relevanceGaps(pass.id)
-  await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: 4, confidence: 0.8 })
+  const [gap] = await judgeAll(pass.id, 4)
   await db.query(`UPDATE enrichment_gaps SET basis = '{"rubric": 0}' WHERE id = $1`, [gap.id])
   await closePass(pass.id)
   assert.equal((await relevanceGaps((await start(e)).id)).length, 1)

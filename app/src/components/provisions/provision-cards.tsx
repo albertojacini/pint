@@ -86,7 +86,7 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
 
         {/* Relevance indicator (4 dots) */}
         <div className="flex-shrink-0">
-          <RelevanceDots score={provision.relevance} />
+          <RelevanceDots level={provision.relevance} />
         </div>
       </div>
 

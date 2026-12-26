@@ -31,6 +31,7 @@ export function ProvisionsFilterBar() {
   const PROVISION_STATUSES = PROVISION_STATUS_VALUES.map((value) => ({ value, label: t(value) }))
 
   const SORT_OPTIONS = [
+    { value: 'relevance', label: t('byRelevance') },
     { value: 'title-asc', label: t('az') },
     { value: 'title-desc', label: t('za') },
   ]
@@ -39,7 +40,7 @@ export function ProvisionsFilterBar() {
 
   const currentType = searchParams.get('type')
   const currentStatus = searchParams.get('status')
-  const currentSort = searchParams.get('sort') || 'title-asc'
+  const currentSort = searchParams.get('sort') || 'relevance'
 
   const updateFilters = useCallback(
     (updates: Record<string, string | undefined>) => {
@@ -72,7 +73,7 @@ export function ProvisionsFilterBar() {
   }
 
   const hasActiveFilters = currentType || currentStatus || search
-  const hasExpandedFilters = currentStatus || currentSort !== 'title-asc'
+  const hasExpandedFilters = currentStatus || currentSort !== 'relevance'
 
   return (
     <div className="space-y-3">

@@ -58,7 +58,7 @@ function TreeNode({
         {/* Relevance */}
         {node.relevance != null && (
           <div className="shrink-0 ml-auto">
-            <RelevanceDots score={node.relevance} />
+            <RelevanceDots level={node.relevance} />
           </div>
         )}
       </div>

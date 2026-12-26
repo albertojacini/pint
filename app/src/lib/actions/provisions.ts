@@ -2,7 +2,7 @@
 
 import { db } from '@/lib/db/client'
 import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
-import { eq, desc, asc, or, ilike, and, SQL, inArray } from 'drizzle-orm'
+import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
 import type { ProvisionStatus } from '@/lib/domain/government'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 import { rootCategoryKey } from '@/lib/db/root-category'
@@ -162,6 +162,10 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
   }
 }
 
+// The order of every list unless the reader asks for another: most relevant
+// first, those not judged yet last, then by title.
+const byRelevance = [sql`${provisions.relevance} desc nulls last`, asc(provisions.title)]
+
 // Tree node for hierarchical provision display
 export type ProvisionTreeNode = {
   id: string
@@ -187,7 +191,7 @@ export async function getProvisionTreeByEntity(entityId: string): Promise<Provis
     })
     .from(provisions)
     .where(eq(provisions.entityId, entityId))
-    .orderBy(asc(provisions.title))
+    .orderBy(...byRelevance)
 
   const provisionIds = rows.map(r => r.id)
   const typesByProvision = await getProvisionTypes(provisionIds)
@@ -284,7 +288,7 @@ export async function getFilteredProvisions(
       provisionResults = await baseQuery.orderBy(desc(provisions.title))
       break
     default:
-      provisionResults = await baseQuery.orderBy(asc(provisions.title))
+      provisionResults = await baseQuery.orderBy(...byRelevance)
       break
   }
 

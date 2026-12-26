@@ -3,20 +3,20 @@
 
 interface RelevanceDotsProps {
   /** 1–4; null when not judged yet. */
-  score: number | null
+  level: number | null
   size?: 'sm' | 'md'
 }
 
-function getScoreColor(score: number | null): string {
-  if (score === null) return 'hsl(var(--neutral-light))'
-  if (score >= 3) return 'hsl(var(--positive))'
-  if (score === 2) return 'hsl(var(--warning))'
+function getLevelColor(level: number | null): string {
+  if (level === null) return 'hsl(var(--neutral-light))'
+  if (level >= 3) return 'hsl(var(--positive))'
+  if (level === 2) return 'hsl(var(--warning))'
   return 'hsl(var(--negative))'
 }
 
-export function RelevanceDots({ score, size = 'sm' }: RelevanceDotsProps) {
-  const filledDots = score ?? 0
-  const fillColor = getScoreColor(score)
+export function RelevanceDots({ level, size = 'sm' }: RelevanceDotsProps) {
+  const filledDots = level ?? 0
+  const fillColor = getLevelColor(level)
   const emptyColor = 'hsl(var(--neutral-light))'
   const dotSize = size === 'md' ? 'w-2 h-2' : 'w-1.5 h-1.5'
 

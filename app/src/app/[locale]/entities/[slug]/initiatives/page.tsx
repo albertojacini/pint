@@ -76,7 +76,7 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                     statusLabel: initiative.status && t(initiative.status),
                     targetLabel:
                       date &&
-                      t(initiative.endedOn ? 'endedOn' : 'promisedFor', {
+                      t(initiative.endedOn ? 'endedOn' : 'dueOn', {
                         date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                       }),
                     overdue: initiative.verdict.timing === 'overdue',

@@ -466,6 +466,12 @@ export function pendingEdits(db, { sweepId, passId } = {}) {
 }
 
 /**
+ * The pending Edits of the approval table, in its order: pendingEdits without
+ * those of relevance, which the user decides on their ranked list.
+ */
+export const tableEdits = async (db, scope) => (await pendingEdits(db, scope)).filter((e) => !isRelevance(e))
+
+/**
  * Approve or reject pending Edits: the ones named, or all pending Edits of a
  * Sweep or a Pass. Deciding writes nothing to the tables Pint shows. Each
  * Edit rejected is handed to the pipelines' hooks (onEditRejected).
@@ -517,7 +523,7 @@ export async function withdrawEdits(db, { ids, by }) {
 
 /**
  * "Approve everything above this line": approve a Sweep's pending Edits in
- * the approval table's order (pendingEdits: least sure first, then as
+ * the approval table's order (tableEdits: least sure first, then as
  * proposed), up to and including the Edit named. The ones below stay pending,
  * and so do relevance Edits, which are not in the table (isRelevance).
  * @param {{ sweepId?: string, passId?: string, editId: string, by: string }} options
@@ -526,7 +532,7 @@ export async function withdrawEdits(db, { ids, by }) {
  */
 export async function approveThrough(db, { sweepId, passId, editId, by }) {
   if ((!sweepId && !passId) || !editId) throw new Error('Name the Sweep or the Pass, and the Edit that is the line')
-  const table = (await pendingEdits(db, { sweepId, passId })).filter((e) => !isRelevance(e))
+  const table = await tableEdits(db, { sweepId, passId })
   const line = table.findIndex((e) => e.id === editId)
   if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of ${sweepId ? `Sweep ${sweepId}` : `Pass ${passId}`}`)
   const ids = table.slice(0, line + 1).map((e) => e.id)

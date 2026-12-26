@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { all } from '../db/sql.mjs'
-import { pendingEdits, isRelevance } from '../research/edits.mjs'
+import { tableEdits } from '../research/edits.mjs'
 import { iconWarningsOf } from '../research/icons.mjs'
 import { describeDocuments } from '../documents/store.mjs'
 import { passReport, rankedRelevance } from './store.mjs'
@@ -48,7 +48,7 @@ async function provisionsById(db, ids) {
 export async function approvalTable(db, passId) {
   const { pass, counts, gaps } = await passReport(db, passId)
   const gapOf = Object.fromEntries(gaps.map((g) => [g.id, g]))
-  const pending = (await pendingEdits(db, { passId })).filter((e) => !isRelevance(e))
+  const pending = await tableEdits(db, { passId })
   // One query for each kind of thing the Edits name, however many Edits there
   // are: asked Edit by Edit, a Pass of 400 takes minutes on production.
   const icons = pending.filter((e) => 'icon' in e.payload)

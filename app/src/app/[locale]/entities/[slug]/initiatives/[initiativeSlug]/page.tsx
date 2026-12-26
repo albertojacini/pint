@@ -48,7 +48,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
     initiative.startedOn && ti('startedOn', { date: formatDate(initiative.startedOn) }),
     initiative.endedOn
       ? ti('endedOn', { date: formatDate(initiative.endedOn) })
-      : initiative.targetOn && ti('promisedFor', { date: formatDate(initiative.targetOn) }),
+      : initiative.targetOn && ti('dueOn', { date: formatDate(initiative.targetOn) }),
   ].filter((fact): fact is string => Boolean(fact))
   const marks = [
     initiative.verdict.timing === 'overdue' && ti('overdue'),

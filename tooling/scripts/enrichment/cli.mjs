@@ -103,8 +103,8 @@ Commands
                         effect, document_id, quote }], each its own target
                         Edit. A first-named day no Administration covers
                         waits for an answer.
-                        relevance: "value" is a level, 1 to 4. It is always
-                        proposed, or waits for an answer.
+                        relevance is not proposed here, but with its
+                        whole set (relevance record).
         no-fit          "reason": the vocabulary entry that is missing.
                         Judged fields with a vocabulary (icon) only.
         not-found       "consulted_ids": the Documents looked in. Read fields only.
@@ -134,8 +134,8 @@ Commands
   relevance record --pass <id>                                    (JSON input)
       The levels of the whole set, all or none: an array of { "gap_id",
       "level" (1 to 4), "confidence", "reason"? }. Refused when an open
-      relevance Gap is left out. Each proposes its Edit, or stands when the
-      record has that level already (confirmed).
+      relevance Gap is left out, or a read Gap has no outcome. Each proposes
+      its Edit, or stands when the record has that level already (confirmed).
 
   relevance move --pass <id> --record <id> --level <1 to 4>
       Move a record to another level of the ranked list before approving it:

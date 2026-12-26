@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 interface InitiativeFactsProps {
   // In order, each already worded: status first and only when known (nothing
   // stands in for a missing one), who launched it, when it started, when it
-  // ended or is promised for.
+  // ended or is due.
   facts: string[]
   // Verdicts on its delivery ("late", "over budget"), shown apart.
   marks: string[]

@@ -129,10 +129,10 @@ const lastGap = (db, entry, table, record) =>
     [table, record.id, entry.field]
   )
 
-// Whether a value was judged under another version of its field's rubric. One
-// no Pass has judged (set by an Edit of the user's own) counts as judged under
-// the first; one whose last Gap was left without a level is still to judge.
-async function judgedBefore(db, entry, table, record) {
+// Whether a value is to judge again: judged under another version of its
+// field's rubric. One no Pass has judged (set by an Edit of the user's own)
+// counts as judged under the first; one whose last Gap was left without a level is still to judge.
+async function needsJudging(db, entry, table, record) {
   const last = await lastGap(db, entry, table, record)
   if (!last) return entry.rubricVersion !== 1
   return !(['proposed', 'confirmed'].includes(last.outcome) && same(last.basis, { rubric: entry.rubricVersion }))
@@ -144,7 +144,7 @@ async function judgedBefore(db, entry, table, record) {
 // same basis. An empty field rechecked while out of date
 // (fields.mjs, recheckEmpty: a status) is never settled.
 async function needsGap(db, entry, table, record) {
-  if (entry.rubricVersion) return !filled(record[entry.field]) || judgedBefore(db, entry, table, record)
+  if (entry.rubricVersion) return !filled(record[entry.field]) || needsJudging(db, entry, table, record)
   const outOfDate = !!entry.outOfDate?.(record)
   if (filled(record[entry.field])) return outOfDate
   if (entry.recheckEmpty && outOfDate) return true
@@ -420,7 +420,8 @@ const told = (g) =>
  * proposed: the value proposes an Edit of the record's field (`status` for
  * status, else `update`), carrying the Pass and the Gap (the Edit's checks
  * apply: an icon outside the vocabulary is refused here). A judged value
- * needs no Document. A read value names its Document and the exact wording
+ * needs no Document (a relevance is proposed with its whole set, by
+ * recordRelevance, and refused here). A read value names its Document and the exact wording
  * it was taken from (quote), refused when the Document's text does not hold
  * it; or gives `readings`, what each Document read says, settled by the tier
  * rule (settle). A composed one (a description) names the Documents it is
@@ -444,12 +445,17 @@ export function recordGap(db, { gapId, by, answered: _, ...given }) {
 }
 
 // Record a Gap's outcome; `answered`: the user's answer (answerGap), whose
-// read values need no quote. Only answerGap says so.
-async function recordOutcome(db, { gapId, by, ...given }, { answered = false } = {}) {
+// read values need no quote. Only answerGap says so. `ranked`: a level given
+// with its whole set, or moved on the ranked list; only the relevance
+// functions say so.
+async function recordOutcome(db, { gapId, by, ...given }, { answered = false, ranked = false } = {}) {
   let o = { ...given, answered }
   const gap = await gapById(db, gapId)
   await openPass(db, gap.pass_id)
   const entry = fieldOf(gap.record_table, gap.field)
+  if (gap.field === 'relevance' && o.outcome === 'proposed' && !answered && !ranked) {
+    throw new Error(`Gap ${gap.record.title}: relevance is judged over the whole root together (relevance record), not one Gap at a time`)
+  }
   if (o.readings) {
     if (entry.kind !== 'read' || entry.composed || o.outcome !== 'proposed') throw new Error(`Gap ${gap.record.title}: ${gap.field}: readings are for a read value proposed from its quotes`)
     o = await settle(db, gap, o)
@@ -607,6 +613,12 @@ async function rankedRecords(db, pass, gaps) {
   return records
 }
 
+// Relevance rests on what the read fields say: refused while one has no outcome.
+function refuseUnread(passId, gaps) {
+  const unread = gaps.filter((g) => !g.outcome && fieldOf(g.record_table, g.field).kind === 'read').length
+  if (unread) throw new Error(`Pass ${passId} has ${unread} read Gap${unread === 1 ? '' : 's'} with no outcome: relevance is judged once they are settled`)
+}
+
 /**
  * What the judge of relevance reads: every record of the Pass's Entity under
  * its root whose relevance is to judge, together, so the levels are
@@ -624,8 +636,7 @@ async function rankedRecords(db, pass, gaps) {
 export async function relevanceSet(db, passId) {
   const pass = await passById(db, passId)
   const gaps = await passGaps(db, passId)
-  const unread = gaps.filter((g) => !g.outcome && fieldOf(g.record_table, g.field).kind === 'read').length
-  if (unread) throw new Error(`Pass ${passId} has ${unread} read Gap${unread === 1 ? '' : 's'} with no outcome: relevance is judged once they are settled`)
+  refuseUnread(passId, gaps)
 
   const records = await rankedRecords(db, pass, gaps)
   const toJudge = records.filter((r) => r.gap && !r.gap.outcome)
@@ -686,15 +697,17 @@ export async function relevanceSet(db, passId) {
 /**
  * Record the levels of a root judged together, all or none: each proposes its
  * record's relevance Edit, or stands when the record has it already
- * (confirmed). Refused unless every open relevance Gap of the Pass is given a
- * level; one recorded before may be given again, and is replaced.
+ * (confirmed). Refused while a read Gap has no outcome, and unless every open
+ * relevance Gap of the Pass is given a level; one recorded before may be given again, and is replaced.
  * @param {{ passId: string, by: string, levels: { gap_id: string, level: number, confidence: number, reason?: string }[] }} options
  *   reason: one line saying why, shown at approval.
  * @returns the Gaps recorded, in the order given.
  */
 export async function recordRelevance(db, { passId, by, levels }) {
   await openPass(db, passId)
-  const gaps = (await passGaps(db, passId)).filter((g) => g.field === 'relevance')
+  const every = await passGaps(db, passId)
+  refuseUnread(passId, every)
+  const gaps = every.filter((g) => g.field === 'relevance')
   const given = new Set(levels.map((l) => l.gap_id))
   for (const id of given) if (!gaps.some((g) => g.id === id)) throw new Error(`${id} is not a relevance Gap of Pass ${passId}`)
   const missing = gaps.filter((g) => !g.outcome && !given.has(g.id))
@@ -702,7 +715,7 @@ export async function recordRelevance(db, { passId, by, levels }) {
   return inTransaction(db, async () => {
     const recorded = []
     for (const { gap_id, level, confidence, reason } of levels) {
-      recorded.push((await recordOutcome(db, { gapId: gap_id, by, outcome: 'proposed', value: level, confidence, reason })).gap)
+      recorded.push((await recordOutcome(db, { gapId: gap_id, by, outcome: 'proposed', value: level, confidence, reason }, { ranked: true })).gap)
     }
     return recorded
   })
@@ -718,7 +731,8 @@ export async function recordRelevance(db, { passId, by, levels }) {
 export async function moveRelevance(db, { passId, recordId, level, by }) {
   const gap = (await passGaps(db, passId)).find((g) => g.record_id === recordId && g.field === 'relevance')
   if (!gap) throw new Error(`Record ${recordId} has no relevance Gap in Pass ${passId}: it was judged before, and is changed by an Edit of its own (pnpm research edits propose)`)
-  return recordOutcome(db, { gapId: gap.id, by, outcome: 'proposed', value: level, confidence: 1, reason: `Moved by ${by}` })
+  if (!gap.outcome) throw new Error(`${gap.record.title} is not judged yet: it is moved once its set is recorded (relevance record)`)
+  return recordOutcome(db, { gapId: gap.id, by, outcome: 'proposed', value: level, confidence: 1, reason: `Moved by ${by}` }, { ranked: true })
 }
 
 /**

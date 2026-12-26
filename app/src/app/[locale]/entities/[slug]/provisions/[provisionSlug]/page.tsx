@@ -456,7 +456,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             <div className="flex items-start gap-3 mb-1">
               <PageTitle>{provision.title}</PageTitle>
               <div className="ml-auto">
-                <RelevanceDots score={provision.relevance} size="md" />
+                <RelevanceDots level={provision.relevance} size="md" />
               </div>
             </div>
             <Lead>{provision.tagline || 'No description available'}</Lead>
@@ -491,7 +491,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                       entityName: initiative.entity.name,
                       targetLabel:
                         date &&
-                        ti(initiative.endedOn ? 'endedOn' : 'promisedFor', {
+                        ti(initiative.endedOn ? 'endedOn' : 'dueOn', {
                           date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                         }),
                       overdue: initiative.verdict.timing === 'overdue',

@@ -231,7 +231,7 @@ function Provision() {
             <div className="mb-1 flex items-start gap-3">
               <PageTitle>{provision.title}</PageTitle>
               <div className="ml-auto">
-                <RelevanceDots score={null} size="md" />
+                <RelevanceDots level={null} size="md" />
               </div>
             </div>
             <Lead>{provision.tagline || 'No description available'}</Lead>
@@ -255,7 +255,7 @@ function Provision() {
                       statusLabel: i.status && ti(i.status),
                       effectLabel: ti(i.effect),
                       entityName: 'Comune di Milano',
-                      targetLabel: date && ti(i.endedOn ? 'endedOn' : 'promisedFor', { date: format.dateTime(new Date(date), { dateStyle: 'medium' }) }),
+                      targetLabel: date && ti(i.endedOn ? 'endedOn' : 'dueOn', { date: format.dateTime(new Date(date), { dateStyle: 'medium' }) }),
                     }}
                   />
                 </Link>

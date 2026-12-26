@@ -102,7 +102,7 @@ export const TwoAreas: Story = { args: { today: TODAY, terms, items: invented(30
 /** No Administration on record: the line starts at the first project. */
 export const NoTerms: Story = { args: { today: TODAY, terms: [], items: invented(20, 5) } }
 
-/** Odd ones: started before the first Administration, no Category, no end or promised date. */
+/** Odd ones: started before the first Administration, no Category, no end date or deadline. */
 export const Odd: Story = {
   args: {
     today: TODAY,
