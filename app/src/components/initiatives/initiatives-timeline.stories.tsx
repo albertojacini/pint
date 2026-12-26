@@ -53,6 +53,7 @@ const real: Item[] = snapshot.initiatives
     startedOn: i.startedOn!,
     targetOn: i.targetOn,
     endedOn: i.endedOn,
+    slip: { firstDeadline: i.targetOn, moves: 0 },
   }))
 
 /** Invented: an Entity described in full, `count` Initiatives over `areas` root Categories. Same every build. */
@@ -86,6 +87,7 @@ function invented(count: number, areas: number): Item[] {
       startedOn: iso(start),
       targetOn,
       endedOn,
+      slip: random() < 0.3 ? { firstDeadline: iso(start + years / 2), moves: 2 } : { firstDeadline: targetOn, moves: 0 },
     }
   }).sort((a, b) => b.relevance! - a.relevance!)
 }

@@ -145,6 +145,8 @@
     "overBudget": "oltre il budget",
     "dueOn": "Previsto per il {date}",
     "endedOn": "Concluso il {date}",
+    "firstPromised": "promesso all'inizio per il {date}",
+    "moved": "{moves, plural, =1 {spostato una volta} other {spostato # volte}}",
     "description": "Descrizione",
     "targets": "Servizi su cui interviene",
     "launchedBy": "Avviato da {administration}",

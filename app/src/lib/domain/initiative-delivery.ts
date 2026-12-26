@@ -1,9 +1,10 @@
 // Delivery verdict: how an initiative is doing against its commitment.
 //
 // "Overdue", "late" and "over budget" are never stored. They are a variance
-// between what the entity is committed to today (target date, planned cost) and
-// what happened (actual end date, actual cost), so they are computed here, in
-// one place, for every page that shows an initiative.
+// between what the entity committed to (target date and planned cost as they
+// stand today, and as they first stood by its Changes) and what happened
+// (actual end date, actual cost), so they are computed here, in one place, for
+// every page that shows an initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
 // This file has no imports so it can run under `node --test` as is.
@@ -20,12 +21,29 @@ export type InitiativeDeliveryInput = {
   actualCost: number | null
 }
 
-// overdue: still open past its deadline; late: delivered after it. on_time:
-// delivered by it, or open and not past it yet.
+// What the verdict reads of an initiative's Changes, in any order.
+export type DeliveryChange = {
+  kind: 'step' | 'postponed' | 'cost' | 'status' | 'parameter' | 'other'
+  date: string
+  // The deadline (postponed) or the planned cost (cost) it replaced.
+  oldValue: string | null
+}
+
+// overdue: still open past its current deadline; late: delivered after the
+// first known one. on_time: delivered by that, or open and not past the
+// current one yet.
 export type DeliveryTiming = 'on_time' | 'overdue' | 'late' | 'unknown'
 export type DeliveryBudget = 'within' | 'over' | 'unknown'
 
-export type DeliveryVerdict = {
+// How far a deadline has slipped.
+export type DeliverySlip = {
+  // The first deadline Pint knows of; null when there is none.
+  firstDeadline: string | null
+  // How many times it was moved.
+  moves: number
+}
+
+export type DeliveryVerdict = DeliverySlip & {
   timing: DeliveryTiming
   budget: DeliveryBudget
 }
@@ -33,27 +51,59 @@ export type DeliveryVerdict = {
 // today: ISO date, passed in so the result does not depend on the clock.
 export function getDeliveryVerdict(
   initiative: InitiativeDeliveryInput,
+  changes: DeliveryChange[],
   today: string
 ): DeliveryVerdict {
-  return { timing: getTiming(initiative, today), budget: getBudget(initiative) }
+  const slip = getDeliverySlip(initiative, changes)
+  return {
+    ...slip,
+    timing:
+      initiative.status === 'delivered'
+        ? getDeliveredTiming(initiative.endedOn, slip.firstDeadline)
+        : getOpenTiming(initiative, today),
+    budget: getBudget(initiative, firstValue(changes, 'cost')),
+  }
 }
 
-function getTiming(initiative: InitiativeDeliveryInput, today: string): DeliveryTiming {
-  const { status, targetOn, endedOn } = initiative
+export function getDeliverySlip(
+  initiative: Pick<InitiativeDeliveryInput, 'targetOn'>,
+  changes: DeliveryChange[]
+): DeliverySlip {
+  return {
+    firstDeadline: firstValue(changes, 'postponed') ?? initiative.targetOn,
+    moves: changes.filter((c) => c.kind === 'postponed').length,
+  }
+}
+
+// The value the oldest Change of a kind replaced: the first one Pint knows of.
+function firstValue(changes: DeliveryChange[], kind: DeliveryChange['kind']): string | null {
+  const [oldest] = changes
+    .filter((c) => c.kind === kind && c.oldValue !== null)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  return oldest?.oldValue ?? null
+}
+
+function getDeliveredTiming(endedOn: string | null, firstDeadline: string | null): DeliveryTiming {
+  if (!endedOn || !firstDeadline) return 'unknown'
+  return endedOn <= firstDeadline ? 'on_time' : 'late'
+}
+
+// Of an initiative not delivered.
+function getOpenTiming(initiative: InitiativeDeliveryInput, today: string): DeliveryTiming {
+  const { status, targetOn } = initiative
   // A dropped initiative was never delivered, so it is neither on time nor late.
   // Without a status nobody knows whether it was delivered, so it is not
   // called overdue either.
   if (status === null || status === 'dropped' || !targetOn) return 'unknown'
-  if (status === 'delivered') {
-    if (!endedOn) return 'unknown'
-    return endedOn <= targetOn ? 'on_time' : 'late'
-  }
   // Still open: overdue as soon as the deadline has passed.
   return today <= targetOn ? 'on_time' : 'overdue'
 }
 
-function getBudget(initiative: InitiativeDeliveryInput): DeliveryBudget {
+function getBudget(initiative: InitiativeDeliveryInput, firstCost: string | null): DeliveryBudget {
   const { status, plannedCost, actualCost } = initiative
+  // A commitment raised above the first known cost is an overrun already,
+  // before the work ends.
+  if (plannedCost !== null && firstCost !== null && plannedCost > Number(firstCost)) return 'over'
   // Without both figures there is nothing to compare. While an initiative is
   // open its actual cost is the spending to date.
   if (plannedCost === null || actualCost === null) return 'unknown'
@@ -74,7 +124,7 @@ export function getDeliveryStage(
   const { status, targetOn, endedOn } = initiative
   // Delivered or dropped is over, even when no end date is recorded.
   if (status === 'delivered' || status === 'dropped' || endedOn) return 'ended'
-  if (getTiming(initiative, today) === 'overdue') return 'overdue'
+  if (getOpenTiming(initiative, today) === 'overdue') return 'overdue'
   if (targetOn && targetOn >= today) return 'upcoming'
   if (status === 'in_progress') return 'under_way'
   return null
@@ -90,7 +140,7 @@ export function getDeliveryStanding(
   today: string
 ): DeliveryStanding {
   if (initiative.status === 'delivered' || initiative.status === 'dropped') return initiative.status
-  return getTiming(initiative, today) === 'overdue' ? 'overdue' : 'under_way'
+  return getOpenTiming(initiative, today) === 'overdue' ? 'overdue' : 'under_way'
 }
 
 // The overview's headline numbers for an entity's initiatives: counts, each
@@ -130,7 +180,7 @@ export function getDeliveryFigures(
     } else if (status !== 'dropped') {
       figures.open++
       if (targetOn) figures.openWithDeadline++
-      if (getTiming(initiative, today) === 'overdue') figures.overdue++
+      if (getOpenTiming(initiative, today) === 'overdue') figures.overdue++
     }
   }
   return figures

@@ -7,6 +7,7 @@ import {
   provisions,
   administrations,
   entities,
+  changes,
 } from '@/lib/db/schema'
 import { and, asc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { idStartsWith } from '@/lib/utils'
@@ -23,8 +24,11 @@ import {
   getDeliveryStanding,
   getDeliveryFigures,
   getDeliveryVerdict,
+  getDeliverySlip,
   getAdministrationInOffice,
+  type DeliveryChange,
   type DeliveryFigures,
+  type DeliverySlip,
   type DeliveryStage,
   type DeliveryStanding,
   type DeliveryVerdict,
@@ -96,7 +100,7 @@ export type InitiativesSection = {
   total: number
   roots: SectionRoot[]
   /** One list per stage of delivery, each with its first few Initiatives. */
-  stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean }>>
+  stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean; slip: DeliverySlip }>>
   figures: DeliveryFigures
   /** The entity's Administrations, oldest first. */
   terms: Array<{ id: string; termStart: string; termEnd: string | null }>
@@ -113,6 +117,7 @@ export type InitiativesSection = {
     startedOn: string
     targetOn: string | null
     endedOn: string | null
+    slip: DeliverySlip
   }>
 }
 
@@ -178,6 +183,9 @@ export async function getInitiativesSection(
       .where(eq(initiatives.entityId, entityId)),
   ])
   const today = toIsoDate(new Date())
+  const deliveryChanges = await loadDeliveryChanges(rows.map((row) => row.id))
+  const slipOf = (row: { id: string; targetOn: string | null }) =>
+    getDeliverySlip(row, deliveryChanges.get(row.id) ?? [])
 
   // direction: 1 for the earliest date first, -1 for the latest. No date sorts last.
   const list = (
@@ -194,6 +202,7 @@ export async function getInitiativesSection(
         root: rootKeyOf(tree, row.categoryId),
         date: dateOf(row),
         dropped: row.status === 'dropped',
+        slip: slipOf(row),
       }))
       .sort((a, b) => {
         if (a.date && b.date && a.date !== b.date) return direction * a.date.localeCompare(b.date)
@@ -229,6 +238,7 @@ export async function getInitiativesSection(
         startedOn: row.startedOn!,
         targetOn: row.targetOn,
         endedOn: row.endedOn,
+        slip: slipOf(row),
       }
     }),
     stages: {
@@ -341,6 +351,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
   }))
 
   const today = toIsoDate(new Date())
+  const deliveryChanges = await loadDeliveryChanges(rows.map((row) => row.id))
 
   return rows.map((row) => {
     const launchedBy = terms.find((a) => a.id === row.administrationId) ?? null
@@ -376,9 +387,34 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
           effect: t.effect,
           entity: { id: t.entityId, slug: t.entitySlug },
         })),
-      verdict: getDeliveryVerdict(row, today),
+      verdict: getDeliveryVerdict(row, deliveryChanges.get(row.id) ?? [], today),
     }
   })
+}
+
+// What the delivery verdict reads of some initiatives' Changes, by initiative.
+async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryChange[]>> {
+  const rows = await db
+    .select({
+      targetId: changes.targetId,
+      kind: changes.kind,
+      date: changes.date,
+      oldValue: changes.oldValue,
+    })
+    .from(changes)
+    .where(
+      and(
+        eq(changes.targetType, 'initiative'),
+        inArray(changes.targetId, ids),
+        inArray(changes.kind, ['postponed', 'cost'])
+      )
+    )
+    .orderBy(asc(changes.date), asc(changes.createdAt))
+  const byInitiative = new Map<string, DeliveryChange[]>()
+  for (const { targetId, ...change } of rows) {
+    byInitiative.set(targetId, [...(byInitiative.get(targetId) ?? []), change])
+  }
+  return byInitiative
 }
 
 function toIsoDate(date: Date): string {

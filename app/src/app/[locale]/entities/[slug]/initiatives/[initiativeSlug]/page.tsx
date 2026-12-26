@@ -45,6 +45,8 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
   const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium' })
 
+  const { firstDeadline, moves } = initiative.verdict
+
   // Status first, and only when known: nothing stands in for a missing one.
   const facts = [
     initiative.status && ti(initiative.status),
@@ -53,6 +55,11 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
     initiative.endedOn
       ? ti('endedOn', { date: formatDate(initiative.endedOn) })
       : initiative.targetOn && ti('dueOn', { date: formatDate(initiative.targetOn) }),
+    // A deadline that was moved: where it first stood, when that is known, and how many times.
+    moves > 0 &&
+      firstDeadline !== initiative.targetOn &&
+      ti('firstPromised', { date: formatDate(firstDeadline!) }),
+    moves > 0 && ti('moved', { moves }),
   ].filter((fact): fact is string => Boolean(fact))
   const marks = [
     initiative.verdict.timing === 'overdue' && ti('overdue'),
