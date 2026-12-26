@@ -452,14 +452,17 @@ export const provisionArtifacts = pgTable(
 // Domain definition: "Initiative" in GLOSSARY.md.
 //
 // administration_id is the administration that launched it: the one in office
-// on the day of the first act by which the entity committed to the effort (a
-// resolution approving or funding it, its first entry in the programme of
-// works, the call for tenders), never the day it was announced or promised in
-// a campaign. Null when unknown or when that day predates the tracked
-// administrations.
+// on first_named_on, the day the administration itself first named the end
+// state, whether or not an act had committed the entity to it yet. Applying an
+// Edit of first_named_on sets it. Null when that day is unknown or predates
+// the tracked administrations.
 //
-// "Late" and "over budget" are not stored: they are computed from the dates
-// and costs below by getDeliveryVerdict (lib/domain/initiative-delivery.ts).
+// target_on and planned_cost are the commitment as it stands today, not the
+// first promise: a postponed deadline or a revised cost replaces them.
+//
+// "Overdue", "late" and "over budget" are not stored: they are computed from
+// the dates and costs below by getDeliveryVerdict
+// (lib/domain/initiative-delivery.ts).
 // The administration that delivered or dropped an initiative is not stored
 // either: it is the one in office on ended_on.
 // ============================================================================
@@ -508,9 +511,9 @@ export const initiatives = pgTable(
     // started_on: when work began: the first day of works on site or, for an
     // effort with no works (a tender, a sale, a regulation), the day its
     // procedure opened. Null while planned.
-    // target_on: the end date promised at launch: the earliest one a source of
-    // the entity gives. Never overwritten: a later delay is recorded as a
-    // change targeting the initiative. Null when none was ever promised.
+    // target_on: the deadline the entity is committed to today: the one the
+    // most recent source of the highest tier gives. A postponement replaces
+    // it. Null when none is stated.
     // ended_on: the day it was delivered (the end state reached: opened to the
     // public, in force, signed) or dropped (the act that abandoned it).
     startedOn: date('started_on'),
@@ -518,9 +521,10 @@ export const initiatives = pgTable(
     endedOn: date('ended_on'),
     // Costs are the owning entity's share only, in whole units of currency
     // (ISO 4217, e.g. 'EUR'): what other entities, the State or private
-    // parties pay is left out. planned_cost is the figure promised at launch
-    // (the first one approved); actual_cost is the final figure, or spending
-    // to date while still open.
+    // parties pay is left out. planned_cost is the share the entity is
+    // committed to today: the latest act that set or changed it, so a revision
+    // replaces it. actual_cost is the final figure, or spending to date while
+    // still open.
     plannedCost: bigint('planned_cost', { mode: 'number' }),
     actualCost: bigint('actual_cost', { mode: 'number' }),
     currency: text('currency'),

@@ -8,7 +8,7 @@ import { distance, entityPath, initiativePath } from '@/lib/utils'
 
 // The overview's lists, in the order they are shown.
 const LISTS = [
-  { stage: 'late', title: 'lateList' },
+  { stage: 'overdue', title: 'overdueList' },
   { stage: 'upcoming', title: 'upcomingList' },
   { stage: 'under_way', title: 'underWayList' },
   { stage: 'ended', title: 'endedList' },

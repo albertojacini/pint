@@ -51,6 +51,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
       : initiative.targetOn && ti('promisedFor', { date: formatDate(initiative.targetOn) }),
   ].filter((fact): fact is string => Boolean(fact))
   const marks = [
+    initiative.verdict.timing === 'overdue' && ti('overdue'),
     initiative.verdict.timing === 'late' && ti('late'),
     initiative.verdict.budget === 'over' && ti('overBudget'),
   ].filter((mark): mark is string => Boolean(mark))

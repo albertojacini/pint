@@ -32,12 +32,12 @@ test('open on its target date is still on time', () => {
   assert.equal(verdict.timing, 'on_time')
 })
 
-test('open and past its target date is late', () => {
+test('open and past its target date is overdue', () => {
   const verdict = getDeliveryVerdict(initiative({ targetOn: '2025-12-31' }), TODAY)
-  assert.equal(verdict.timing, 'late')
+  assert.equal(verdict.timing, 'overdue')
 })
 
-test('no known status and past its target date is not called late', () => {
+test('no known status and past its target date is not called overdue', () => {
   // Without a status nobody knows whether it was delivered, so no verdict.
   const verdict = getDeliveryVerdict(initiative({ status: null, targetOn: '2025-12-31' }), TODAY)
   assert.equal(verdict.timing, 'unknown')
@@ -51,12 +51,12 @@ test('no known status is still judged on cost', () => {
   assert.equal(verdict.budget, 'over')
 })
 
-test('planned and past its target date is late', () => {
+test('planned and past its target date is overdue', () => {
   const verdict = getDeliveryVerdict(
     initiative({ status: 'planned', targetOn: '2025-12-31' }),
     TODAY
   )
-  assert.equal(verdict.timing, 'late')
+  assert.equal(verdict.timing, 'overdue')
 })
 
 test('delivered before its target date is on time', () => {
@@ -96,20 +96,25 @@ test('no target date gives unknown timing', () => {
   assert.equal(verdict.timing, 'unknown')
 })
 
-test('actual cost at or under the planned cost is within budget', () => {
-  assert.equal(
-    getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 100 }), TODAY).budget,
-    'within'
-  )
-  assert.equal(
-    getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 80 }), TODAY).budget,
-    'within'
-  )
+test('delivered at or under its planned cost is within budget', () => {
+  const budget = (actualCost: number) =>
+    getDeliveryVerdict(initiative({ status: 'delivered', plannedCost: 100, actualCost }), TODAY).budget
+  assert.equal(budget(100), 'within')
+  assert.equal(budget(80), 'within')
 })
 
-test('actual cost above the planned cost is over budget', () => {
-  const verdict = getDeliveryVerdict(initiative({ plannedCost: 100, actualCost: 101 }), TODAY)
-  assert.equal(verdict.budget, 'over')
+test('not delivered and under its planned cost has unknown budget, never within', () => {
+  for (const status of ['announced', 'planned', 'in_progress', 'dropped', null] as const) {
+    const verdict = getDeliveryVerdict(initiative({ status, plannedCost: 100, actualCost: 80 }), TODAY)
+    assert.equal(verdict.budget, 'unknown', String(status))
+  }
+})
+
+test('actual cost above the planned cost is over budget, delivered or still open', () => {
+  for (const status of ['in_progress', 'delivered'] as const) {
+    const verdict = getDeliveryVerdict(initiative({ status, plannedCost: 100, actualCost: 101 }), TODAY)
+    assert.equal(verdict.budget, 'over', status)
+  }
 })
 
 test('a missing planned or actual cost gives unknown budget', () => {
@@ -156,7 +161,7 @@ test('no end date has no administration', () => {
 test('stage: each initiative goes in one list, or none', () => {
   const stage = (overrides: Partial<InitiativeDeliveryInput>) =>
     getDeliveryStage(initiative(overrides), TODAY)
-  assert.equal(stage({ targetOn: '2025-12-31' }), 'late')
+  assert.equal(stage({ targetOn: '2025-12-31' }), 'overdue')
   assert.equal(stage({ targetOn: TODAY }), 'upcoming')
   assert.equal(stage({ status: 'planned', targetOn: '2034-03-31' }), 'upcoming')
   assert.equal(stage({}), 'under_way')
@@ -164,7 +169,7 @@ test('stage: each initiative goes in one list, or none', () => {
   assert.equal(stage({ status: null }), null)
 })
 
-test('stage: delivered with no end date is over, not late', () => {
+test('stage: delivered with no end date is over, not overdue', () => {
   assert.equal(
     getDeliveryStage(initiative({ status: 'delivered', targetOn: '2026-06-30' }), TODAY),
     'ended'
@@ -178,7 +183,7 @@ test('stage: no known status and past its target date is in no list', () => {
   )
 })
 
-test('standing: an open initiative past its promised date is overdue', () => {
+test('standing: an open initiative past its deadline is overdue', () => {
   assert.equal(getDeliveryStanding(initiative({ targetOn: '2025-01-01' }), TODAY), 'overdue')
 })
 
@@ -191,21 +196,22 @@ test('standing: delivered late is still delivered, and no status is under way', 
   assert.equal(getDeliveryStanding(initiative({ status: 'dropped' }), TODAY), 'dropped')
 })
 
-test('figures count open, late, delivered in the term and what was due', () => {
+test('figures count open, those with a deadline, overdue and delivered in the term', () => {
   const figures = getDeliveryFigures(
     [
       initiative({ status: 'planned' }),
-      initiative({ status: 'in_progress', targetOn: '2025-06-30' }), // late
-      initiative({ status: 'delivered', targetOn: '2023-01-01', endedOn: '2022-12-01' }), // on time, in term
-      initiative({ status: 'delivered', targetOn: '2019-01-01', endedOn: '2020-03-01' }), // late, before the term
-      initiative({ status: 'delivered', endedOn: '2024-05-01' }), // in term, never promised
+      initiative({ status: 'in_progress', targetOn: '2025-06-30' }), // overdue
+      initiative({ status: 'in_progress', targetOn: '2030-06-30' }),
+      initiative({ status: 'delivered', targetOn: '2023-01-01', endedOn: '2022-12-01' }), // in term
+      initiative({ status: 'delivered', targetOn: '2019-01-01', endedOn: '2020-03-01' }), // before the term
+      initiative({ status: 'delivered', endedOn: '2024-05-01' }), // in term, no deadline
       initiative({ status: 'dropped', targetOn: '2020-01-01', endedOn: '2021-11-01' }),
       initiative({ status: null, targetOn: '2020-01-01' }),
     ],
     '2021-10-18',
     TODAY
   )
-  assert.deepEqual(figures, { known: 6, open: 2, late: 1, deliveredInTerm: 2, due: 3, onTime: 1 })
+  assert.deepEqual(figures, { known: 7, open: 3, openWithDeadline: 2, overdue: 1, deliveredInTerm: 2 })
 })
 
 test('figures: without a term, deliveries in it are not counted', () => {

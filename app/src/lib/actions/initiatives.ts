@@ -232,7 +232,7 @@ export async function getInitiativesSection(
       }
     }),
     stages: {
-      late: list('late', (row) => row.targetOn, 1),
+      overdue: list('overdue', (row) => row.targetOn, 1),
       upcoming: list('upcoming', (row) => row.targetOn, 1),
       under_way: list('under_way', (row) => row.startedOn, -1),
       ended: list('ended', (row) => row.endedOn, -1),

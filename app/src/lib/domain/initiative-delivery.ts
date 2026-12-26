@@ -1,9 +1,9 @@
-// Delivery verdict: how an initiative is doing against what was promised.
+// Delivery verdict: how an initiative is doing against its commitment.
 //
-// "Late" and "over budget" are never stored. They are a variance between what
-// was promised at launch (target date, planned cost) and what happened (actual
-// end date, actual cost), so they are computed here, in one place, for every
-// page that shows an initiative.
+// "Overdue", "late" and "over budget" are never stored. They are a variance
+// between what the entity is committed to today (target date, planned cost) and
+// what happened (actual end date, actual cost), so they are computed here, in
+// one place, for every page that shows an initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
 // This file has no imports so it can run under `node --test` as is.
@@ -11,17 +11,18 @@
 export type InitiativeDeliveryInput = {
   // Null when no Document read states it.
   status: 'announced' | 'planned' | 'in_progress' | 'delivered' | 'dropped' | null
-  // Target end date promised at launch. Never overwritten: a later delay is a
-  // change on the initiative.
+  // The deadline the entity is committed to today: a postponement replaces it.
   targetOn: string | null
   // Actual end date: the day it was delivered or dropped.
   endedOn: string | null
-  // The owning entity's share only.
+  // The owning entity's share only: committed today, and spent.
   plannedCost: number | null
   actualCost: number | null
 }
 
-export type DeliveryTiming = 'on_time' | 'late' | 'unknown'
+// overdue: still open past its deadline; late: delivered after it. on_time:
+// delivered by it, or open and not past it yet.
+export type DeliveryTiming = 'on_time' | 'overdue' | 'late' | 'unknown'
 export type DeliveryBudget = 'within' | 'over' | 'unknown'
 
 export type DeliveryVerdict = {
@@ -41,27 +42,30 @@ function getTiming(initiative: InitiativeDeliveryInput, today: string): Delivery
   const { status, targetOn, endedOn } = initiative
   // A dropped initiative was never delivered, so it is neither on time nor late.
   // Without a status nobody knows whether it was delivered, so it is not
-  // called late either.
+  // called overdue either.
   if (status === null || status === 'dropped' || !targetOn) return 'unknown'
   if (status === 'delivered') {
     if (!endedOn) return 'unknown'
     return endedOn <= targetOn ? 'on_time' : 'late'
   }
-  // Still open: late as soon as the promised date has passed.
-  return today <= targetOn ? 'on_time' : 'late'
+  // Still open: overdue as soon as the deadline has passed.
+  return today <= targetOn ? 'on_time' : 'overdue'
 }
 
 function getBudget(initiative: InitiativeDeliveryInput): DeliveryBudget {
-  const { plannedCost, actualCost } = initiative
-  // Without both figures there is nothing to compare. An open initiative has
-  // an actual cost only once spending to date is known.
+  const { status, plannedCost, actualCost } = initiative
+  // Without both figures there is nothing to compare. While an initiative is
+  // open its actual cost is the spending to date.
   if (plannedCost === null || actualCost === null) return 'unknown'
-  return actualCost <= plannedCost ? 'within' : 'over'
+  if (actualCost > plannedCost) return 'over'
+  // Having spent little so far says nothing: only a delivered initiative has
+  // stayed within its budget.
+  return status === 'delivered' ? 'within' : 'unknown'
 }
 
 // Which of the overview's lists an initiative goes in; null for none, when
 // there is nothing dated or under way to say about it yet.
-export type DeliveryStage = 'late' | 'upcoming' | 'under_way' | 'ended'
+export type DeliveryStage = 'overdue' | 'upcoming' | 'under_way' | 'ended'
 
 export function getDeliveryStage(
   initiative: InitiativeDeliveryInput,
@@ -70,7 +74,7 @@ export function getDeliveryStage(
   const { status, targetOn, endedOn } = initiative
   // Delivered or dropped is over, even when no end date is recorded.
   if (status === 'delivered' || status === 'dropped' || endedOn) return 'ended'
-  if (getTiming(initiative, today) === 'late') return 'late'
+  if (getTiming(initiative, today) === 'overdue') return 'overdue'
   if (targetOn && targetOn >= today) return 'upcoming'
   if (status === 'in_progress') return 'under_way'
   return null
@@ -86,23 +90,22 @@ export function getDeliveryStanding(
   today: string
 ): DeliveryStanding {
   if (initiative.status === 'delivered' || initiative.status === 'dropped') return initiative.status
-  return getTiming(initiative, today) === 'late' ? 'overdue' : 'under_way'
+  return getTiming(initiative, today) === 'overdue' ? 'overdue' : 'under_way'
 }
 
-// The overview's headline numbers for an entity's initiatives.
+// The overview's headline numbers for an entity's initiatives: counts, each
+// with what it is counted over, never a rate.
 export type DeliveryFigures = {
   /** With a status at all: 0 means nothing can be said yet. */
   known: number
   /** Announced, planned or in progress. */
   open: number
-  /** Of the open ones, past their promised date. */
-  late: number
+  /** Of the open ones, those with a deadline: what `overdue` is counted over. */
+  openWithDeadline: number
+  /** Of those, past it. */
+  overdue: number
   /** Delivered since termStart; null when no term was given. */
   deliveredInTerm: number | null
-  /** Delivered with both dates known, or open and late: what was due so far. */
-  due: number
-  /** Of those, delivered by the promised date. */
-  onTime: number
 }
 
 // termStart: the first day of the Administration in office, null when unknown.
@@ -114,26 +117,20 @@ export function getDeliveryFigures(
   const figures: DeliveryFigures = {
     known: 0,
     open: 0,
-    late: 0,
+    openWithDeadline: 0,
+    overdue: 0,
     deliveredInTerm: termStart === null ? null : 0,
-    due: 0,
-    onTime: 0,
   }
   for (const initiative of initiatives) {
-    const { status, endedOn } = initiative
+    const { status, targetOn, endedOn } = initiative
     if (status === null) continue
     figures.known++
-    const timing = getTiming(initiative, today)
     if (status === 'delivered') {
       if (termStart !== null && endedOn && endedOn >= termStart) figures.deliveredInTerm!++
-      if (timing !== 'unknown') figures.due++
-      if (timing === 'on_time') figures.onTime++
     } else if (status !== 'dropped') {
       figures.open++
-      if (timing === 'late') {
-        figures.late++
-        figures.due++
-      }
+      if (targetOn) figures.openWithDeadline++
+      if (getTiming(initiative, today) === 'overdue') figures.overdue++
     }
   }
   return figures

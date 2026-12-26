@@ -481,7 +481,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                   className="block hover:bg-muted/30 transition-colors"
                 >
                   <InitiativeRow
-                    labels={{ late: ti('late'), overBudget: ti('overBudget') }}
+                    labels={{ overdue: ti('overdue'), late: ti('late'), overBudget: ti('overBudget') }}
                     initiative={{
                       title: initiative.title,
                       tagline: initiative.tagline,
@@ -494,6 +494,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                         ti(initiative.endedOn ? 'endedOn' : 'promisedFor', {
                           date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                         }),
+                      overdue: initiative.verdict.timing === 'overdue',
                       late: initiative.verdict.timing === 'late',
                       overBudget: initiative.verdict.budget === 'over',
                     }}

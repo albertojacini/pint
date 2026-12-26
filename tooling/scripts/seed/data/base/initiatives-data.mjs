@@ -6,10 +6,12 @@
  *
  * - entity: the one entity the initiative belongs to. An effort shared by
  *   several entities is one initiative per entity (see the two M1 rows).
- * - administration: the administration that launched it.
- * - targetOn: the end date promised at launch; endedOn: when it was delivered
- *   or dropped. Set endedOn only for delivered and dropped initiatives.
- * - plannedCost / actualCost: the entity's own share, in whole units of currency.
+ * - administration: the administration that launched it: the one in office on
+ *   the day the end state was first named.
+ * - targetOn: the deadline the entity is committed to today; endedOn: when it
+ *   was delivered or dropped. Set endedOn only for delivered and dropped initiatives.
+ * - plannedCost / actualCost: the entity's own share, committed today and spent, in
+ *   whole units of currency.
  * - provisions: the provisions it creates, changes or ends. Can be empty, and
  *   can name a provision of another entity.
  * - status: announced (named by the administration, no act yet), planned,

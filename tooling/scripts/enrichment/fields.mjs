@@ -90,7 +90,8 @@ export const FIELDS = [
     rubric: '.claude/skills/enrichment-pass/read.md',
   },
   { field: 'started_on', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
-  // The target is checked again until the Initiative is over.
+  // The deadline the Entity is committed to today: checked again until the
+  // Initiative is over, and a postponement found replaces it.
   {
     field: 'target_on',
     record: 'initiative',
@@ -110,7 +111,8 @@ export const FIELDS = [
   // The day the Administration first named the end state, when the Inventory
   // left it empty. Its Edit also sets the Administration in office that day.
   { field: 'first_named_on', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
-  // The Entity's own committed share, and what was spent: checked again until the Initiative is over.
+  // The Entity's own share committed today (a revision found replaces it), and
+  // what was spent: checked again until the Initiative is over.
   {
     field: 'planned_cost',
     record: 'initiative',

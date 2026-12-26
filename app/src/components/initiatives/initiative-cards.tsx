@@ -11,12 +11,14 @@ export interface InitiativeCardData {
   status: InitiativeStatus | null
   statusLabel: string | null // e.g. "In progress"
   // Shown only when true, with the labels below
-  late?: boolean
+  overdue?: boolean // open, past its deadline
+  late?: boolean // delivered after it
   overBudget?: boolean
 }
 
 interface VerdictLabels {
-  late: string // e.g. "late"
+  overdue: string // e.g. "overdue"
+  late: string // e.g. "delivered late"
   overBudget: string // e.g. "over budget"
 }
 
@@ -38,6 +40,13 @@ function StatusDot({ status, className }: { status: InitiativeStatus | null; cla
   )
 }
 
+const marksOf = (initiative: InitiativeCardData, labels: VerdictLabels) =>
+  [
+    initiative.overdue && labels.overdue,
+    initiative.late && labels.late,
+    initiative.overBudget && labels.overBudget,
+  ].filter(Boolean)
+
 function Verdict({
   initiative,
   labels,
@@ -45,9 +54,7 @@ function Verdict({
   initiative: InitiativeCardData
   labels: VerdictLabels
 }) {
-  const marks = [initiative.late && labels.late, initiative.overBudget && labels.overBudget].filter(
-    Boolean
-  )
+  const marks = marksOf(initiative, labels)
   if (marks.length === 0) return null
   return <span className="text-amber-600">{marks.join(', ')}</span>
 }
@@ -89,7 +96,7 @@ export function InitiativeRow({ initiative, labels, className }: InitiativeRowPr
         )}
         <p className="text-xs text-muted-foreground mt-0.5">
           {facts}
-          {facts && (initiative.late || initiative.overBudget) && ' · '}
+          {facts && marksOf(initiative, labels).length > 0 && ' · '}
           <Verdict initiative={initiative} labels={labels} />
         </p>
       </div>

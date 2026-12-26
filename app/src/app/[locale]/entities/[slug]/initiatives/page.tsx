@@ -68,7 +68,7 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                 className="block hover:bg-accent"
               >
                 <InitiativeRow
-                  labels={{ late: t('late'), overBudget: t('overBudget') }}
+                  labels={{ overdue: t('overdue'), late: t('late'), overBudget: t('overBudget') }}
                   initiative={{
                     title: initiative.title,
                     tagline: initiative.tagline,
@@ -79,6 +79,7 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                       t(initiative.endedOn ? 'endedOn' : 'promisedFor', {
                         date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                       }),
+                    overdue: initiative.verdict.timing === 'overdue',
                     late: initiative.verdict.timing === 'late',
                     overBudget: initiative.verdict.budget === 'over',
                   }}
