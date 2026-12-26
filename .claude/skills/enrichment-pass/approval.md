@@ -11,7 +11,7 @@ The last step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Edi
 
 - Edits approved, rejected and applied: `pnpm -s research edits approve|reject <edit id>...`, `pnpm -s research edits approve --pass <id> --through <edit id>` (everything above a line), `pnpm -s research edits apply --pass <id>`.
 - The ranked list: `pnpm -s enrichment relevance move --pass <id> --record <record id> --level <1 to 4> --by <user>` for each record the user moves, then `pnpm -s enrichment relevance approve --pass <id> --by <user>`.
-- Right values the user gave: `pnpm -s enrichment gaps answer --gap <gap id> --by <user> --json '<value>'`.
+- Right values the user gave: `pnpm -s enrichment gaps answer --gap <gap id> --by <user> --json '<value>'`, for a read field with `--documents <id,...>` and, when they bear a day, `--dated <YYYY-MM-DD>`.
 - The Pass closed: `pnpm -s enrichment pass approve <id>`.
 
 ## Steps
@@ -21,7 +21,7 @@ The last step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Edi
 3. **Relevance as one list.** Show the ranked list, level by level, and ask whether the order is right, not whether each number is. Move each record the user names (`relevance move`), show the levels that changed, and approve the list when they agree (`relevance approve`): one Edit per record. A record with no `*` has no Gap in this Pass: when the user wants it moved, propose its Edit with `pnpm -s research edits propose` (`{"operation": "update", "target_id": "<record id>", "confidence": 1, "payload": {"relevance": <level>}}`), then approve and apply it by id.
 4. **Wait for the user's answer.** "Approve everything above this line" is one answer: `edits approve --pass <id> --through <that Edit's id>`; it never takes in relevance. A list of rows is another.
 5. **A rejected value** puts its Gap back to waiting for the user's answer, by itself. When the user gives the right value, record it with `gaps answer`: it becomes the Edit, proposed and approved by the user. When they give none, the Gap stays waiting, with the question. Targets are one Edit each: a rejected target puts the `targets` Gap back to waiting while the others stand; the answer lists the targets the Initiative should have, and those it already has are left as they are.
-6. **Apply** only what the user accepted: `edits apply --pass <id>`. Applied values are shown to citizens at once.
+6. **Apply** only what the user accepted: `edits apply --pass <id>`. Applied values are shown to citizens at once. A value that replaces a filled status, deadline, planned cost or end of a Provision also leaves its Change on the record's timeline, by itself.
 7. **Close the Pass**: `pass approve <id>`. The store refuses while a Gap has no outcome or an Edit is pending or approved and not applied: settle each first.
 8. **The report.** `pnpm -s enrichment pass report <id>` prints the Pass's story from its log; give it to the user.
 

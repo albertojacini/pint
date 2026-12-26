@@ -140,6 +140,17 @@ export async function seedKnowledge(client, _supabase, idMaps) {
       logger.warning(`Skipped ${documentsSkipped} documents due to missing dependencies`)
     }
 
+    // The Changes they show
+    for (const [changeId, titles] of idMaps.changes) {
+      for (const title of titles) {
+        await insertQuery(client, {
+          table: 'gov_change_documents',
+          columns: ['id', 'change_id', 'document_id'],
+          values: [generateUUID(), changeId, idMaps.lookup('documents', title)],
+        })
+      }
+    }
+
     logger.endSection('source documents', documentsCount)
   }
 

@@ -200,6 +200,8 @@ const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'fi
 /** The costs an update may set on an Initiative: whole units of its currency. */
 export const COSTS = ['planned_cost', 'actual_cost']
 
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v))
+
 // A description is 2 to 4 plain sentences (the Enrichment skill's read step):
 // held to this many characters.
 export const DESCRIPTION_MAX = 600
@@ -253,7 +255,7 @@ async function updatePayload(db, { table, row }, payload) {
   }
   for (const f of fields.filter((f) => DAYS.includes(f))) {
     const day = checked[f]
-    if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
+    if (day !== null && !isDay(day)) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
   }
   for (const f of fields.filter((f) => COSTS.includes(f))) {
     if (checked[f] !== null && !(Number.isSafeInteger(checked[f]) && checked[f] >= 0)) throw new Error(`${f} ${checked[f]}: a cost is a whole number of units of its currency, 0 or more`)
@@ -312,11 +314,12 @@ const candidatesOf = async (db, table, recordId) =>
   (await all(db, `SELECT id FROM inventory_candidates WHERE ${RECORD_OF[KIND_OF[table]].link} = $1`, [recordId])).map((c) => c.id)
 
 // Check one proposed Edit. @returns the research_edits row to store.
-async function checked(db, { operation, candidate_id, target_id, merge_source_id, gap_id, confidence, payload = {}, document_ids = [] }) {
+async function checked(db, { operation, candidate_id, target_id, merge_source_id, gap_id, confidence, payload = {}, document_ids = [], dated }) {
   const candidate = candidate_id ? await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [candidate_id]) : undefined
   if (candidate_id && !candidate) throw new Error(`No Candidate ${candidate_id}`)
   await checkDocuments(db, operation, document_ids, payload)
-  const base = { operation, candidate_id: candidate?.id ?? null, gap_id: gap_id ?? null, payload, confidence, document_ids }
+  if (dated && !isDay(dated)) throw new Error(`dated "${dated}" is not a day as YYYY-MM-DD`)
+  const base = { operation, candidate_id: candidate?.id ?? null, gap_id: gap_id ?? null, payload, confidence, document_ids, dated: dated ?? null }
 
   if (operation === 'create') {
     if (!candidate) throw new Error('A create Edit is made from a Candidate: candidate_id')
@@ -390,7 +393,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   by: who proposes. sweepId, passId: the Sweep or the Pass that proposes
  *   them, when one does.
  *   Each Edit: { operation, candidate_id?, target_id?, merge_source_id?,
- *   gap_id?, confidence, payload?, document_ids? }
+ *   gap_id?, confidence, payload?, document_ids?, dated? }
  *   gap_id: the Gap of the Pass the Edit fills.
  *   operation:
  *   - create: the record of an accepted Candidate (candidate_id), which has
@@ -426,6 +429,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   its Candidates published outside the Entity.
  *   document_ids: Documents that show the change; applied, they become
  *   sources of the record.
+ *   dated: the day the Document bears (YYYY-MM-DD), when it bears one: it
+ *   dates the Change that applying the Edit writes (applyEdits).
  *   confidence: 0 to 1, how sure the proposer is.
  * @returns the Edits as stored, pending, each with `warnings`: lines the
  *   proposer should read (an icon that looks like a sibling's), not stored.
@@ -608,6 +613,41 @@ async function followParent(db, provisionId, parentId) {
   ])
 }
 
+// The fields whose replacement is a Change of the record, and its kind.
+const CHANGES = {
+  gov_provisions: { status: 'status', ends_on: 'status' },
+  gov_initiatives: { status: 'status', target_on: 'postponed', planned_cost: 'cost' },
+}
+
+// History builds up by itself: write a Change for each of those fields the
+// Edit gives another value. Filling an empty field is Pint learning a fact,
+// not the world changing, and emptying one is a correction: neither is a
+// Change. `row`: the record before the Edit. Dated by the day the Document
+// bears, else by the last day one was fetched, and marked as seen that day.
+async function recordChanges(db, { table, row }, edit) {
+  for (const [field, kind] of Object.entries(CHANGES[table])) {
+    const before = isoDay(row[field])
+    const after = edit.payload[field]
+    if (before == null || after == null || String(before) === String(after)) continue
+    const fetched = await one(
+      db,
+      `SELECT max(coalesce(fetched_at, created_at) AT TIME ZONE 'UTC')::date::text AS day FROM sou_documents WHERE id = ANY($1::uuid[])`,
+      [edit.document_ids]
+    )
+    const change = await insert(db, 'gov_changes', {
+      target_type: KIND_OF[table],
+      target_id: row.id,
+      kind,
+      field,
+      old_value: String(before),
+      new_value: String(after),
+      date: isoDay(edit.dated) ?? fetched.day,
+      seen: !edit.dated,
+    })
+    for (const id of new Set(edit.document_ids)) await insert(db, 'gov_change_documents', { change_id: change.id, document_id: id })
+  }
+}
+
 // Write one approved Edit on an existing record, in the caller's transaction.
 // The record is looked up again: one gone since it was proposed is refused.
 async function writeOnRecord(db, edit) {
@@ -617,6 +657,7 @@ async function writeOnRecord(db, edit) {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
     await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
+    await recordChanges(db, found, edit)
     if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'target') {
@@ -643,7 +684,9 @@ async function writeOnRecord(db, edit) {
  * nothing. A create also links the new record to the Documents its
  * Candidate's Mentions are in; an update, status or merge, to the Documents
  * it names. An update that sets the parent also sets parent_key on the
- * record's Candidates. An Edit whose record no longer exists is refused.
+ * record's Candidates. One that replaces a filled status, target_on,
+ * planned_cost or a Provision's ends_on also writes the Change that records it
+ * (recordChanges). An Edit whose record no longer exists is refused.
  * @param {{ ids?: string[], sweepId?: string, passId?: string }} options
  * @returns the Edits applied, each with the `target_id` of the row written.
  */

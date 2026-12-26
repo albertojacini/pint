@@ -106,6 +106,12 @@ export async function cleanUp({ db, tag, by }) {
     await db.query(`DELETE FROM research_edits WHERE proposed_by = $1 OR decided_by = $1`, [by])
     await db.query(`DELETE FROM enrichment_passes WHERE started_by = $1`, [by])
     await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [by])
+    // Changes point at their record with no foreign key.
+    await db.query(
+      `DELETE FROM gov_changes WHERE target_id IN (
+         SELECT id FROM gov_provisions WHERE slug LIKE $1 UNION ALL SELECT id FROM gov_initiatives WHERE slug LIKE $1)`,
+      [`${tag}-%`]
+    )
     await db.query(`DELETE FROM gov_entities WHERE slug LIKE $1`, [`${tag}-%`])
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`https://%.${tag}.example.test/%`])
     await db.query(`DELETE FROM sou_publishers WHERE EXISTS (SELECT 1 FROM unnest(hosts) h WHERE h LIKE $1)`, [`%.${tag}.example.test`])

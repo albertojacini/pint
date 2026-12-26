@@ -155,6 +155,9 @@ export function checkInitiatives({ initiatives, provisions, entities, administra
   return problems
 }
 
+// As gov_changes allows (app/src/lib/domain/government.ts).
+const CHANGE_KINDS = ['step', 'postponed', 'cost', 'status', 'parameter', 'other']
+
 export function checkChanges({ changes, events, provisions, initiatives, entities, administrations }) {
   const names = {
     provision: new Set(provisions.map((p) => p.title)),
@@ -166,7 +169,7 @@ export function checkChanges({ changes, events, provisions, initiatives, entitie
   const problems = []
 
   for (const change of changes) {
-    const label = `Change "${change.description}"`
+    const label = `Change "${change.description ?? `${change.field} of ${change.targetName}`}"`
     const targets = names[change.targetType]
     if (!targets) {
       problems.push(`${label}: unknown target type "${change.targetType}"`)
@@ -176,6 +179,7 @@ export function checkChanges({ changes, events, provisions, initiatives, entitie
     if (change.initiative && !names.initiative.has(change.initiative)) {
       problems.push(`${label}: initiative "${change.initiative}" does not exist`)
     }
+    if (!CHANGE_KINDS.includes(change.kind)) problems.push(`${label}: unknown kind "${change.kind}"`)
     if (change.event && !eventTitles.has(change.event)) {
       problems.push(`${label}: event "${change.event}" does not exist`)
     }

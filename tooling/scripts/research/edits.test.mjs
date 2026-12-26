@@ -35,6 +35,11 @@ before(async () => {
 after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
+    await db.query(
+      `DELETE FROM gov_changes WHERE target_id IN (
+         SELECT id FROM gov_provisions WHERE slug LIKE $1 UNION ALL SELECT id FROM gov_initiatives WHERE slug LIKE $1)`,
+      [`${TAG}-%`]
+    )
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM gov_initiatives WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM research_edits WHERE proposed_by = $1`, [BY])

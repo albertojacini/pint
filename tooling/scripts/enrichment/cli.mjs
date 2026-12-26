@@ -86,7 +86,9 @@ Commands
                         warnings (a sibling that would look the same).
                         A read field also gives "document_id" and "quote",
                         the exact wording, refused when not in the
-                        Document's text; or, when several Documents were
+                        Document's text, and "dated" (YYYY-MM-DD, the day
+                        the Document bears) when it bears one: a value that
+                        replaces another leaves a Change of that day; or, when several Documents were
                         read, "readings": [{ "value", "quote",
                         "document_id", "dated" (YYYY-MM-DD, the day the
                         Document bears) }], which the store settles: the
@@ -116,10 +118,11 @@ Commands
       saying something else replaces it and withdraws its pending Edits. A
       Gap whose Edit the user approved is refused.
 
-  gaps answer --gap <id> [--documents <id,...>]                   (JSON input)
+  gaps answer --gap <id> [--documents <id,...>] [--dated <day>]    (JSON input)
       The user's right value for a Gap (input: the value): becomes its Edit,
       proposed and approved by the user (--by). A read field names the
-      Documents that show it (--documents). A pending Edit of the Gap is
+      Documents that show it (--documents), and the day they bear (--dated,
+      YYYY-MM-DD), if any. A pending Edit of the Gap is
       withdrawn first. Prints the Gap and "edits", to apply with
       \`pnpm research edits apply\`: none when the value is the record's
       (confirmed), or a first-named day no Administration covers (the Gap
@@ -311,7 +314,7 @@ const commands = {
   },
   'gaps list': (db, { values }) => passGaps(db, values.pass, { outcome: values.outcome }),
   'gaps record': (db, { values, input, by }) => recordGap(db, { gapId: values.gap, by, ...input() }),
-  'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by, document_ids: ids(values.documents) }),
+  'gaps answer': (db, { values, input, by }) => answerGap(db, { gapId: values.gap, value: input(), by, document_ids: ids(values.documents), dated: values.dated }),
   'relevance set': (db, { values }) => relevanceSet(db, values.pass),
   'relevance record': (db, { values, input, by }) => recordRelevance(db, { passId: values.pass, by, levels: input() }),
   'relevance move': (db, { values, by }) => moveRelevance(db, { passId: values.pass, recordId: values.record, level: Number(values.level), by }),
@@ -345,6 +348,7 @@ const options = {
   record: { type: 'string' },
   gaps: { type: 'string' },
   documents: { type: 'string' },
+  dated: { type: 'string' },
   url: { type: 'string' },
   from: { type: 'string' },
   obtained: { type: 'string' },

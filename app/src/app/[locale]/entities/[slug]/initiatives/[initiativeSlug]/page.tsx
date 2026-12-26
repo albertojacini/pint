@@ -6,9 +6,11 @@ import { SectionL1 } from '@/components/custom-ui/section'
 import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
+import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { RecordSources } from '@/components/sources/record-sources'
 import { InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
+import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getRecordSources } from '@/lib/actions/sources'
 import { getStorageUrl } from '@/lib/storage'
 import { parseUrlSlug, entityPath, idStartsWith, provisionPath } from '@/lib/utils'
@@ -24,6 +26,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const te = await getTranslations('entities')
   const ti = await getTranslations('initiatives')
   const ts = await getTranslations('recordSources')
+  const tt = await getTranslations('timeline')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, initiativeSlug } = await params
@@ -38,6 +41,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   if (!initiative) notFound()
 
   const sources = await getRecordSources({ initiativeId: initiative.id })
+  const timeline = await getRecordTimeline({ initiativeId: initiative.id })
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
   const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium' })
 
@@ -100,6 +104,12 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
               effect: ti(provision.effect),
             }))}
           />
+        </SectionL1>
+      )}
+
+      {timeline.length > 0 && (
+        <SectionL1 title={tt('title')}>
+          <RecordTimeline points={timeline} currency={initiative.currency} />
         </SectionL1>
       )}
 

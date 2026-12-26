@@ -8,27 +8,65 @@
  * - targetType / targetName: what changed (a provision, initiative, entity or
  *   administration, by title or name).
  * - initiative: optional, the title of the initiative that produced the change.
+ * - kind: step, postponed, cost, status, parameter or other.
+ * - field, oldValue, newValue: optional, the value that moved.
+ * - seen: true when date is the day Pint saw it, not the day it happened.
+ * - documents: optional, the titles of the Documents that show it
+ *   (knowledge-data.mjs).
  *
  * Every event has at least one change targeting the entity "Comune di Milano".
  * Some events also have changes targeting specific provisions.
  */
 
 export const changes = [
-  // Changes with no event behind them yet
-  {
-    targetType: "provision",
-    targetName: "Pedaggi urbani",
-    type: "actual",
-    date: "2026-01-01",
-    description: "Area C estesa al fine settimana: attiva 7 giorni su 7 (7:30-19:30)"
-  },
-  // A step in the effort itself: the change targets the initiative
+  // Steps in the effort itself, between its lifecycle dates (those are the
+  // initiative's own columns, never repeated here): the change targets the
+  // initiative
   {
     targetType: "initiative",
     targetName: "Prolungamento M1 Monza-Bettola",
+    kind: "step",
     type: "actual",
-    date: "2026-06-01",
-    description: "Avvio dei cantieri del prolungamento M1"
+    date: "2023-07-20",
+    description: "Approvato il progetto esecutivo del prolungamento M1",
+    documents: ["Metropolitane: la rete e i prolungamenti"]
+  },
+  // Its deadline moved twice and its cost once: old and new value, as applying
+  // an Edit records them, with no description
+  {
+    targetType: "initiative",
+    targetName: "Prolungamento M1 Monza-Bettola",
+    kind: "postponed",
+    field: "target_on",
+    oldValue: "2027-06-30",
+    newValue: "2028-12-31",
+    type: "actual",
+    date: "2024-02-12",
+    documents: ["Metropolitane: la rete e i prolungamenti"]
+  },
+  {
+    targetType: "initiative",
+    targetName: "Prolungamento M1 Monza-Bettola",
+    kind: "cost",
+    field: "planned_cost",
+    oldValue: "118000000",
+    newValue: "140000000",
+    type: "actual",
+    date: "2025-09-30",
+    documents: ["Metropolitane: la rete e i prolungamenti"]
+  },
+  {
+    targetType: "initiative",
+    targetName: "Prolungamento M1 Monza-Bettola",
+    kind: "postponed",
+    field: "target_on",
+    oldValue: "2028-12-31",
+    newValue: "2029-12-31",
+    type: "actual",
+    // The page bears no date: this is the day it was fetched
+    date: "2026-12-10",
+    seen: true,
+    documents: ["Metropolitane: la rete e i prolungamenti"]
   },
   // What the effort will change in what the entity has: the change targets the
   // provision and names the initiative that produces it
@@ -36,6 +74,7 @@ export const changes = [
     targetType: "provision",
     targetName: "Metropolitana",
     initiative: "Prolungamento M1 Monza-Bettola",
+    kind: "parameter",
     type: "planned",
     date: "2029-12-31",
     description: "Apertura di 3 nuove stazioni M1 fino a Monza-Bettola"
@@ -45,6 +84,7 @@ export const changes = [
     event: "Approvazione bilancio previsionale 2025",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-01-15",
     description: "Bilancio 2025 approvato con focus su trasporto pubblico e verde"
@@ -53,6 +93,7 @@ export const changes = [
     event: "Approvazione bilancio previsionale 2025",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "other",
     type: "actual",
     date: "2025-01-15",
     description: "Aumento fondi trasporto pubblico nel bilancio 2025"
@@ -62,6 +103,7 @@ export const changes = [
     event: "Nuova ordinanza dehors invernali",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-01-22",
     description: "Aggiornamento regolamento dehors invernali"
@@ -70,6 +112,7 @@ export const changes = [
     event: "Nuova ordinanza dehors invernali",
     targetType: "provision",
     targetName: "Public Space Occupation Permits (Dehors)",
+    kind: "parameter",
     type: "actual",
     date: "2025-01-22",
     description: "Estensione orari consentiti per dehors invernali"
@@ -79,6 +122,7 @@ export const changes = [
     event: "Piano straordinario manutenzione strade",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-02-03",
     description: "Piano manutenzione straordinaria 120km strade"
@@ -88,6 +132,7 @@ export const changes = [
     event: "Consultazione pubblica su piano del traffico",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-02-18",
     description: "Aperta consultazione sul Piano Traffico 2025-2030"
@@ -96,6 +141,7 @@ export const changes = [
     event: "Consultazione pubblica su piano del traffico",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "other",
     type: "actual",
     date: "2025-02-18",
     description: "Piano traffico include revisione sistema pedaggi"
@@ -105,6 +151,7 @@ export const changes = [
     event: "Nomina nuovo assessore alla mobilità",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-03-05",
     description: "Nominato nuovo assessore mobilità e lavori pubblici"
@@ -114,6 +161,7 @@ export const changes = [
     event: "Sentenza TAR su limiti Area B",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-03-12",
     description: "TAR conferma legittimità restrizioni Area B"
@@ -122,6 +170,7 @@ export const changes = [
     event: "Sentenza TAR su limiti Area B",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "other",
     type: "actual",
     date: "2025-03-12",
     description: "Confermata legittimità limiti diesel Euro 5 in Area B"
@@ -131,6 +180,7 @@ export const changes = [
     event: "Approvazione regolamento piste ciclabili",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-04-08",
     description: "Nuovo regolamento rete ciclabile con corsie protette"
@@ -140,6 +190,7 @@ export const changes = [
     event: "Avvio cantiere Metro Linea 6",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-04-22",
     description: "Apertura cantiere Metro M6 Baggio-Porta Romana"
@@ -148,6 +199,7 @@ export const changes = [
     event: "Avvio cantiere Metro Linea 6",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "other",
     type: "actual",
     date: "2025-04-22",
     description: "ATM gestirà la nuova linea M6"
@@ -157,6 +209,7 @@ export const changes = [
     event: "Aumento frequenze ATM linee di superficie",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-05-05",
     description: "Incremento frequenze tram e bus nelle fasce di punta"
@@ -165,6 +218,7 @@ export const changes = [
     event: "Aumento frequenze ATM linee di superficie",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "parameter",
     type: "actual",
     date: "2025-05-05",
     description: "Miglioramento servizio su linee tram 1, 3, 15 e bus 54, 61, 95"
@@ -174,6 +228,7 @@ export const changes = [
     event: "Petizione cittadina per zona 30 in centro",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-05-20",
     description: "15.000 firme per zona 30 km/h entro i Navigli"
@@ -183,6 +238,7 @@ export const changes = [
     event: "Bando ATM per 200 bus elettrici",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-06-02",
     description: "Bando per 200 bus elettrici per flotta ATM"
@@ -191,6 +247,7 @@ export const changes = [
     event: "Bando ATM per 200 bus elettrici",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "other",
     type: "actual",
     date: "2025-06-02",
     description: "Rinnovo flotta con 200 bus elettrici"
@@ -200,6 +257,7 @@ export const changes = [
     event: "Dichiarazione emergenza caldo urbano",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-06-28",
     description: "Emergenza caldo: attivati centri di raffreddamento"
@@ -209,6 +267,7 @@ export const changes = [
     event: "Aggiudicazione appalto riqualificazione Navigli",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-07-10",
     description: "Appalto da 85M per riqualificazione Darsena-Navigli"
@@ -218,6 +277,7 @@ export const changes = [
     event: "Revisione tariffe sosta su strada",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-07-25",
     description: "Tariffe sosta +20% in centro, invariate in periferia"
@@ -226,6 +286,7 @@ export const changes = [
     event: "Revisione tariffe sosta su strada",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "other",
     type: "actual",
     date: "2025-07-25",
     description: "Aumento tariffe strisce blu in zona centrale"
@@ -235,6 +296,7 @@ export const changes = [
     event: "Accordo Regione-Comune su qualità aria",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-08-14",
     description: "Protocollo Regione-Comune per misure anti-inquinamento"
@@ -244,6 +306,7 @@ export const changes = [
     event: "Apertura nuova pista ciclabile Loreto-Sesto",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-09-08",
     description: "Inaugurata ciclabile protetta Loreto-Sesto, 7.5 km"
@@ -253,6 +316,7 @@ export const changes = [
     event: "Consiglio comunale approva piano dehors 2026",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-09-22",
     description: "Piano triennale dehors con nuovi criteri estetici"
@@ -261,6 +325,7 @@ export const changes = [
     event: "Consiglio comunale approva piano dehors 2026",
     targetType: "provision",
     targetName: "Public Space Occupation Permits (Dehors)",
+    kind: "parameter",
     type: "actual",
     date: "2025-09-22",
     description: "Criteri accessibilità e design aggiornati per permessi dehors"
@@ -270,6 +335,7 @@ export const changes = [
     event: "Estensione divieto Euro 3 benzina ad Area B",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-10-01",
     description: "Divieto Euro 3 benzina esteso ad Area B"
@@ -278,6 +344,7 @@ export const changes = [
     event: "Estensione divieto Euro 3 benzina ad Area B",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "parameter",
     type: "actual",
     date: "2025-10-01",
     description: "Stop benzina Euro 3 in Area B con 50 ingressi gratuiti"
@@ -287,6 +354,7 @@ export const changes = [
     event: "Protesta trasportatori per restrizioni Area B",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-10-15",
     description: "2.000 trasportatori protestano contro restrizioni Area B"
@@ -296,6 +364,7 @@ export const changes = [
     event: "Stanziamento fondi riforestazione urbana",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-11-03",
     description: "12M euro per ForestaMi: 50.000 alberi entro 2027"
@@ -305,6 +374,7 @@ export const changes = [
     event: "Adozione piano urbanistico zona Bovisa",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-11-18",
     description: "Piano rigenerazione ex-Triennale Bovisa adottato"
@@ -314,6 +384,7 @@ export const changes = [
     event: "Revisione policy di risposta alle crisi",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-12-05",
     description: "Aggiornamento protocolli protezione civile"
@@ -323,6 +394,7 @@ export const changes = [
     event: "Approvazione bilancio previsionale 2026",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2025-12-18",
     description: "Bilancio 2026: 3.2 miliardi, +8% trasporto, +15% verde"
@@ -331,6 +403,7 @@ export const changes = [
     event: "Approvazione bilancio previsionale 2026",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "other",
     type: "actual",
     date: "2025-12-18",
     description: "Aumento 8% fondi trasporto pubblico nel bilancio 2026"
@@ -340,6 +413,7 @@ export const changes = [
     event: "Estensione Area C al weekend",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-01-01",
     description: "Area C attiva 7 giorni su 7"
@@ -348,6 +422,7 @@ export const changes = [
     event: "Estensione Area C al weekend",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "parameter",
     type: "actual",
     date: "2026-01-01",
     description: "Area C estesa a sabato e domenica, tariffa weekend €5"
@@ -357,6 +432,7 @@ export const changes = [
     event: "Riforma amministrativa zone municipali",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-01-15",
     description: "Municipi con più autonomia su verde e viabilità"
@@ -366,6 +442,7 @@ export const changes = [
     event: "Lancio piattaforma digitale partecipazione",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-02-10",
     description: "Piattaforma online per partecipazione su bilancio e urbanistica"
@@ -375,6 +452,7 @@ export const changes = [
     event: "Proposta di legge regionale su ZTL metropolitane",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-02-20",
     description: "Proposta legge per armonizzare ZTL area metropolitana"
@@ -383,6 +461,7 @@ export const changes = [
     event: "Proposta di legge regionale su ZTL metropolitane",
     targetType: "provision",
     targetName: "Pedaggi urbani",
+    kind: "other",
     type: "planned",
     date: "2026-02-20",
     description: "Possibile armonizzazione pedaggi a livello metropolitano"
@@ -392,6 +471,7 @@ export const changes = [
     event: "Inaugurazione stazione Metro M4 Linate",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-03-03",
     description: "Stazione M4 Linate aperta, collegamento centro-aeroporto completo"
@@ -400,6 +480,7 @@ export const changes = [
     event: "Inaugurazione stazione Metro M4 Linate",
     targetType: "provision",
     targetName: "Partecipazione ATM",
+    kind: "other",
     type: "actual",
     date: "2026-03-03",
     description: "ATM gestisce collegamento diretto centro-Linate su M4"
@@ -409,6 +490,7 @@ export const changes = [
     event: "Consultazione piano clima 2030",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-03-15",
     description: "Consultazione pubblica Piano Clima: -55% emissioni entro 2030"
@@ -418,6 +500,7 @@ export const changes = [
     event: "Variazione di bilancio per emergenza maltempo",
     targetType: "entity",
     targetName: "Comune di Milano",
+    kind: "other",
     type: "actual",
     date: "2026-03-28",
     description: "18M euro per interventi urgenti post-alluvione Niguarda"

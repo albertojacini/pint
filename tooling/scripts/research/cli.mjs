@@ -24,7 +24,7 @@ Commands
       Propose Edits. Each is checked before it is stored; one bad Edit stores
       none. They are applied in the order given. Input: an array of
         { "operation", "candidate_id"?, "target_id"?, "merge_source_id"?,
-          "gap_id"?, "confidence", "payload"?, "document_ids"? }
+          "gap_id"?, "confidence", "payload"?, "document_ids"?, "dated"? }
       operation:
         create   the record of a Candidate (candidate_id) judged a Provision
                  or an Initiative, which has none yet and no create waiting.
@@ -61,6 +61,10 @@ Commands
         status and target, except an update that sets only icon or relevance and a target
         removed. Applied, they
         become sources of the record.
+      dated: the day the Document bears (YYYY-MM-DD), when it bears one.
+        Applying an Edit that replaces a filled status, target_on,
+        planned_cost or a Provision's ends_on also writes the Change that
+        records it, dated by that day, else by the day of fetching.
       Enrichment proposes its Edits through \`pnpm enrichment gaps record\`,
         which sets --pass and gap_id.
       An Edit giving an Initiative status announced needs a Mention of it

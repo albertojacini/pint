@@ -276,7 +276,7 @@ const GAP = `
          g.value, g.quote, g.document_id, g.consulted_ids, g.cited_ids, g.superseded, g.basis, g.created_at, g.updated_at,
          jsonb_build_object('id', r.id, 'title', r.title, 'slug', r.slug, 'entity_id', r.entity_id, 'value', r.j -> g.field,
                             'category', jsonb_build_object('id', k.id, 'key', k.key, 'title', k.title)) AS record,
-         (SELECT jsonb_build_object('id', e.id, 'state', e.state, 'payload', e.payload, 'confidence', e.confidence,
+         (SELECT jsonb_build_object('id', e.id, 'state', e.state, 'payload', e.payload, 'confidence', e.confidence, 'dated', e.dated,
                                     'proposed_by', e.proposed_by)
           FROM research_edits e WHERE e.gap_id = g.id ORDER BY e.seq DESC LIMIT 1) AS edit
   FROM enrichment_gaps g
@@ -398,7 +398,8 @@ async function settle(db, gap, { readings, ...o }) {
       superseded: ranked,
     }
   }
-  return { ...o, value: winner.value, quote: winner.quote, document_id: winner.document_id, superseded: others.length ? others : null }
+  const dated = readings.find((r) => r.document_id === winner.document_id && same(r.value, winner.value)).dated
+  return { ...o, value: winner.value, quote: winner.quote, document_id: winner.document_id, dated, superseded: others.length ? others : null }
 }
 
 // One line for the log: how a Gap ended.
@@ -430,8 +431,10 @@ const told = (g) =>
  * the record at once.
  * @param {{ gapId: string, by: string, outcome: string, value?: any, confidence?: number,
  *   reason?: string, waiting_for?: 'document'|'answer', waiting_on?: string,
- *   quote?: string, document_id?: string, readings?: { value, quote, document_id, dated? }[],
+ *   quote?: string, document_id?: string, dated?: string, readings?: { value, quote, document_id, dated? }[],
  *   cited_ids?: string[], consulted_ids?: string[] }} options
+ *   dated: the day the value's Document bears (YYYY-MM-DD), when it bears
+ *   one: it dates the Change a replaced value leaves (../research/edits.mjs).
  *   by: who proposes the Edit. outcome: proposed (value, confidence) |
  *   not-found (read fields; consulted_ids) | no-fit (judged fields with a
  *   vocabulary; reason: its missing entry) | not-applicable (reason) | waiting
@@ -481,7 +484,9 @@ async function recordOutcome(db, { gapId, by, ...given }, { answered = false, ra
   const fields = Object.fromEntries(OUTCOME_FIELDS.map((f) => [f, o[f] ?? (ARRAYS.includes(f) ? [] : null)]))
   // A level said again under a new version of the rubric is judged anew.
   const rejudged = entry.rubricVersion && gap.basis && !same(gap.basis, await basisOf(db, entry, gap))
-  const unchanged = !rejudged && OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || ['pending', 'approved', 'applied'].includes(gap.edit?.state))
+  // The day of the Document is kept on the Edit alone: given anew, it is a new Edit until applied.
+  const standing = gap.edit?.state === 'applied' || (['pending', 'approved'].includes(gap.edit?.state) && same(gap.edit.dated, o.dated))
+  const unchanged = !rejudged && OUTCOME_FIELDS.every((f) => same(gap[f], fields[f])) && (o.outcome !== 'proposed' || standing)
   if (unchanged) return { gap, edits: [], warnings: [] }
   const waiting = await all(db, `SELECT id, state FROM research_edits WHERE gap_id = $1 AND state IN ('pending', 'approved') ORDER BY seq`, [gap.id])
   const approved = waiting.find((e) => e.state === 'approved')
@@ -527,7 +532,7 @@ const newEntries = (gap, value) =>
 // The Edit proposing one entry of a Gap's value (newEntries), with the
 // Documents that show it: the cited ones, else the entry's own.
 async function editOf(db, gap, o, entry) {
-  const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence }
+  const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence, dated: o.dated }
   if (gap.field === 'targets') {
     return { ...base, operation: 'target', payload: { provision_id: entry.provision_id, effect: entry.effect }, document_ids: documentsOf(o, entry) }
   }
@@ -580,14 +585,15 @@ async function gapRejected(db, edit) {
  * quote: the user vouches for it. A first-named day no Administration of
  * the Entity covers proposes nothing: the Gap waits, asking for the
  * Administration (outcome waiting, the question in waiting_on).
- * @param {{ gapId: string, value: any, by: string, document_ids?: string[] }} options
- *   by: the user. document_ids: required for a read field.
+ * @param {{ gapId: string, value: any, by: string, document_ids?: string[], dated?: string }} options
+ *   by: the user. document_ids: required for a read field. dated: the day the
+ *   Document bears, as in recordGap.
  * @returns {{ gap, edits: object[], warnings: string[] }}  edits: approved, to
  *   apply; none when the Gap is left waiting or confirmed (gap.outcome).
  */
-export async function answerGap(db, { gapId, value, by, document_ids = [] }) {
+export async function answerGap(db, { gapId, value, by, document_ids = [], dated }) {
   return inTransaction(db, async () => {
-    const recorded = await recordOutcome(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids }, { answered: true })
+    const recorded = await recordOutcome(db, { gapId, by, outcome: 'proposed', value, confidence: 1, cited_ids: document_ids, dated }, { answered: true })
     const edits = recorded.edits.length ? await decideEdits(db, { ids: recorded.edits.map((e) => e.id), decision: 'approved', by }) : []
     return { gap: await gapById(db, gapId), edits, warnings: recorded.warnings }
   })

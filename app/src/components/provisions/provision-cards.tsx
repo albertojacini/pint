@@ -7,7 +7,6 @@ import { getProvisionTypeColor, ProvisionClassificationBadge } from '@/component
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL2Title } from '@/components/custom-ui/typography'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
-import { ProvisionChangesDensity } from './provision-changes-density'
 import { ProvisionIcon } from './provision-icon'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 
@@ -43,7 +42,6 @@ interface ProvisionCardProps {
     ideaId: string | null
     ideaTitle: string | null
     highlights: { items: Array<{ label: string; value: string }> } | null
-    changelog: { items: Array<{ timestamp: string; label: string }> } | null
     tags: Tag[]
   }
   entity: { id: string; slug: string }
@@ -115,14 +113,6 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
           </div>
         )}
       </div>
-
-      {/* Row 4.5: Change Density Diagram */}
-      {provision.changelog?.items && provision.changelog.items.length > 0 && (
-        <ProvisionChangesDensity
-          changes={provision.changelog.items as any}
-          maxMonths={12}
-        />
-      )}
 
       {/* Row 5: Interaction Stats + Actions */}
       <div className="flex items-center justify-between pt-3">

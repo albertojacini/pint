@@ -12,3 +12,8 @@ export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number]
 // What an initiative does to a provision it targets.
 export const INITIATIVE_EFFECTS = ['creates', 'changes', 'ends'] as const
 export type InitiativeEffect = (typeof INITIATIVE_EFFECTS)[number]
+
+// What a Change is about; meaning on gov_changes.kind. None of them is a
+// lifecycle date, which the record itself holds.
+export const CHANGE_KINDS = ['step', 'postponed', 'cost', 'status', 'parameter', 'other'] as const
+export type ChangeKind = (typeof CHANGE_KINDS)[number]

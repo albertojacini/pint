@@ -23,11 +23,10 @@ import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/ut
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { rootCategoryKey } from '@/lib/db/root-category'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
-import { ProvisionTimeline } from '@/components/provisions/provision-timeline'
-import { ProvisionChangesHeatmap } from '@/components/provisions/provision-changes-heatmap'
+import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { EvaluationConsole } from '@/components/provisions/evaluation-console'
 import { ChangeProposals } from '@/components/provisions/change-proposals'
-import { getChangesByProvision } from '@/lib/actions/changes'
+import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getInitiativesByProvision } from '@/lib/actions/initiatives'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
@@ -305,6 +304,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const td = await getTranslations('discussions')
   const ti = await getTranslations('initiatives')
   const ts = await getTranslations('recordSources')
+  const tt = await getTranslations('timeline')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, provisionSlug: provisionUrlSlug } = await params
@@ -354,7 +354,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       and(eq(taggables.taggableType, 'provision'), eq(taggables.taggableId, provisionResult.id))
     )
 
-  const provisionChanges = await getChangesByProvision(provisionResult.id)
+  const timeline = await getRecordTimeline({ provisionId: provisionResult.id })
   // Initiatives of any entity that create, change or end this provision
   const provisionInitiatives = await getInitiativesByProvision(provisionResult.id)
 
@@ -541,17 +541,9 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
         </SectionL1>
       )}
 
-      {/* Changes Heatmap + Timeline */}
-      {provisionChanges.length > 0 && (
-        <SectionL1 title={t('calendar')}>
-          <div className="flex gap-6">
-            <div className="flex-shrink-0">
-              <ProvisionChangesHeatmap changes={provisionChanges} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <ProvisionTimeline changes={provisionChanges} />
-            </div>
-          </div>
+      {timeline.length > 0 && (
+        <SectionL1 title={tt('title')}>
+          <RecordTimeline points={timeline} />
         </SectionL1>
       )}
 

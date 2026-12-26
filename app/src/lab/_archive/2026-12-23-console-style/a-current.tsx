@@ -187,7 +187,6 @@ function Provisions() {
                 ideaId: null,
                 ideaTitle: null,
                 highlights: null,
-                changelog: null,
                 tags: [],
               }}
               entity={{ id: entity.id, slug: entity.slug }}

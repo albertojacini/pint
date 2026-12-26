@@ -55,9 +55,10 @@ function soundData() {
         targetType: 'provision',
         targetName: 'Metropolitana',
         initiative: 'Prolungamento M1',
+        kind: 'parameter',
         description: 'Tre nuove stazioni',
       },
-      { targetType: 'initiative', targetName: 'Prolungamento M1', description: 'Avvio cantieri' },
+      { targetType: 'initiative', targetName: 'Prolungamento M1', kind: 'step', description: 'Avvio cantieri' },
     ],
   }
 }
@@ -171,6 +172,11 @@ test('a change whose target does not exist is a problem', () => {
 test('a change that names an initiative that does not exist is a problem', () => {
   const problems = problemsWith((d) => (d.changes[0].initiative = 'Prolungamento M2'))
   assert.match(problems[0], /Tre nuove stazioni.*initiative "Prolungamento M2" does not exist/)
+})
+
+test('a change of a kind that does not exist is a problem', () => {
+  const problems = problemsWith((d) => (d.changes[1].kind = 'started'))
+  assert.match(problems[0], /Avvio cantieri.*unknown kind "started"/)
 })
 
 test('a change that cites an event that does not exist is a problem', () => {

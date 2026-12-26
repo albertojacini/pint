@@ -155,12 +155,12 @@ async function readHistory(db, entityId) {
      )
      SELECT json_build_object('type', t.type, 'key', t.key) AS target, i.slug AS initiative,
             e.date::text AS "eventDate", e.title AS "eventTitle",
-            c.type, (c.date AT TIME ZONE 'UTC')::date::text AS date, c.description
+            c.kind, c.field, c.old_value AS "oldValue", c.new_value AS "newValue", c.type, c.date::text AS date, c.seen, c.description
      FROM gov_changes c
      JOIN targets t ON t.type = c.target_type AND t.id = c.target_id
      LEFT JOIN gov_initiatives i ON i.id = c.initiative_id
      LEFT JOIN eve_events e ON e.id = c.event_id
-     ORDER BY c.date NULLS LAST, t.type, t.key, c.description, e.date, e.title`,
+     ORDER BY c.date, t.type, t.key, c.kind, c.description, e.date, e.title`,
     [entityId]
   )
   const events = await all(

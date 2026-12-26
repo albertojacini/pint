@@ -207,19 +207,6 @@ export const EffectsDiagramSchema = z.object({
 
 export type EffectsDiagram = z.infer<typeof EffectsDiagramSchema>
 
-// Display Changes schema for provisions
-export const DisplayChangeItemSchema = z.object({
-  timestamp: z.string().datetime(), // ISO 8601 validation
-  label: z.string().min(1),
-})
-
-export const DisplayChangesSchema = z.object({
-  items: z.array(DisplayChangeItemSchema),
-})
-
-export type DisplayChangeItem = z.infer<typeof DisplayChangeItemSchema>
-export type DisplayChanges = z.infer<typeof DisplayChangesSchema>
-
 // Stakeholder Group schema (for the database table)
 export const StakeholderGroupSchema = z.object({
   id: z.string().uuid(),

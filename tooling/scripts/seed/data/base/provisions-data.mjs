@@ -6,7 +6,6 @@
  *
  * - startsOn / endsOn: the period citizens live with the provision.
  * - status must agree with those dates; seeding fails otherwise.
- * - changelog is not written here: the seeder derives it from changes-data.mjs.
  * - slug: optional; the seeder makes one from the title when it is left out.
  * - parent: the title of the Provision it sits under, of the same entity.
  * - status: left out when no Document states it (the Inventory records

@@ -6,6 +6,7 @@
 
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { isoDay } from '../db/sql.mjs'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
 import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport, approvePass } from './store.mjs'
 import { startSite } from '../documents/test-site.mjs'
@@ -175,6 +176,8 @@ test('Documents that disagree: a higher tier wins; within a tier the latest, the
   })
   assert.deepEqual([m4.outcome, m4.value, m4.document_id], ['proposed', '2026-06-30', official.id])
   assert.deepEqual(edit.payload, { target_on: '2026-06-30' })
+  // The day its Document bears goes with the Edit: it dates the Change a replaced value leaves.
+  assert.equal(isoDay(edit.dated), '2024-01-10')
   assert.deepEqual(m4.superseded.map((r) => [r.value, r.tier]), [['2027-12-31', 'unverified']])
 
   // Within a tier, the most recent Document that states something new; the older value is noted.

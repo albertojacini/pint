@@ -103,7 +103,6 @@
     "description": "Description",
     "analysis": "Analysis",
     "changeProposals": "Change Proposals",
-    "calendar": "Calendar",
     "dataAndArtifacts": "Data & Artifacts",
     "performanceComparison": "Performance & Comparison",
     "goalsAchievements": "Goals & Achievements",
@@ -146,7 +145,6 @@
     "overBudget": "over budget",
     "dueOn": "Due {date}",
     "endedOn": "Ended {date}",
-    "via": "via {initiative}",
     "description": "Description",
     "targets": "Services it targets",
     "launchedBy": "Launched by {administration}",
@@ -172,6 +170,36 @@
     "timelineDue": "due {year}",
     "timelineDelivered": "delivered {year}",
     "timelineDropped": "dropped {year}"
+  },
+  "timeline": {
+    "title": "Timeline",
+    "planned": "planned",
+    "seen": "seen {day}",
+    "via": "via {initiative}",
+    "kinds": {
+      "first_named": "First named",
+      "started": "Started",
+      "target": "Due",
+      "ended": "Ended",
+      "starts": "In place",
+      "ends": "No longer in place"
+    },
+    "fields": {
+      "status": "Status",
+      "target_on": "Deadline moved",
+      "planned_cost": "Committed cost",
+      "ends_on": "End date moved"
+    },
+    "statuses": {
+      "announced": "announced",
+      "planned": "planned",
+      "in_progress": "in progress",
+      "delivered": "delivered",
+      "dropped": "dropped",
+      "active": "active",
+      "suspended": "suspended",
+      "ended": "ended"
+    }
   },
   "recordSources": {
     "title": "Sources",

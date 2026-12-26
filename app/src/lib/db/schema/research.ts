@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, timestamp, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
+import { pgTable, text, uuid, timestamp, date, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { inventorySweeps, inventoryCandidates } from './inventory'
 import { enrichmentPasses, enrichmentGaps } from './enrichment'
@@ -50,6 +50,10 @@ export const researchEdits = pgTable(
     // become sources of the record (gov_record_documents). No foreign key on
     // an array: checked when the Edit is proposed.
     documentIds: uuid('document_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    // The day the Document behind it bears (published or updated), when it
+    // bears one: it dates the Change that applying the Edit writes
+    // (gov_changes). Empty, the Change is dated by the day of fetching.
+    dated: date('dated'),
     // How sure the proposer is, 0 to 1. Approval lists the least sure first.
     confidence: real('confidence').notNull(),
     // pending: waiting for the user; approved: to be applied; applied:

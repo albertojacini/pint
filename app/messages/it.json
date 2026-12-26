@@ -103,7 +103,6 @@
     "description": "Descrizione",
     "analysis": "Analisi",
     "changeProposals": "Proposte di Modifica",
-    "calendar": "Calendario",
     "dataAndArtifacts": "Dati e Artefatti",
     "performanceComparison": "Performance e Confronto",
     "goalsAchievements": "Obiettivi e Risultati",
@@ -146,7 +145,6 @@
     "overBudget": "oltre il budget",
     "dueOn": "Previsto per il {date}",
     "endedOn": "Concluso il {date}",
-    "via": "tramite {initiative}",
     "description": "Descrizione",
     "targets": "Servizi su cui interviene",
     "launchedBy": "Avviato da {administration}",
@@ -172,6 +170,36 @@
     "timelineDue": "previsto per il {year}",
     "timelineDelivered": "completato nel {year}",
     "timelineDropped": "abbandonato nel {year}"
+  },
+  "timeline": {
+    "title": "Cronologia",
+    "planned": "previsto",
+    "seen": "visto il {day}",
+    "via": "tramite {initiative}",
+    "kinds": {
+      "first_named": "Prima dichiarazione",
+      "started": "Avvio",
+      "target": "Scadenza",
+      "ended": "Conclusione",
+      "starts": "In vigore",
+      "ends": "Non più in vigore"
+    },
+    "fields": {
+      "status": "Stato",
+      "target_on": "Scadenza spostata",
+      "planned_cost": "Costo impegnato",
+      "ends_on": "Data di fine spostata"
+    },
+    "statuses": {
+      "announced": "annunciato",
+      "planned": "pianificato",
+      "in_progress": "in corso",
+      "delivered": "completato",
+      "dropped": "abbandonato",
+      "active": "attivo",
+      "suspended": "sospeso",
+      "ended": "terminato"
+    }
   },
   "recordSources": {
     "title": "Fonti",

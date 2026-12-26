@@ -50,7 +50,6 @@ export type ProvisionWithTags = {
   ideaId: string | null
   ideaTitle: string | null
   highlights: { items: Array<{ label: string; value: string }> } | null
-  changelog: { items: Array<{ timestamp: string; label: string }> } | null
   tags: Tag[]
 }
 
@@ -106,7 +105,6 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
       ideaId: ideas.id,
       ideaTitle: ideas.title,
       highlights: provisions.highlights,
-      changelog: provisions.changelog,
     })
     .from(provisions)
     .leftJoin(ideas, eq(provisions.ideaId, ideas.id))
@@ -151,7 +149,6 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
     ideaId: provision.ideaId,
     ideaTitle: provision.ideaTitle,
     highlights: provision.highlights as { items: Array<{ label: string; value: string }> } | null,
-    changelog: provision.changelog as { items: Array<{ timestamp: string; label: string }> } | null,
     tags: provisionTags.map(t => ({
       id: t.tagId,
       name: t.tagName,
@@ -262,7 +259,6 @@ export async function getFilteredProvisions(
       ideaId: ideas.id,
       ideaTitle: ideas.title,
       highlights: provisions.highlights,
-      changelog: provisions.changelog,
     })
     .from(provisions)
     .leftJoin(ideas, eq(provisions.ideaId, ideas.id))
@@ -347,7 +343,6 @@ export async function getFilteredProvisions(
     ideaId: p.ideaId,
     ideaTitle: p.ideaTitle,
     highlights: p.highlights as { items: Array<{ label: string; value: string }> } | null,
-    changelog: p.changelog as { items: Array<{ timestamp: string; label: string }> } | null,
     tags: tagsByProvision[p.id] || []
   }))
 }

@@ -41,11 +41,11 @@ _Avoid_: Importance, priority, score, rating
 A label for the kind of Provision (e.g. regulation, ownership stake, hosting). A Provision can have several.
 
 **Change**:
-A single dated modification to a Provision, Initiative, Entity or Administration, either actual (in effect) or planned (announced for the future). Any difference in a Provision between two dates is explained by its Changes. A Change can name the Initiative that produced it.
+One dated point in the life of a Provision, Initiative, Entity or Administration, either actual (it happened) or planned (announced for the future). On a Provision it is a modification of its terms (a fare, the hours, the area covered): any difference in a Provision between two dates is explained by its Changes. On an Initiative it is a step in the effort (an approval, funding granted, a tender awarded) or a move of its deadline or its cost. One that moves a value says the old and the new one. The days that open and close a record (first named, started, due, ended) belong to the record and are never Changes; together with its Changes they are its timeline. When no Document says which day a Change happened, it is dated by the day Pint saw it, and says so. A Change can name the Initiative that produced it.
 _Avoid_: Update, revision
 
 **Event**:
-Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). Changes cite the Event that records them.
+Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). A Change can cite the Event that records it.
 _Avoid_: News, happening
 
 ### Policy framework
@@ -180,6 +180,6 @@ Provision and Initiative are too technical for the pages citizens read, so these
 - **Parent and child**: a Provision is the child of another when it exists only inside it: a line of a network, a service run in the cemeteries, an incentive paid through an agency. Ask: if the parent ended tomorrow, would the child still have anything to apply to? If not, it is a child. Sharing a Category, an office or a user is not a reason: the transport of voters with disabilities to polling stations is not part of the transport service for people with disabilities. A parent that would hold everything in its Category is the Category, not a Provision. A child keeps its own Category, which may differ from its parent's.
 - **Permit vs Provision**: a permit that is a way into or out of an instrument (a resident parking pass, an Area C exemption) is detail of that instrument. A permit regime that stands alone (taxi licences, driveway permits) is a Provision. Ask: without the instrument, does the permit still mean anything?
 - **Plan**: neither a Provision nor an Initiative; in accounting terms it is a budget. A plan that binds citizens directly (a zoning plan) is a Provision, a regulation in the form of a plan. A plan that states intended actions (a sustainable mobility plan) is a Document, the source for Initiatives and planned Changes. Writing or updating a plan is an Initiative. Whether Plan deserves its own term is to be resolved later.
-- **Edit vs Proposal vs Change**: three things that sound alike. An Edit is Pint correcting its own records after research. A Proposal is a user's Post suggesting that the government change a Provision. A Change is a dated modification in the real world (a fare rise). Recording a fare rise in Pint takes an Edit; the fare rise itself is a Change.
+- **Edit vs Proposal vs Change**: three things that sound alike. An Edit is Pint correcting its own records after research. A Proposal is a user's Post suggesting that the government change a Provision. A Change is a dated modification in the real world (a fare rise). Recording a fare rise in Pint takes an Edit; the fare rise itself is a Change. An applied Edit that replaces a status, a deadline, a planned cost or the end of a Provision records the Change by itself; one that fills an empty field records none, since Pint learning a fact is not the world changing.
 - **Provision** is not the accounting term (money set aside for an uncertain cost).
 - **Idea** also names the voter-budget "ideas" items and the provision console's ideas widget. To be resolved later.
