@@ -3,7 +3,7 @@
 // and its sources. How it should look is a question for the lab.
 //
 // Also drawn to static HTML at the approval of a Pass of Enrichment
-// (tooling/scripts/enrichment/artifact-sheet.mjs), where no app stylesheet is
+// (tooling/scripts/enrichment/contact-sheet.mjs), where no app stylesheet is
 // loaded: no hooks, relative imports, inline styles only, each colour a token
 // of the app's with a value to fall back on.
 import { numberColumns, periodStart, PERIOD } from '../../lib/domain/artifacts'

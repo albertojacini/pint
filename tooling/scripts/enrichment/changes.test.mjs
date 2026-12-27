@@ -114,3 +114,24 @@ test('the day of a move Pint had only seen is corrected once a Document states i
   await acceptAll(pass)
   assert.deepEqual((await changesGaps(pass))[0].record.value.map((c) => [c.date, c.seen]), [['2024-03-05', false]])
 })
+
+test('a planned Change becomes actual once a Document says it happened, on its day or another', async () => {
+  const { db } = ctx
+  const e = await entity(db, ctx.tag)
+  const i = await effort(e, 'Stazione')
+  for (const [date, description] of [['2024-03-12', 'Apre il cantiere'], ['2024-06-01', 'Apre l’atrio']]) {
+    await db.query(`INSERT INTO gov_changes (target_type, target_id, kind, date, type, description) VALUES ('initiative', $1, 'step', $2, 'planned', $3)`, [i.id, date, description])
+  }
+  const doc = await page(TEXT)
+  const pass = await start(e)
+  const [gap] = await changesGaps(pass)
+  const [opening, hall] = gap.record.value
+  const quoted = { kind: 'step', document_id: doc, quote: 'Il 5 giugno 2024' }
+  assert.equal((await found(gap, [{ ...quoted, date: '2024-03-12', type: 'planned' }])).gap.outcome, 'confirmed')
+  await found(gap, [{ ...quoted, date: '2024-03-12' }, { ...quoted, date: '2024-06-05', change_id: hall.id }])
+  await acceptAll(pass)
+  assert.deepEqual((await changesGaps(pass))[0].record.value.map((c) => [c.id, c.date, c.type, c.description]), [
+    [opening.id, '2024-03-12', 'actual', 'Apre il cantiere'],
+    [hall.id, '2024-06-05', 'actual', 'Apre l’atrio'],
+  ])
+})

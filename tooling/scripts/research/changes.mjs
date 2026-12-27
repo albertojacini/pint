@@ -38,13 +38,17 @@ export const wholeChange = (change) => {
  * The Change among `changes` that a given one says again: the same kind and
  * values, on the same day. A deadline or a cost that went from one value to
  * another did it once, so on any day; and so did any value whose move is dated
- * only by the day Pint saw it.
+ * only by the day Pint saw it. Unless it left the new value in between: then
+ * it moved the same way twice.
+ * @param timeline  the Changes where that is looked for.
  */
-export function sameChange(changes, given) {
+export function sameChange(changes, given, timeline = changes) {
   const c = wholeChange(given)
   return changes.find((row) => {
     const r = wholeChange(row)
-    const once = c.field !== null && (r.seen || c.kind in FIELD_OF)
+    const [from, to] = [r.date, c.date].sort()
+    const left = timeline.map(wholeChange).some((m) => m.field === c.field && m.old_value === c.new_value && m.date > from && m.date < to)
+    const once = c.field !== null && (r.seen || c.kind in FIELD_OF) && !left
     return ['kind', 'field', 'old_value', 'new_value'].every((f) => r[f] === c[f]) && (once || r.date === c.date)
   })
 }
@@ -116,7 +120,7 @@ export async function changePayload(db, record, payload, { applying = false, doc
 
   if (given.kind === null) {
     if (!existing) throw new Error('A Change is removed by its change_id')
-    if (!applying) await refuseWaiting(db, row, { change_id })
+    if (!applying) refuseWaiting(row, await waitingOf(db, row), { change_id })
     return { payload: { change_id, kind: null }, existing }
   }
 
@@ -124,22 +128,27 @@ export async function changePayload(db, record, payload, { applying = false, doc
   const before = existing && wholeChange(existing)
   const change = wholeChange({ ...before, ...given })
   await checkChange(db, table, change)
-  const same = sameChange(has.filter((c) => c !== existing), change)
+  const waiting = applying ? [] : await waitingOf(db, row)
+  const timeline = [...has.filter((c) => c !== existing), ...waiting.map((e) => e.payload).filter((p) => !p.change_id)]
+  const same = sameChange(has.filter((c) => c !== existing), change, timeline)
   if (same && !(applying && !existing && change.field)) throw new Error(`${row.title} already has this Change (${change.kind}, ${isoDay(same.date)}): correct it (change_id) ${same.id}`)
 
   const changed = existing ? Object.fromEntries(Object.keys(given).filter((f) => change[f] !== before[f]).map((f) => [f, change[f]])) : change
   if (!Object.keys(changed).length) throw new Error(`A change Edit that writes nothing: ${row.title} already has it so`)
   if (!applying) {
     await checkQuote(db, documentIds[0], quote)
-    await refuseWaiting(db, row, { change_id, change })
+    refuseWaiting(row, waiting, { change_id, change, timeline })
   }
   return { payload: { ...(existing && { change_id }), ...changed, ...(quote && { quote }) }, existing: existing ?? same }
 }
 
+// The change Edits of a record not applied yet.
+const waitingOf = (db, row) =>
+  all(db, `SELECT id, payload FROM research_edits WHERE operation = 'change' AND target_id = $1 AND state IN ('pending', 'approved') ORDER BY seq`, [row.id])
+
 // Refuse a second Edit of one Change while the first waits.
-async function refuseWaiting(db, row, { change_id, change }) {
-  const waiting = await all(db, `SELECT id, payload FROM research_edits WHERE operation = 'change' AND target_id = $1 AND state IN ('pending', 'approved')`, [row.id])
-  const twin = waiting.find(({ payload }) => (change_id || payload.change_id ? payload.change_id === change_id : sameChange([payload], change)))
+function refuseWaiting(row, waiting, { change_id, change, timeline }) {
+  const twin = waiting.find(({ payload }) => (change_id || payload.change_id ? payload.change_id === change_id : sameChange([payload], change, timeline)))
   if (twin) throw new Error(`${row.title} already has a change Edit waiting for this Change (${twin.id})`)
 }
 
@@ -159,16 +168,58 @@ export async function writeChange(db, record, { payload: proposed, document_ids:
     ? await update(db, 'gov_changes', existing.id, columns)
     : await insert(db, 'gov_changes', { target_type: KIND_OF[record.table], target_id: record.row.id, ...columns })
   await showChange(db, change.id, documentIds)
+  await dropShortcuts(db, record, change.field)
 }
 
 /**
  * Write the Change of a value an applied Edit replaced. When the record's last
- * Change of that field already says the same move (one read in a Document),
+ * Change of that field is the same move, read in a Document (a change Edit),
  * only the Documents are added to it.
  */
 export async function recordMove(db, record, move, documentIds) {
   const last = (await changesOf(db, record)).filter((c) => c.field === move.field).at(-1)
-  const told = last && last.old_value === move.old_value && last.new_value === move.new_value
+  const told =
+    last && last.old_value === move.old_value && last.new_value === move.new_value &&
+    (await one(
+      db,
+      `SELECT 1 FROM research_edits WHERE operation = 'change' AND state = 'applied' AND target_id = $1
+         AND payload ->> 'field' = $2 AND payload ->> 'old_value' = $3 AND payload ->> 'new_value' = $4`,
+      [record.row.id, move.field, move.old_value, move.new_value]
+    ))
   const change = told ? last : await insert(db, 'gov_changes', { target_type: KIND_OF[record.table], target_id: record.row.id, ...move })
   await showChange(db, change.id, documentIds)
+  await dropShortcuts(db, record, move.field)
+}
+
+// A move of a column told step by step (T1 to T2, T2 to T3) is not also told
+// as one (T1 to T3): delete that one, its Documents kept on the last step. The
+// one is dated from the first step to the next move after the last.
+async function dropShortcuts(db, record, field) {
+  if (!['status', 'ends_on', ...Object.values(FIELD_OF)].includes(field)) return
+  const moves = (await changesOf(db, record)).filter((c) => c.field === field)
+  for (const [at, whole] of moves.entries()) {
+    const steps = moves.filter((m) => m !== whole)
+    // Where the steps up to and including `end` go back, one from another, to the old value.
+    for (const end of [at - 1, at, at + 1].filter((n) => steps[n]?.new_value === whole.new_value)) {
+      let first = end
+      while (first > 0 && steps[first].old_value !== whole.old_value && steps[first - 1].new_value === steps[first].old_value) first--
+      if (first === end || first > at || steps[first].old_value !== whole.old_value) continue
+      await db.query(`INSERT INTO gov_change_documents (change_id, document_id) SELECT $2, document_id FROM gov_change_documents WHERE change_id = $1 ON CONFLICT DO NOTHING`, [whole.id, steps[end].id])
+      await db.query(`DELETE FROM gov_changes WHERE id = $1`, [whole.id])
+      return
+    }
+  }
+}
+
+/**
+ * Before a record is merged into another, delete its Changes the other has
+ * too. Two that tell no move of a value are one only when worded alike.
+ */
+export async function dropRepeatedChanges(db, from, to) {
+  const kept = await changesOf(db, to)
+  const goes = await changesOf(db, from)
+  for (const c of goes) {
+    const same = sameChange(kept.filter((k) => c.field || k.description === c.description), c, [...kept, ...goes])
+    if (same) await db.query(`DELETE FROM gov_changes WHERE id = $1`, [c.id])
+  }
 }

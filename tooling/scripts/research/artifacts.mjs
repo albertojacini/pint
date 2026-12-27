@@ -5,7 +5,7 @@
  * app/src/lib/db/schema/knowledge.ts.
  */
 
-import { all, insert, update, isoDay, isDay } from '../db/sql.mjs'
+import { all, insert, update, isoDay, isDay, same } from '../db/sql.mjs'
 import { KIND_OF } from '../inventory/store.mjs'
 
 /** How a table is best drawn. */
@@ -80,6 +80,7 @@ export function checkTable(type, content) {
     if (!PERIODS.some((form) => periods.every((p) => typeof p === 'string' && form.test(p)))) {
       throw new Error('The periods of a series are all years (2024), quarters (2024-Q1), months (2024-01) or days, as text')
     }
+    if (periods.some((p) => p.length === 10 && !isDay(p))) throw new Error('A period of a series is not a day of the calendar')
     if (periods.some((p, i) => i && p <= periods[i - 1])) throw new Error('The periods of a series go from the first to the last, none twice')
   }
 }
@@ -93,11 +94,6 @@ export function checkArtifact({ title, description = null, type, content, as_of,
   if (as_of > new Date().toISOString().slice(0, 10)) throw new Error(`as_of ${as_of} is still to come`)
   checkTable(type, content)
 }
-
-// Values alike, whatever the order of an object's keys (jsonb has its own).
-const stable = (v) =>
-  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v
-const same = (a, b) => JSON.stringify(stable(a ?? null)) === JSON.stringify(stable(b ?? null))
 
 /** Whether two titles name the same Artifact of a record. */
 export const sameTitle = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -164,6 +160,15 @@ export async function writeArtifact(db, record, { payload: proposed, document_id
   if (!existing) await insert(db, 'gov_record_artifacts', { [linkOf(record.table)]: record.row.id, artifact_id: id })
   await db.query(`DELETE FROM kno_artifact_sources WHERE artifact_id = $1`, [id])
   for (const documentId of new Set(documentIds)) await insert(db, 'kno_artifact_sources', { artifact_id: id, document_id: documentId })
+}
+
+/** Before a record is merged into another: of two Artifacts of one title, keep the one with the later data, the survivor's when alike. */
+export async function dropRepeatedArtifacts(db, from, to) {
+  const kept = await artifactsOf(db, to)
+  for (const a of await artifactsOf(db, from)) {
+    const twin = kept.find((k) => sameTitle(k.title, a.title))
+    if (twin) await db.query(`DELETE FROM kno_artifacts WHERE id = $1`, [isoDay(a.as_of) > isoDay(twin.as_of) ? twin.id : a.id])
+  }
 }
 
 /** Delete the Artifacts of a record about to be deleted: only their link would go with it. */

@@ -154,3 +154,35 @@ test('a status that moves the same way twice is two Changes', async () => {
   }
   assert.deepEqual((await changesOf(p)).map((c) => c.new_value), ['suspended', 'active', 'suspended'])
 })
+
+test('a deadline moved in steps is as many Changes as its steps, whichever is applied first', async () => {
+  const doc = await page('Il termine, 2024, è passato al 2026 e poi al 2028.')
+  const step = (date, old_value, new_value) => ({ payload: { kind: 'postponed', date, old_value, new_value, quote: 'è passato al 2026 e poi al 2028' }, document_ids: [doc] })
+  const steps = [step('2023-05-01', '2024-06-30', '2026-06-30'), step('2025-05-01', '2026-06-30', '2028-06-30')]
+  const replace = { operation: 'update', payload: { target_on: '2028-06-30' }, document_ids: [doc] }
+  for (const [title, edits] of [['Viadotto A', [...steps, replace]], ['Viadotto B', [replace, ...steps]]]) {
+    const i = await effort(title, { target_on: '2024-06-30' })
+    await accept((await proposeAll(i, edits)).map((x) => x.id))
+    assert.deepEqual((await changesOf(i)).map((c) => [c.date, c.new_value]), [['2023-05-01', '2026-06-30'], ['2025-05-01', '2028-06-30']], title)
+  }
+})
+
+test('a deadline that moved, moved back and moved again is three Changes; the same move told twice is one', async () => {
+  const i = await effort('Sottopasso')
+  const doc = await page('Il termine è cambiato più volte')
+  const moved = (date, old_value, new_value) => ({ payload: { kind: 'postponed', date, old_value, new_value, quote: 'cambiato più volte' }, document_ids: [doc] })
+  const [a, b] = ['2025-01-01', '2026-01-01']
+  await assert.rejects(proposeAll(i, [moved('2021-01-01', a, b), moved('2021-02-01', a, b)]), /waiting/)
+  await accept((await proposeAll(i, [moved('2021-01-01', a, b), moved('2022-01-01', b, a), moved('2023-01-01', a, b)])).map((x) => x.id))
+  assert.deepEqual((await changesOf(i)).map((c) => c.new_value), [b, a, b])
+})
+
+test('a status applied with days out of order still leaves a Change each time', async () => {
+  const doc = await page('Sospeso e riattivato, in disordine')
+  const p = await thing('Navetta', { status: 'active', ends_on: null })
+  for (const [status, dated] of [['suspended', '2024-06-10'], ['active', '2024-06-01'], ['suspended', '2024-07-01']]) {
+    const [{ id }] = await proposeAll(p, [{ operation: 'status', payload: { status }, document_ids: [doc], dated }])
+    await accept([id])
+  }
+  assert.equal((await changesOf(p)).length, 3)
+})

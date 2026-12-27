@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { one, all, update, insert, inTransaction, inATransaction, isoDay } from '../db/sql.mjs'
+import { one, all, update, insert, inTransaction, inATransaction, isoDay, same } from '../db/sql.mjs'
 import { findEntity, findCategory, linkSources, KIND_OF } from '../inventory/store.mjs'
 import {
   checkQuote,
@@ -134,10 +134,6 @@ async function basisOf(db, entry, { record_table: table, record_id: recordId, id
   return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status, ...(entry.openEnded && { relevance }) }
 }
 
-// Two values alike, objects whatever their keys' order (jsonb orders them its own way).
-const stable = (v) =>
-  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v
-const same = (a, b) => JSON.stringify(stable(a ?? null)) === JSON.stringify(stable(b ?? null))
 const filled = (v) => v !== null && v !== undefined && !(typeof v === 'string' && !v.trim())
 
 // The Gap an approved Pass last had on a record's field, if any.
@@ -387,14 +383,19 @@ const ROW_FIELDS = {
   // a Document says which day it happened.
   changes: {
     needs: ['kind', 'date'],
-    known: (has, c) => {
-      const existing = sameChange(has, c)
-      return !!existing && !(existing.seen && !c.seen)
+    // A Change is found by its change_id, given when its day moved, or by what
+    // it says; `all`: every Change given with it. One seen gets its day, and
+    // one planned becomes actual.
+    known: (has, c, all) => {
+      const existing = has.find((r) => r.id === c.change_id) ?? sameChange(has, c, [...has, ...all])
+      const happened = existing?.type === 'planned' && (c.type ?? 'actual') === 'actual'
+      return !!existing && !(existing.seen && !c.seen) && !happened && !(c.change_id && existing.date !== c.date)
     },
     operation: 'change',
-    payload: (has, { document_id: _, ...c }) => {
-      const existing = sameChange(has, c)
-      return existing ? { change_id: existing.id, date: c.date, seen: false, quote: c.quote } : c
+    payload: (has, { document_id: _, ...c }, all) => {
+      if (c.change_id) return { type: 'actual', seen: false, ...c }
+      const existing = sameChange(has, c, [...has, ...all])
+      return existing ? { change_id: existing.id, date: c.date, type: c.type ?? 'actual', seen: false, quote: c.quote } : c
     },
     told: async (_, has, payload) => {
       const c = { ...has.find((r) => r.id === payload.change_id), ...payload }
@@ -638,7 +639,7 @@ async function recordOutcome(db, { gapId, by, ...given }, { answered = false, ra
 // record already has it.
 const newEntries = (gap, value) =>
   ROW_FIELDS[gap.field]
-    ? value.filter((t) => !ROW_FIELDS[gap.field].known(gap.record.value ?? [], t))
+    ? value.filter((t) => !ROW_FIELDS[gap.field].known(gap.record.value ?? [], t, value))
     : same(gap.record.value, value)
       ? []
       : [value]
@@ -648,7 +649,7 @@ const newEntries = (gap, value) =>
 async function editOf(db, gap, o, entry) {
   const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence, dated: o.dated }
   const rows = ROW_FIELDS[gap.field]
-  if (rows) return { ...base, operation: rows.operation, payload: rows.payload(gap.record.value ?? [], entry), document_ids: documentsOf(o, entry) }
+  if (rows) return { ...base, operation: rows.operation, payload: rows.payload(gap.record.value ?? [], entry, o.value), document_ids: documentsOf(o, entry) }
   // Status has its own operation.
   const operation = gap.field === 'status' ? 'status' : 'update'
   return { ...base, operation, payload: { [gap.field]: entry, ...(await currencyFor(db, gap, o)) }, document_ids: documentsOf(o, o) }

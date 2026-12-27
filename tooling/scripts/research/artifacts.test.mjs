@@ -153,9 +153,11 @@ test('one Artifact per title: a second is refused, waiting or applied', async ()
 test('Artifacts follow their record: to the one it is merged into, or away with it', async () => {
   const [stays, goes] = [await line('Linea 9'), await line('Linea nove')]
   await apply(goes, RIDERS, [await page('Bilancio')])
+  await apply(stays, { ...RIDERS, as_of: '2020-12-31', note: 'Dati più vecchi' }, [await page('Bilancio vecchio')])
   await applyEdit({ operation: 'merge', target_id: stays.id, merge_source_id: goes.id })
-  const [{ id, title }] = await artifactsOf(stays)
-  assert.equal(title, RIDERS.title)
+  const [{ id, title, note }, ...others] = await artifactsOf(stays)
+  // One of a title: the one with the later data.
+  assert.deepEqual([title, note, others], [RIDERS.title, RIDERS.note, []])
   await applyEdit({ operation: 'remove', target_id: stays.id })
   assert.equal((await ctx.db.query(`SELECT 1 FROM kno_artifacts WHERE id = $1`, [id])).rowCount, 0)
 })

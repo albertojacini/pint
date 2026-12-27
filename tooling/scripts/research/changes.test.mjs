@@ -87,11 +87,11 @@ test('the day a Document bears is a day', async () => {
   await assert.rejects(apply(i, { payload: { target_on: '2026-12-31' }, document_ids: [doc], dated: 'marzo 2024' }), /dated "marzo 2024" is not a day/)
 })
 
-test('a merge keeps one of two equal Changes, and every other', async () => {
+test('a merge keeps one of two equal Changes, though dated by two Documents, and every other', async () => {
   const doc = await page('Il ponte aprirà il 31 dicembre 2026')
   const make = (title) => initiative(ctx.db, e, { title, category: 'surface-networks', target_on: '2024-06-30' })
   const [stays, goes] = [await make('Ponte sul Lambro'), await make('Nuovo ponte Lambro')]
-  for (const i of [stays, goes]) await apply(i, { payload: { target_on: '2026-12-31' }, document_ids: [doc], dated: '2024-03-05' })
+  for (const [i, dated] of [[stays, '2024-03-05'], [goes, '2024-03-09']]) await apply(i, { payload: { target_on: '2026-12-31' }, document_ids: [doc], dated })
   await apply(goes, { payload: { target_on: '2027-12-31' }, document_ids: [doc], dated: '2025-03-05' })
 
   await apply(stays, { operation: 'merge', merge_source_id: goes.id })
