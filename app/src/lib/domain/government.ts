@@ -17,3 +17,7 @@ export type InitiativeEffect = (typeof INITIATIVE_EFFECTS)[number]
 // lifecycle date, which the record itself holds.
 export const CHANGE_KINDS = ['step', 'postponed', 'cost', 'status', 'parameter', 'other'] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
+
+// What a Figure is: what was promised, or what is.
+export const FIGURE_STANDINGS = ['intended', 'observed'] as const
+export type FigureStanding = (typeof FIGURE_STANDINGS)[number]

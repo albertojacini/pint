@@ -73,6 +73,16 @@ test("Initiatives are the Entity's, launched by one of its Administrations; ever
   assert.ok(snapshot.initiatives.some((i) => i.targets.length > 0), 'no Initiative has a target: the check proves nothing')
 })
 
+test('Figures come with their record, each a number with a unit and a standing', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const figure of nonEmpty(snapshot[kind].flatMap((r) => r.figures), `Figures of ${kind}`)) {
+      assert.equal(typeof figure.value, 'number')
+      assert.ok(figure.unit, `${figure.label}: no unit`)
+      assert.ok(['intended', 'observed'].includes(figure.standing), `${figure.label}: standing ${figure.standing}`)
+    }
+  }
+})
+
 test('Changes target a record in the snapshot and cite an Event in it; every Event is cited', () => {
   const records = {
     entity: new Set([snapshot.entity.slug]),

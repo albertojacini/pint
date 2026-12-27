@@ -24,9 +24,12 @@ import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { rootCategoryKey } from '@/lib/db/root-category'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
+import { KeyFigures } from '@/components/custom-ui/key-figures'
 import { EvaluationConsole } from '@/components/provisions/evaluation-console'
 import { ChangeProposals } from '@/components/provisions/change-proposals'
 import { getRecordTimeline } from '@/lib/actions/timeline'
+import { getFigures } from '@/lib/actions/figures'
+import { keyFigures } from '@/lib/domain/figures'
 import { getInitiativesByProvision } from '@/lib/actions/initiatives'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
@@ -305,6 +308,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const ti = await getTranslations('initiatives')
   const ts = await getTranslations('recordSources')
   const tt = await getTranslations('timeline')
+  const tf = await getTranslations('figures')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, provisionSlug: provisionUrlSlug } = await params
@@ -325,7 +329,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       icon: provisions.icon,
       rootCategory: rootCategoryKey,
       relevance: provisions.relevance,
-      highlights: provisions.highlights,
       console: provisions.console,
     })
     .from(provisions)
@@ -355,6 +358,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
     )
 
   const timeline = await getRecordTimeline({ provisionId: provisionResult.id })
+  const figures = keyFigures((await getFigures('provision', [provisionResult.id])).get(provisionResult.id) ?? [])
   // Initiatives of any entity that create, change or end this provision
   const provisionInitiatives = await getInitiativesByProvision(provisionResult.id)
 
@@ -418,7 +422,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const provision = {
     ...provisionResult,
     tags: provisionTags,
-    highlights: provisionResult.highlights || { items: [] },
     console: provisionResult.console,
   }
 
@@ -497,6 +500,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                       overdue: initiative.verdict.timing === 'overdue',
                       late: initiative.verdict.timing === 'late',
                       overBudget: initiative.verdict.budget === 'over',
+                      figures: keyFigures(initiative.figures),
                     }}
                   />
                 </Link>
@@ -506,17 +510,10 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
         </SectionL1>
       )}
 
-      {/* Key Data */}
-      {provision.highlights?.items && provision.highlights.items.length > 0 && (
-        <SectionL1 title={t('keyData')}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {provision.highlights.items.map((item, index) => (
-              <div key={index}>
-                <div className="text-xs text-muted-foreground">{item.label}</div>
-                <div className="text-lg font-semibold">{item.value}</div>
-              </div>
-            ))}
-          </div>
+      {/* Key figures */}
+      {figures.length > 0 && (
+        <SectionL1 title={tf('title')}>
+          <KeyFigures figures={figures} />
         </SectionL1>
       )}
 

@@ -15,6 +15,9 @@ export const all = async (db, text, values) => (await db.query(text, values)).ro
 export const isoDay = (v) =>
   v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v
 
+/** Whether a value is a day as YYYY-MM-DD. */
+export const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v))
+
 const quoted = (columns) => columns.map((c) => `"${c}"`).join(', ')
 
 /** The record without its undefined fields. */

@@ -6,6 +6,7 @@ import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
 import type { InitiativeStatus } from '@/lib/domain/government'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
+import { keyFigures } from '@/lib/domain/figures'
 import { InitiativesFilterBar } from '@/components/initiatives/initiatives-filter-bar'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { PageHeader } from '@/components/custom-ui/section'
@@ -82,6 +83,7 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                     overdue: initiative.verdict.timing === 'overdue',
                     late: initiative.verdict.timing === 'late',
                     overBudget: initiative.verdict.budget === 'over',
+                    figures: keyFigures(initiative.figures),
                   }}
                 />
               </Link>

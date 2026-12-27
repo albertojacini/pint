@@ -99,7 +99,6 @@
     "methodology": "Metodologia: ",
     "sources": "Fonti: ",
     "sourceDocument": "Documento sorgente",
-    "keyData": "Dati chiave",
     "description": "Descrizione",
     "analysis": "Analisi",
     "changeProposals": "Proposte di Modifica",
@@ -172,6 +171,10 @@
     "timelineDue": "previsto per il {year}",
     "timelineDelivered": "completato nel {year}",
     "timelineDropped": "abbandonato nel {year}"
+  },
+  "figures": {
+    "title": "Dati chiave",
+    "asOf": "al {day}"
   },
   "timeline": {
     "title": "Cronologia",

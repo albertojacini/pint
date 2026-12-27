@@ -5,16 +5,17 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Six operations: `create` (the record of a Candidate the Inventory
+ * Seven operations: `create` (the record of a Candidate the Inventory
  * accepted), and, on a record that exists, `update`, `status`, `merge`,
- * `remove` and `target` (one of an Initiative's targets). The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * `remove`, `target` (one of an Initiative's targets) and `figure` (one of
+ * its Figures, figures.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
  * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
  * Every function takes `db`, a connected pg client (../db/target.mjs).
  */
 
-import { one, all, insert, update, inTransaction, isoDay } from '../db/sql.mjs'
+import { one, all, insert, update, inTransaction, isoDay, isDay } from '../db/sql.mjs'
 import {
   linkRecordDocuments,
   linkSources,
@@ -26,6 +27,7 @@ import {
   TAGLINE_MAX,
 } from '../inventory/store.mjs'
 import { checkIcon, iconWarnings } from './icons.mjs'
+import { figurePayload, figureNeedsNoDocument, writeFigure } from './figures.mjs'
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -164,7 +166,7 @@ async function targetOf(db, { target_id, candidate }) {
 async function checkDocuments(db, operation, ids = [], payload = {}) {
   const judgedOnly = operation === 'update' && Object.keys(payload).length && Object.keys(payload).every((f) => JUDGED.includes(f))
   // A target added or changed is read in a Document; one removed was never right.
-  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null)
+  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null) || (operation === 'figure' && !figureNeedsNoDocument(payload))
   if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
@@ -199,8 +201,6 @@ const DAYS = ['starts_on', 'ends_on', 'started_on', 'target_on', 'ended_on', 'fi
 
 /** The costs an update may set on an Initiative: whole units of its currency. */
 export const COSTS = ['planned_cost', 'actual_cost']
-
-const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v))
 
 // A description is 2 to 4 plain sentences (the Enrichment skill's read step):
 // held to this many characters.
@@ -339,7 +339,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  if (!['update', 'status', 'merge', 'remove', 'target'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove or target`)
+  if (!['update', 'status', 'merge', 'remove', 'target', 'figure'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove, target or figure`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
 
@@ -351,6 +351,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
   }
 
   if (operation === 'target') return { ...stored, payload: (await targetPayload(db, target, payload)).payload }
+
+  if (operation === 'figure') return { ...stored, payload: (await figurePayload(db, target, payload, { documentIds: document_ids })).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -419,6 +421,11 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     the effect of one it has, or, effect null, removes it. Refused when it
  *     writes nothing or another target Edit of the pair waits. document_ids
  *     required, except to remove.
+ *   - figure: one Figure of the record, on both kinds: payload { label, value,
+ *     unit, standing, day?, position?, quote } adds it, with figure_id
+ *     corrects it, { figure_id, value: null } removes it (figurePayload,
+ *     figures.mjs). The first of document_ids is the one the quote is in;
+ *     required, except to remove a Figure or only move its position.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;
@@ -677,6 +684,9 @@ async function writeOnRecord(db, edit) {
     if (payload.effect === null) await db.query(`DELETE FROM gov_initiative_provisions WHERE id = $1`, [existing.id])
     else if (existing) await update(db, 'gov_initiative_provisions', existing.id, { effect: payload.effect })
     else await insert(db, 'gov_initiative_provisions', { initiative_id: found.row.id, ...payload })
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation === 'figure') {
+    await writeFigure(db, found, edit)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)

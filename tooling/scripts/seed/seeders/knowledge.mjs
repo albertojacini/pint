@@ -1,7 +1,7 @@
 /**
  * Knowledge Domain Seeder
  * Seeds knowledge subsystem: publishers, documents, artifacts, and their relationships,
- * and the Documents Provisions and Initiatives were found in (gov_record_documents)
+ * the Documents Provisions and Initiatives were found in (gov_record_documents), and their Figures
  * Dependencies: provisions and initiatives
  */
 
@@ -20,6 +20,7 @@ import { hasData, insertQuery } from '../utils/db-helpers.mjs'
 export async function seedKnowledge(client, _supabase, idMaps) {
   // Load data dynamically
   const { sourcePublishers, sourceDocuments, artifacts } = await loadData('knowledge-data.mjs')
+  const { figures } = await loadData('figures-data.mjs')
 
   // ===== SOURCE PUBLISHERS =====
   logger.startSection('source publishers')
@@ -152,6 +153,34 @@ export async function seedKnowledge(client, _supabase, idMaps) {
     }
 
     logger.endSection('source documents', documentsCount)
+  }
+
+  // ===== FIGURES =====
+  logger.startSection('figures')
+
+  if (await hasData(client, 'gov_figures')) {
+    logger.skipSection('Figures')
+  } else {
+    for (const figure of figures) {
+      await insertQuery(client, {
+        table: 'gov_figures',
+        columns: ['id', 'provision_id', 'initiative_id', 'label', 'value', 'unit', 'standing', 'day', 'position', 'document_id'],
+        values: [
+          generateUUID(),
+          figure.provision ? idMaps.lookup('provisions', figure.provision) : null,
+          figure.initiative ? idMaps.lookup('initiatives', figure.initiative) : null,
+          figure.label,
+          figure.value,
+          figure.unit,
+          figure.standing,
+          figure.day ?? null,
+          figure.position,
+          figure.document ? idMaps.lookup('documents', figure.document) : null,
+        ],
+      })
+    }
+
+    logger.endSection('figures', figures.length)
   }
 
   // ===== ARTIFACTS =====

@@ -20,6 +20,7 @@ export {
   initiatives,
   initiativeProvisions,
   recordDocuments,
+  figures,
   changes,
 } from './government'
 

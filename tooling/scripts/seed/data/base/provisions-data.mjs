@@ -15,7 +15,7 @@
  * - category: the key of its Category in the tree
  *   (tooling/scripts/categories/tree.mjs). Optional.
  * - Sources (gov_record_documents) are given on the Documents, in
- *   knowledge-data.mjs.
+ *   knowledge-data.mjs; Figures in figures-data.mjs.
  *
  * These are sample fixtures for development. They are not kept true: real
  * Provisions are researched by the Inventory and written to prod through
@@ -33,12 +33,6 @@ export const provisions = [
       'Il Comune di Milano detiene partecipazioni azionarie in diverse società che operano in settori strategici per la città, tra cui trasporto pubblico, energia, aeroporti e servizi idrici. Le partecipazioni rappresentano uno strumento di governance attraverso cui il Comune esercita controllo diretto o influenza significativa sulla fornitura di servizi pubblici essenziali.',
     types: ['ownership'],
     status: 'active',
-    highlights: {
-      items: [
-        { label: 'Società partecipate', value: '25+' },
-        { label: 'Valore stimato', value: '€3,5B' },
-      ],
-    },
   },
   {
     entity: 'Comune di Milano',
@@ -66,13 +60,6 @@ export const provisions = [
 **Quali alternative?** Modello concessione (come Londra), misto pubblico-privato (come Parigi), o privatizzazione totale (rara per trasporto urbano).`,
     types: ['ownership'],
     status: 'active',
-    highlights: {
-      items: [
-        { label: 'Ownership', value: '100%' },
-        { label: 'Asset Type', value: 'Public Transport' },
-        { label: 'Service Area', value: '96 Municipalities' },
-      ],
-    },
     console: {
       effectiveness: {
         type: 'score',
@@ -222,15 +209,6 @@ export const provisions = [
     types: ['taxation'],
     status: 'active',
     idea: 'Urban congestion charge',
-    highlights: {
-      items: [
-        { label: 'Estensione Area B', value: '128 km²' },
-        { label: 'Tariffa Area C', value: '€5' },
-        { label: 'Entrate Annuali', value: '€30M' },
-        { label: 'Riduzione PM10 (4 anni)', value: '-50%' },
-        { label: 'Varchi Elettronici', value: '43' },
-      ],
-    },
     console: {
       effectiveness: {
         type: 'score',
@@ -383,12 +361,6 @@ export const provisions = [
     category: 'metro',
     types: ['infrastructure'],
     status: 'active',
-    highlights: {
-      items: [
-        { label: 'Linee', value: '5' },
-        { label: 'Tracciato', value: '110+ km' },
-      ],
-    },
   },
   // --- Hosted happenings: the dates are the days of the happening itself ---
   {
@@ -402,14 +374,6 @@ export const provisions = [
     status: 'ended',
     startsOn: '2026-02-06',
     endsOn: '2026-02-22',
-    highlights: {
-      items: [
-        { label: 'Durata', value: '6-22 Feb 2026' },
-        { label: 'Budget organizzativo', value: '€1,5B' },
-        { label: 'Opere connesse', value: '€3B+' },
-        { label: 'Sedi gara', value: '14' },
-      ],
-    },
   },
   {
     entity: 'Comune di Milano',
@@ -422,13 +386,6 @@ export const provisions = [
     status: 'ended',
     startsOn: '2015-05-01',
     endsOn: '2015-10-31',
-    highlights: {
-      items: [
-        { label: 'Visitatori', value: '21,5M' },
-        { label: 'Paesi partecipanti', value: '145' },
-        { label: 'Investimenti', value: '€14B' },
-      ],
-    },
   },
   {
     entity: 'Comune di Milano',
@@ -441,12 +398,6 @@ export const provisions = [
     status: 'ended',
     startsOn: '2021-09-30',
     endsOn: '2021-10-02',
-    highlights: {
-      items: [
-        { label: 'Paesi', value: '50+' },
-        { label: 'Giovani delegati', value: '400' },
-      ],
-    },
   },
   {
     entity: 'Comune di Milano',
@@ -459,13 +410,6 @@ export const provisions = [
     status: 'ended',
     startsOn: '2026-03-06',
     endsOn: '2026-03-15',
-    highlights: {
-      items: [
-        { label: 'Atleti', value: '~700' },
-        { label: 'Paesi', value: '45' },
-        { label: 'Discipline', value: '6' },
-      ],
-    },
   },
   {
     entity: 'Comune di Milano',
@@ -495,13 +439,6 @@ export const provisions = [
 **Cosa manca?** Studio impatto flussi pedonali, dati monitoraggio livelli rumore, analisi economica effetti su attività vicine.`,
     types: ['regulation'],
     status: 'active',
-    highlights: {
-      items: [
-        { label: 'Permit Duration', value: '1-3 Years' },
-        { label: 'Monthly Fee', value: '€15-30/m²' },
-        { label: 'Minimum Clearance', value: '1.5m' },
-      ],
-    },
     console: {
       effectiveness: {
         type: 'score',

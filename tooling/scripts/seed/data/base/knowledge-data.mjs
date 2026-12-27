@@ -115,6 +115,16 @@ export const sourceDocuments = [
   },
   {
     publisher: 'Comune di Milano',
+    title: 'Piano Quartieri: le piazze',
+    url: 'https://www.comune.milano.it/aree-tematiche/quartieri/piano-quartieri',
+    document_type: 'html',
+    fetchedOn: '2026-12-11',
+    obtained: 'fetched',
+    text: 'Il Piano Quartieri prevedeva la riqualificazione di 15 piazze entro il 2028. Il programma aggiornato ne prevede 12 entro giugno 2029.',
+    sources: { initiatives: ['Piano Quartieri 2026-2028'] },
+  },
+  {
+    publisher: 'Comune di Milano',
     title: 'ATM Annual Report 2023',
     url: 'https://www.atm.it/it/AziendaGruppo/Bilancio/Documents/2023/ATM_Bilancio_2023.pdf',
     document_type: 'report',

@@ -1,5 +1,7 @@
 import type { InitiativeStatus } from '@/lib/domain/government'
 import { cn } from '@/lib/cn'
+import { KeyFigures } from '@/components/custom-ui/key-figures'
+import type { Figure } from '@/lib/domain/figures'
 import { getStorageUrl } from '@/lib/storage'
 
 // What a card needs to know about an initiative. Labels arrive already
@@ -14,6 +16,8 @@ export interface InitiativeCardData {
   overdue?: boolean // open, past its deadline
   late?: boolean // delivered after it
   overBudget?: boolean
+  // Its key figures, in the order shown: the row takes the first few
+  figures?: Figure[]
 }
 
 interface VerdictLabels {
@@ -99,6 +103,8 @@ export function InitiativeRow({ initiative, labels, className }: InitiativeRowPr
           {facts && marksOf(initiative, labels).length > 0 && ' · '}
           <Verdict initiative={initiative} labels={labels} />
         </p>
+        {/* The row is inside a link to the Initiative: its sources are named, not linked */}
+        <KeyFigures figures={initiative.figures ?? []} compact linked={false} className="mt-1 sm:grid-cols-4" />
       </div>
     </div>
   )

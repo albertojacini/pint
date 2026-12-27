@@ -99,7 +99,6 @@
     "methodology": "Methodology: ",
     "sources": "Sources: ",
     "sourceDocument": "Source document",
-    "keyData": "Key Data",
     "description": "Description",
     "analysis": "Analysis",
     "changeProposals": "Change Proposals",
@@ -172,6 +171,10 @@
     "timelineDue": "due {year}",
     "timelineDelivered": "delivered {year}",
     "timelineDropped": "dropped {year}"
+  },
+  "figures": {
+    "title": "Key figures",
+    "asOf": "as of {day}"
   },
   "timeline": {
     "title": "Timeline",

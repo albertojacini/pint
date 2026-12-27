@@ -21,7 +21,7 @@ The subagent returns, for each open read Gap of the record, one JSON outcome as 
 - **actual_cost** (Initiative): only when a Document states money spent, or the final cost; a budget, a tender's base or an award is not spent money.
 - Costs come in euros: give `"currency": "XXX"` next to the value only for another currency.
 - **targets** (Initiative): the Provisions it creates, changes or ends, each with its effect (`creates`, `changes`, `ends`) and the exact words that show it. A target may be another Entity's Provision (a metro line extended into the next city). Only a Provision that exists: one the Inventory has not accepted is not a target yet; say so in a Gap waiting for an answer.
-- **description**: composed, not quoted. 2 to 4 sentences, plain and factual: what it is, for whom, where, since when. Every claim backed by the Documents cited, in the Entity's language (Italian for Milano), no judgement, no figure that is not also in a structured field. At most 600 characters.
+- **description**: composed, not quoted. 2 to 4 sentences, plain and factual: what it is, for whom, where, since when. Every claim backed by the Documents cited, in the Entity's language (Italian for Milano), no judgement, no figure that is not also in a structured field: a date, a cost, or one of the record's Figures (`figures` in the brief). At most 600 characters.
 
 ## Recording
 

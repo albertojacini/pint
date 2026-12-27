@@ -788,16 +788,26 @@ export async function rankedRelevance(db, pass, gaps) {
 // Finding and reading
 // ============================================================================
 
+// A record's Figures, in display order.
+const figuresOf = (db, table, recordId) =>
+  all(
+    db,
+    `SELECT id, label, value::float8 AS value, unit, standing, day::text FROM gov_figures
+     WHERE ${KIND_OF[table]}_id = $1 ORDER BY position, label, standing, day`,
+    [recordId]
+  )
+
 /**
  * Everything the reader of one record needs, from the store alone: the
- * record; its Gaps in the Pass; where to look, in order: `documents`, the
+ * record; its `figures` (label, value, unit, standing, day), in display
+ * order; its Gaps in the Pass; where to look, in order: `documents`, the
  * Documents already linked to it (its sources), then `own_sites`, the hosts
  * its Entity declared its own in its Sweeps, then the web; `consulted_before`,
  * where an earlier Pass looked for the same fields and did not find them (a
  * repeated Pass reads those Documents again only when they have changed);
  * and `collected`, the Documents the Pass collected for its Gaps so far.
  * @param {{ passId: string, recordId: string }} options
- * @returns {{ record, gaps: object[], documents: object[], own_sites: string[],
+ * @returns {{ record, figures: object[], gaps: object[], documents: object[], own_sites: string[],
  *   consulted_before: object[], collected: object[] }}  each Document as
  *   describeDocument (../documents/store.mjs: publisher, own, tier);
  *   consulted_before with `fields`, those it was consulted for, and `newer`,
@@ -842,6 +852,7 @@ export async function recordBrief(db, { passId, recordId }) {
   )
   return {
     record,
+    figures: await figuresOf(db, table, recordId),
     gaps,
     documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
     consulted_before: await Promise.all(

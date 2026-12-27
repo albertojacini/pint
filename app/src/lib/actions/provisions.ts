@@ -5,6 +5,8 @@ import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs
 import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
 import type { ProvisionStatus } from '@/lib/domain/government'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
+import { keyFigures, type Figure } from '@/lib/domain/figures'
+import { getFigures } from '@/lib/actions/figures'
 import { rootCategoryKey } from '@/lib/db/root-category'
 import { categoryAndBelow, getCategoryTree } from '@/lib/actions/categories'
 import {
@@ -49,7 +51,7 @@ export type ProvisionWithTags = {
   relevance: number | null
   ideaId: string | null
   ideaTitle: string | null
-  highlights: { items: Array<{ label: string; value: string }> } | null
+  keyFigures: Figure[]
   tags: Tag[]
 }
 
@@ -104,7 +106,6 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
       relevance: provisions.relevance,
       ideaId: ideas.id,
       ideaTitle: ideas.title,
-      highlights: provisions.highlights,
     })
     .from(provisions)
     .leftJoin(ideas, eq(provisions.ideaId, ideas.id))
@@ -148,7 +149,7 @@ export async function getProvisionById(provisionId: string): Promise<ProvisionWi
     relevance: provision.relevance,
     ideaId: provision.ideaId,
     ideaTitle: provision.ideaTitle,
-    highlights: provision.highlights as { items: Array<{ label: string; value: string }> } | null,
+    keyFigures: keyFigures((await getFigures('provision', [provisionId])).get(provisionId) ?? []),
     tags: provisionTags.map(t => ({
       id: t.tagId,
       name: t.tagName,
@@ -258,7 +259,6 @@ export async function getFilteredProvisions(
       relevance: provisions.relevance,
       ideaId: ideas.id,
       ideaTitle: ideas.title,
-      highlights: provisions.highlights,
     })
     .from(provisions)
     .leftJoin(ideas, eq(provisions.ideaId, ideas.id))
@@ -296,6 +296,7 @@ export async function getFilteredProvisions(
   // Fetch types for all provisions
   const provisionIds = provisionResults.map(p => p.id)
   const typesByProvision = await getProvisionTypes(provisionIds)
+  const figuresByProvision = await getFigures('provision', provisionIds)
 
   // Fetch tags for all provisions
   const provisionTags = await db
@@ -342,7 +343,7 @@ export async function getFilteredProvisions(
     relevance: p.relevance,
     ideaId: p.ideaId,
     ideaTitle: p.ideaTitle,
-    highlights: p.highlights as { items: Array<{ label: string; value: string }> } | null,
+    keyFigures: keyFigures(figuresByProvision.get(p.id) ?? []),
     tags: tagsByProvision[p.id] || []
   }))
 }

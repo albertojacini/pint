@@ -54,12 +54,22 @@ Commands
                  { "provision_id", "effect" }, effect creates, changes or
                  ends adds the target or changes its effect; null removes
                  it. The Provision may be another Entity's.
-      update, status, merge, remove, target: the record is target_id, or the record of
+        figure   one Figure of a record: payload { "label" (at most 5 words),
+                 "value" (a number), "unit", "standing" (intended | observed),
+                 "day" (YYYY-MM-DD: as of, for observed; due, for intended,
+                 optional), "position"? (0 is shown first), "quote" }, the
+                 quote being in the first of document_ids. With "figure_id" it
+                 corrects that Figure, giving only what changes;
+                 { "figure_id", "position" } moves its label, and
+                 { "figure_id", "value": null } removes it, with no Document.
+                 One Figure per label, standing and day: a newer one is added,
+                 and the older stays. One label has one unit.
+      update, status, merge, remove, target, figure: the record is target_id, or the record of
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
       document_ids: the Documents that show the change; required on update,
-        status and target, except an update that sets only icon or relevance and a target
-        removed. Applied, they
+        status, target and figure, except an update that sets only icon or
+        relevance, a target or a Figure removed, and a Figure moved. Applied, they
         become sources of the record.
       dated: the day the Document bears (YYYY-MM-DD), when it bears one.
         Applying an Edit that replaces a filled status, target_on,

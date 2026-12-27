@@ -12,6 +12,8 @@ import {
 import { and, asc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
+import { getFigures } from '@/lib/actions/figures'
+import type { Figure } from '@/lib/domain/figures'
 import { categoryAndBelow, getCategoryTree } from '@/lib/actions/categories'
 import {
   countByCategory,
@@ -66,6 +68,8 @@ export type InitiativeSummary = {
     effect: InitiativeEffect
     entity: { id: string; slug: string }
   }>
+  // Every Figure of it, in display order
+  figures: Figure[]
   verdict: DeliveryVerdict
 }
 
@@ -353,6 +357,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
 
   const today = toIsoDate(new Date())
   const deliveryChanges = await loadDeliveryChanges(rows.map((row) => row.id))
+  const figures = await getFigures('initiative', rows.map((row) => row.id))
 
   return rows.map((row) => {
     const launchedBy = terms.find((a) => a.id === row.administrationId) ?? null
@@ -388,6 +393,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
           effect: t.effect,
           entity: { id: t.entityId, slug: t.entitySlug },
         })),
+      figures: figures.get(row.id) ?? [],
       verdict: getDeliveryVerdict(row, deliveryChanges.get(row.id) ?? [], today),
     }
   })

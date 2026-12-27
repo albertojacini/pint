@@ -7,12 +7,14 @@ import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
+import { KeyFigures } from '@/components/custom-ui/key-figures'
 import { RecordSources } from '@/components/sources/record-sources'
 import { InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
 import { slipFacts } from '@/components/initiatives/slip'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
 import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getRecordSources } from '@/lib/actions/sources'
+import { keyFigures } from '@/lib/domain/figures'
 import { getStorageUrl } from '@/lib/storage'
 import { parseUrlSlug, entityPath, idStartsWith, provisionPath } from '@/lib/utils'
 
@@ -28,6 +30,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const ti = await getTranslations('initiatives')
   const ts = await getTranslations('recordSources')
   const tt = await getTranslations('timeline')
+  const tf = await getTranslations('figures')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, initiativeSlug } = await params
@@ -43,6 +46,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
 
   const sources = await getRecordSources({ initiativeId: initiative.id })
   const timeline = await getRecordTimeline({ initiativeId: initiative.id })
+  const figures = keyFigures(initiative.figures)
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
   const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })
 
@@ -89,6 +93,12 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
           </div>
         </div>
       </div>
+
+      {figures.length > 0 && (
+        <SectionL1 title={tf('title')}>
+          <KeyFigures figures={figures} />
+        </SectionL1>
+      )}
 
       {initiative.description && (
         <SectionL1 title={ti('description')}>

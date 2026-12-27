@@ -186,7 +186,7 @@ function Provisions() {
                 relevance: null,
                 ideaId: null,
                 ideaTitle: null,
-                highlights: null,
+                keyFigures: [],
                 tags: [],
               }}
               entity={{ id: entity.id, slug: entity.slug }}
@@ -265,7 +265,7 @@ function Provision() {
       )}
 
       {provision.highlights.length > 0 && (
-        <SectionL1 title={t('keyData')}>
+        <SectionL1 title="Dati chiave">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             {provision.highlights.map((item) => (
               <div key={item.label}>

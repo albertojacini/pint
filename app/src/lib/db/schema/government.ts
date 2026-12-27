@@ -7,7 +7,9 @@ import {
   date,
   integer,
   bigint,
+  numeric,
   boolean,
+  unique,
   uniqueIndex,
   index,
   jsonb,
@@ -24,6 +26,7 @@ import {
   INITIATIVE_STATUSES,
   INITIATIVE_EFFECTS,
   CHANGE_KINDS,
+  FIGURE_STANDINGS,
 } from '../../domain/government'
 
 // ============================================================================
@@ -349,7 +352,8 @@ export const provisions = pgTable('gov_provisions', {
   // FORMAT: Single paragraph, no headers. Use **bold** for key concepts/names,
   // *italics* for values and specifics (amounts, percentages, place names).
   // CONTENT: What it is, how it works, historical context, objectives, key results.
-  // Keep data-rich with specific numbers. ~100-150 words.
+  // A number in it is also in a structured field: a column, or one of the
+  // Provision's Figures (gov_figures). ~100-150 words.
   // NOTE: This is descriptive (WHAT), not evaluative (HOW WELL) - use analysis for evaluation.
   description: text('description'),
   // icon: how the Provision is drawn at 16-96px, as a spec built from the
@@ -395,12 +399,6 @@ export const provisions = pgTable('gov_provisions', {
   // **How does it compare?** **What's changing?** **What do citizens say?**
   // **What's debated?** **Should it be changed/removed?** **What are the alternatives?**
   analysis: text('analysis'),
-  // highlights: Key facts extracted from artifacts for the provision card/header.
-  // Shows at-a-glance metrics (e.g., "Tariffa: €7.50", "Veicoli/giorno: 95.000").
-  highlights: jsonb('highlights')
-    .$type<{ items: Array<{ label: string; value: string }> }>()
-    .default({ items: [] })
-    .notNull(),
   // console: Widget-based evaluation dashboard for the provision detail header.
   // Aggregates analysis from multiple sources into typed widgets (score, impact,
   // financial, sentiment, etc.). All widgets optional. See EvaluationSummary type.
@@ -589,6 +587,53 @@ export const recordDocuments = pgTable(
       .where(sql`${table.initiativeId} IS NOT NULL`),
     index('idx_gov_record_documents_document_id').on(table.documentId),
     check('gov_record_documents_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
+  ]
+)
+
+// ============================================================================
+// FIGURES
+// ============================================================================
+// Domain definition: "Figure" in GLOSSARY.md. One row per record, label,
+// standing and day: a newer Figure of a label is another row, and the older
+// stays. Written only by applying `figure` Edits
+// (tooling/scripts/research/figures.mjs). A record's key figures, the latest
+// observed one per label, are picked by keyFigures (lib/domain/figures.ts).
+export const figures = pgTable(
+  'gov_figures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // The record: a Provision or an Initiative, exactly one.
+    provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    // What is counted, in the Entity's language, at most a few words
+    // ("Biglietto ordinario", "Stazioni"). The same label pairs what was
+    // promised with what is, and one day's number with the next.
+    label: text('label').notNull(),
+    value: numeric('value', { mode: 'number' }).notNull(),
+    // As shown after the number ("€", "km", "stazioni"). One per label.
+    unit: text('unit').notNull(),
+    // intended: what was promised; observed: what is.
+    standing: text('standing', { enum: FIGURE_STANDINGS }).notNull(),
+    // The day it refers to: as of, for an observed one (always there); due,
+    // for an intended one, null when none is stated.
+    day: date('day'),
+    // The place of its label among the record's, 0 first; the same on every
+    // Figure of the label.
+    position: integer('position').notNull(),
+    // The Document it was read in.
+    documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique('gov_figures_unique')
+      .on(table.provisionId, table.initiativeId, table.label, table.standing, table.day)
+      .nullsNotDistinct(),
+    index('idx_gov_figures_initiative_id').on(table.initiativeId),
+    index('idx_gov_figures_document_id').on(table.documentId),
+    check('gov_figures_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
+    check('gov_figures_standing_check', sql`${table.standing} IN ('intended', 'observed')`),
+    check('gov_figures_observed_on_a_day', sql`${table.standing} = 'intended' OR ${table.day} IS NOT NULL`),
   ]
 )
 

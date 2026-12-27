@@ -44,6 +44,10 @@ A label for the kind of Provision (e.g. regulation, ownership stake, hosting). A
 One dated point in the life of a Provision, Initiative, Entity or Administration, either actual (it happened) or planned (announced for the future). On a Provision it is a modification of its terms (a fare, the hours, the area covered): any difference in a Provision between two dates is explained by its Changes. On an Initiative it is a step in the effort (an approval, funding granted, a tender awarded) or a move of its deadline or its cost. One that moves a value says the old and the new one. The days that open and close a record (first named, started, due, ended) belong to the record and are never Changes; together with its Changes they are its timeline. When no Document says which day a Change happened, it is dated by the day Pint saw it, and says so. A Change can name the Initiative that produced it.
 _Avoid_: Update, revision
 
+**Figure**:
+One number with a unit about a Provision or an Initiative, under a short label (a fare, the stations, the homes): either observed, what is as of a day, or intended, what was promised, with the day it is due when one is stated. A newer Figure of the same label never replaces the older: together they are its short history. An intended and an observed Figure of one label say what was promised and what came of it. The latest observed ones are the record's key figures. It is particular to its record and never made for comparing Entities: that is a Measurable.
+_Avoid_: Highlight, statistic, metric, parameter
+
 **Event**:
 Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). A Change can cite the Event that records it.
 _Avoid_: News, happening
@@ -141,7 +145,7 @@ One field of one record that a Pass sets out to fill, because it is empty or out
 _Avoid_: Missing field, hole, todo
 
 **Edit**:
-One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets or one of a record's Figures), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
 
 ### Participation
