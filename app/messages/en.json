@@ -92,8 +92,6 @@
     "noProvisionsFound": "No services found matching your filters.",
     "sources": "Sources: ",
     "description": "Description",
-    "analysis": "Analysis",
-    "changeProposals": "Change Proposals",
     "dataAndArtifacts": "Data & Artifacts",
     "performanceComparison": "Performance & Comparison",
     "goalsAchievements": "Goals & Achievements",

@@ -22,8 +22,6 @@ import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { KeyFigures } from '@/components/custom-ui/key-figures'
 import { ArtifactView } from '@/components/custom-ui/artifact-view'
-import { EvaluationConsole } from '@/components/provisions/evaluation-console'
-import { ChangeProposals } from '@/components/provisions/change-proposals'
 import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getFigures } from '@/lib/actions/figures'
 import { getArtifacts } from '@/lib/actions/artifacts'
@@ -69,11 +67,9 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       slug: provisions.slug,
       description: provisions.description,
       tagline: provisions.tagline,
-      analysis: provisions.analysis,
       icon: provisions.icon,
       rootCategory: rootCategoryKey,
       relevance: provisions.relevance,
-      console: provisions.console,
     })
     .from(provisions)
     .where(idStartsWith(provisions.id, provisionIdPrefix))
@@ -115,7 +111,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const provision = {
     ...provisionResult,
     tags: provisionTags,
-    console: provisionResult.console,
   }
 
   const visibleTags = provision.tags.filter(
@@ -159,9 +154,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
           </div>
         </div>
       </div>
-
-      {/* Evaluation Console */}
-      <EvaluationConsole data={provision.console} />
 
       {/* Initiatives that target this provision */}
       {provisionInitiatives.length > 0 && (
@@ -211,20 +203,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       {provision.description && (
         <SectionL1 title={t('description')}>
           <MarkdownContent content={provision.description} />
-        </SectionL1>
-      )}
-
-      {/* Analysis */}
-      {provision.analysis && (
-        <SectionL1 title={t('analysis')}>
-          <MarkdownContent content={provision.analysis} />
-        </SectionL1>
-      )}
-
-      {/* Change Proposals */}
-      {provision.console?.proposals && provision.console.proposals.items.length > 0 && (
-        <SectionL1 title={t('changeProposals')}>
-          <ChangeProposals data={provision.console.proposals} />
         </SectionL1>
       )}
 

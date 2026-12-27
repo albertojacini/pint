@@ -80,7 +80,7 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_provisions',
-        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'analysis', 'console', 'starts_on', 'ends_on', 'category_id'],
+        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'starts_on', 'ends_on', 'category_id'],
         values: [
           id,
           entityId,
@@ -91,8 +91,6 @@ export async function seedProvisions(client, supabase, idMaps) {
           provision.status ?? null,
           provision.relevance || null,
           ideaId,
-          provision.analysis || null,
-          provision.console ? JSON.stringify(provision.console) : null,
           provision.startsOn || null,
           provision.endsOn || null,
           provision.category ? idMaps.lookup('categoryKeys', provision.category) : null,
