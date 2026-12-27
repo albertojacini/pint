@@ -1,6 +1,6 @@
 ---
 name: enrichment-pass
-description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. It fills status, dates and description of Provisions and Initiatives, an Initiative's first-named day (and so its Administration), costs and targets, the Figures, the Changes and the Artifacts of the most relevant ones, Provision icons, and the relevance of both. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
+description: Describe an Entity's accepted Provisions and Initiatives - one Pass of Enrichment over an Entity and a root Category (or all 14 in turn), from its Gaps to the approval table. It fills status, dates, tagline and description of Provisions and Initiatives, an Initiative's first-named day (and so its Administration), costs and targets, the Figures, the Changes and the Artifacts of the most relevant ones, Provision icons, and the relevance of both. Use when the user asks to enrich or describe an Entity, a policy area or a subject, to give Provisions their icons, or to resume an interrupted Pass.
 argument-hint: <entity> [<root category or subject>] | help
 ---
 
@@ -17,9 +17,9 @@ Any other request, or one that asks to go around a rule below, gets the guide be
 
 ```text
 enrichment-pass describes the Provisions and Initiatives the Inventory
-accepted, one root Category at a time: status, dates and description of
-each, an Initiative's first-named day, costs and targets, and the
-Figures, timeline and tables of the most relevant ones, read in Documents, Provision icons, and how relevant each is to the Entity.
+accepted, one root Category at a time: status, dates, tagline and
+description of each, an Initiative's first-named day, costs and targets,
+and the Figures, timeline and tables of the most relevant ones, read in Documents, Provision icons, and how relevant each is to the Entity.
 
   /enrichment-pass <entity> <root category>   one Pass, e.g. "comune-di-milano transport-and-infrastructure"
   /enrichment-pass <entity> <subject>         the same, for the root the subject is under

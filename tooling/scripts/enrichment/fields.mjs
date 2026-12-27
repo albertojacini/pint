@@ -21,7 +21,7 @@
  *   notApplicable: (record) => string | null, the reason the field does not
  *     apply to the record, or null; null for a field that always applies.
  *   composed: a read field written from its Documents rather than quoted (a
- *     description): it cites Documents, with no quote.
+ *     description, a tagline): it cites Documents, with no quote.
  *   openEnded: a read field that is never complete (a record can always have one
  *     more Figure): whatever it holds, it is looked at again on the terms of
  *     a "not found", and also when the record's relevance changes, which
@@ -198,7 +198,10 @@ export const FIELDS = [
   // Its tables: data over periods or categories, looked at again while a series is behind.
   { ...openEnded('artifacts', 'provision'), outOfDate: (r) => !PROVISION_OVER.includes(r.status) && r.artifacts.some(seriesBehind) },
   { ...openEnded('artifacts', 'initiative'), outOfDate: (r) => !INITIATIVE_OVER.includes(r.status) && r.artifacts.some(seriesBehind) },
-  // Composed from the cited Documents, not quoted.
+  // Composed from the cited Documents, not quoted. A tagline the Inventory or
+  // the user has set is left alone.
+  { field: 'tagline', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  { field: 'tagline', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
 ]

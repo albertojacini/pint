@@ -133,7 +133,7 @@ The Inventory's judging step: deciding which Mentions name one thing, and giving
 _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 
 **Enrichment**:
-The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets, and on the most relevant records their Figures, Changes and Artifacts. It never decides what counts as one Provision or one Initiative, nor its Category.
+The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates, a tagline where there is none, and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets, and on the most relevant records their Figures, Changes and Artifacts. It never decides what counts as one Provision or one Initiative, nor its Category.
 _Avoid_: Completion, detailing
 
 **Pass**:

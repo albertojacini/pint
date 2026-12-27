@@ -62,7 +62,7 @@ test('a Pass makes a Gap for each read field that is empty, or filled and out of
   const { db, tag, by } = ctx
   const e = await entity(db, tag)
   const icon = { mark: { glyph: 'Bike' } }
-  const full = { description: 'Già descritto.', icon, described: false }
+  const full = { tagline: 'Una riga.', description: 'Già descritto.', icon, described: false }
   // Empty: every read field.
   await provision(db, e, { title: 'A nuova', category: 'cycling', described: false })
   // Ended, in the past: nothing goes out of date.
@@ -82,6 +82,7 @@ test('a Pass makes a Gap for each read field that is empty, or filled and out of
     'A nuova: ends_on',
     'A nuova: starts_on',
     'A nuova: status',
+    'A nuova: tagline',
     'C in corso: ends_on',
     'C in corso: status',
     'D cantiere: ended_on (not-applicable)',
@@ -223,7 +224,7 @@ test("a record's brief says where to look: its Documents, then its Entity's own 
 
     const brief = await recordBrief(db, { passId: pass.id, recordId: p.id })
     assert.equal(brief.record.title, 'Area B')
-    assert.deepEqual(closedFields(brief.gaps).map((g) => g.field).sort(), ['description', 'ends_on', 'icon', 'starts_on', 'status'])
+    assert.deepEqual(closedFields(brief.gaps).map((g) => g.field).sort(), ['description', 'ends_on', 'icon', 'starts_on', 'status', 'tagline'])
     assert.deepEqual(brief.documents.map((d) => [d.id, d.tier, d.own]), [[source.id, 'official', true]])
     assert.deepEqual(brief.own_sites, [`municipio.${tag}.example.test`])
     assert.deepEqual(brief.collected, [])
@@ -254,7 +255,7 @@ test('a repeated Pass with nothing changed proposes nothing: it rechecks only wh
   const { db, tag, by } = ctx
   let p
   const { e, pass, gap } = await passOver(async (made) => {
-    p = await provision(db, made, { title: 'Bikemi', category: 'cycling', described: false, icon: { mark: { glyph: 'Bike' } } })
+    p = await provision(db, made, { title: 'Bikemi', category: 'cycling', tagline: 'Una riga.', described: false, icon: { mark: { glyph: 'Bike' } } })
   })
   const { id: doc } = await document(db, tag, { text: 'BikeMi è il servizio di bike sharing di Milano, attivo dal 2 dicembre 2008.' })
   const read = (field, value, quote) => recordGap(db, { gapId: gap('Bikemi', field).id, by, outcome: 'proposed', confidence: 0.9, value, document_id: doc, quote })
@@ -334,7 +335,7 @@ test("a confirmed value makes its Document a source of the record, as an applied
 
 test('a not found is looked for again when a Document consulted for it has changed; an empty status, on every Pass while the record is not over', async () => {
   const { db, tag, by } = ctx
-  const { e, pass, gap } = await passOver((made) => provision(db, made, { title: 'Navigli', category: 'cycling', described: false, icon: { mark: { glyph: 'Bike' } } }))
+  const { e, pass, gap } = await passOver((made) => provision(db, made, { title: 'Navigli', category: 'cycling', tagline: 'Una riga.', described: false, icon: { mark: { glyph: 'Bike' } } }))
   const { id: doc } = await document(db, tag, { path: 'navigli', text: 'I Navigli sono i canali di Milano.' })
   for (const field of ['status', 'starts_on', 'ends_on', 'description']) {
     await recordGap(db, { gapId: gap('Navigli', field).id, by, outcome: 'not-found', consulted_ids: [doc] })

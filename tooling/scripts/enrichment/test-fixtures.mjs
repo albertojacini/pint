@@ -32,8 +32,8 @@ export async function entity(db, tag, name = 'Borgo') {
 }
 
 // What a described Provision has, so a Pass makes it no read Gap: over, with
-// past days and a description.
-const DESCRIBED = { status: 'ended', starts_on: '2000-01-01', ends_on: '2001-01-01', description: 'Descritta.' }
+// past days, a tagline and a description.
+const DESCRIBED = { status: 'ended', tagline: 'Una riga.', starts_on: '2000-01-01', ends_on: '2001-01-01', description: 'Descritta.' }
 
 /**
  * A Provision of an Entity in a Category (key), as the Inventory would have
@@ -56,9 +56,9 @@ export async function provision(db, entityRow, { title, category, icon = null, i
   ).rows[0]
 }
 
-/** An Initiative of an Entity in a Category (key), as the Inventory would have accepted it, with a relevance. @returns its row. */
+/** An Initiative of an Entity in a Category (key), as the Inventory would have accepted it, with a relevance and a tagline. @returns its row. */
 export async function initiative(db, entityRow, { title, category, status = null, ...given }) {
-  const fields = { relevance: 2, ...given }
+  const fields = { relevance: 2, tagline: 'Una riga.', ...given }
   const c = await findCategory(db, category)
   const slug = `${entityRow.slug}-${title.toLowerCase().replace(/\W+/g, '-')}-${++n}`
   const columns = Object.keys(fields)

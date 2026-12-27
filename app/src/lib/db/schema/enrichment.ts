@@ -92,7 +92,7 @@ export const enrichmentGaps = pgTable(
     documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
     // The Documents looked in: required on not-found.
     consultedIds: uuid('consulted_ids').array().notNull().default(sql`'{}'::uuid[]`),
-    // A composed value (a description): the Documents it is written from, in
+    // A composed value (a description, a tagline): the Documents it is written from, in
     // place of a quote.
     citedIds: uuid('cited_ids').array().notNull().default(sql`'{}'::uuid[]`),
     // What other Documents read for the Gap say, when they disagree with the

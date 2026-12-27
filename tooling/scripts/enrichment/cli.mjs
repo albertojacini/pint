@@ -98,7 +98,8 @@ Commands
                         the other values are kept (superseded); two
                         official Documents of about the same date that
                         disagree make the Gap wait for an answer. A
-                        description gives "cited_ids", the Documents it is
+                        tagline (at most 100 characters) and a description
+                        give "cited_ids", the Documents they are
                         written from, and no quote. A value the record
                         already has is recorded as confirmed, with no Edit;
                         its Documents become sources of the record.
