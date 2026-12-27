@@ -5,6 +5,8 @@ import { entities } from '@/lib/db/schema'
 import { SectionL1 } from '@/components/custom-ui/section'
 import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { OtherNames } from '@/components/custom-ui/other-names'
+import { CheckDay } from '@/components/custom-ui/check-day'
+import { isOver } from '@/lib/domain/government'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
@@ -95,6 +97,10 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
             <OtherNames names={initiative.otherNames} />
             {initiative.tagline && <Lead>{initiative.tagline}</Lead>}
             <InitiativeFacts facts={facts} marks={marks} className="mt-1" />
+            <CheckDay
+              day={initiative.checkedOn}
+              over={isOver({ kind: 'initiative', ...initiative }, new Date().toISOString().slice(0, 10))}
+            />
           </div>
         </div>
       </div>

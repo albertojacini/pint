@@ -17,6 +17,8 @@ import { SectionL1 } from '@/components/custom-ui/section'
 import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/utils'
 import { OtherNames } from '@/components/custom-ui/other-names'
+import { CheckDay } from '@/components/custom-ui/check-day'
+import { isOver } from '@/lib/domain/government'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { rootCategoryKey } from '@/lib/db/root-category'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
@@ -72,6 +74,9 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
       icon: provisions.icon,
       rootCategory: rootCategoryKey,
       relevance: provisions.relevance,
+      status: provisions.status,
+      endsOn: provisions.endsOn,
+      checkedOn: provisions.checkedOn,
     })
     .from(provisions)
     .where(idStartsWith(provisions.id, provisionIdPrefix))
@@ -154,6 +159,10 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
             </div>
             <OtherNames names={provision.otherNames} />
             <Lead>{provision.tagline || 'No description available'}</Lead>
+            <CheckDay
+              day={provision.checkedOn}
+              over={isOver({ kind: 'provision', ...provision }, new Date().toISOString().slice(0, 10))}
+            />
           </div>
         </div>
       </div>

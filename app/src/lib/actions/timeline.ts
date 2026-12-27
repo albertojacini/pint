@@ -3,6 +3,7 @@
 import { db } from '@/lib/db/client'
 import { administrations, changes, initiatives, provisions } from '@/lib/db/schema'
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import { isOver } from '@/lib/domain/government'
 import {
   buildTimeline,
   selectAround,
@@ -95,16 +96,13 @@ export async function getEntityPoints(entityId: string): Promise<{
         ...row,
         kind: 'provision' as const,
         currency: null,
-        over: row.status === 'ended' || (row.endsOn !== null && row.endsOn < today),
+        over: isOver({ kind: 'provision', ...row }, today),
         points: buildTimeline({ kind: 'provision', ...row }, provisionChanges.get(row.id) ?? [], terms, today),
       })),
       ...initiativeRows.map((row) => ({
         ...row,
         kind: 'initiative' as const,
-        over:
-          row.status === 'delivered' ||
-          row.status === 'dropped' ||
-          (row.endedOn !== null && row.endedOn <= today),
+        over: isOver({ kind: 'initiative', ...row }, today),
         points: buildTimeline({ kind: 'initiative', ...row }, initiativeChanges.get(row.id) ?? [], terms, today),
       })),
     ],

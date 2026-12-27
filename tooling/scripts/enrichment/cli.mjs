@@ -23,6 +23,7 @@ import {
   recordRelevance,
   moveRelevance,
   approveRelevance,
+  recordsByCheckDay,
   recordBrief,
   collectDocument,
   supplyDocument,
@@ -71,7 +72,8 @@ Commands
 
   pass approve <pass id>
       Close the Pass. Refused while a Gap has no outcome, or an Edit of the
-      Pass is pending, or approved and not applied.
+      Pass is pending, or approved and not applied. Sets today as the check
+      day of each record all of whose Gaps were settled, none left waiting.
 
   pass coverage --entity <id|slug|name> [--full]
       Each root Category with its last approved Pass and the open one.
@@ -161,6 +163,11 @@ Commands
   relevance approve --pass <id>
       Approve the ranked list: every pending relevance Edit of the Pass. Then
       \`pnpm research edits apply\`.
+
+  record list --entity <id|slug|name> [--full]
+      The Entity's records by check day, never checked first and then the
+      oldest, each with its root Category: which Pass to run next. Those over
+      and checked once come last, as nothing in them goes stale. --full: as JSON.
 
   record brief --pass <id> --record <id>
       What the reader of one record needs: the record, its Figures, its Changes, its Artifacts, its Gaps, and where to
@@ -345,6 +352,13 @@ function coverageAsText(rows) {
   ].join('\n')
 }
 
+function recordsAsText(rows) {
+  const width = Math.max(0, ...rows.map((r) => (r.category?.key ?? 'no Category').length))
+  return rows
+    .map((r) => `${r.checked_on ?? 'never     '}  ${(r.category?.key ?? 'no Category').padEnd(width)}  ${r.title} (${[r.kind, r.status, r.over && 'over'].filter(Boolean).join(', ')})`)
+    .join('\n')
+}
+
 const commands = {
   'pass start': (db, { values, by }) => startPass(db, { entity: values.entity, category: values.category, by }),
   'pass report': async (db, { values, positionals }) => {
@@ -370,6 +384,10 @@ const commands = {
   'relevance record': (db, { values, input, by }) => recordRelevance(db, { passId: values.pass, by, levels: input() }),
   'relevance move': (db, { values, by }) => moveRelevance(db, { passId: values.pass, recordId: values.record, level: Number(values.level), by }),
   'relevance approve': (db, { values, by }) => approveRelevance(db, { passId: values.pass, by }),
+  'record list': async (db, { values }) => {
+    const rows = await recordsByCheckDay(db, { entity: values.entity })
+    return values.full ? rows : recordsAsText(rows)
+  },
   'record brief': (db, { values }) => recordBrief(db, { passId: values.pass, recordId: values.record }),
   'record targets': (db, { values }) => targetOptions(db, { passId: values.pass, entity: values.entity }),
   'documents fetch': (db, { values }) => collectDocument(db, { gapIds: ids(values.gaps), url: values.url, offline: values.offline }),

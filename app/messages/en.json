@@ -334,6 +334,7 @@
   },
   "common": {
     "alsoKnownAs": "Also known as: {names}",
+    "checkedOn": "Last checked: {day}",
     "all": "All",
     "search": "Search",
     "sortBy": "Sort by:",

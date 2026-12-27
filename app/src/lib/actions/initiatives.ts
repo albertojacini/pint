@@ -43,6 +43,8 @@ export type InitiativeSummary = {
   slug: string
   title: string
   otherNames: string[]
+  // The day Pint last looked at it
+  checkedOn: string | null
   tagline: string | null
   description: string | null
   avatarUrl: string | null
@@ -289,6 +291,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       slug: initiatives.slug,
       title: initiatives.title,
       otherNames: initiatives.otherNames,
+      checkedOn: initiatives.checkedOn,
       tagline: initiatives.tagline,
       description: initiatives.description,
       avatarUrl: initiatives.avatarUrl,
@@ -369,6 +372,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       slug: row.slug,
       title: row.title,
       otherNames: row.otherNames,
+      checkedOn: row.checkedOn,
       tagline: row.tagline,
       description: row.description,
       avatarUrl: row.avatarUrl,

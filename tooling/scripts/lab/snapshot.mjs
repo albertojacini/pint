@@ -89,7 +89,7 @@ async function readSnapshot(db, slug) {
       'Provision slug',
       await all(
         db,
-        `SELECT p.slug, p.title, p.other_names AS "otherNames", p.tagline, p.description, c.key AS category, parent.slug AS parent,
+        `SELECT p.slug, p.title, p.other_names AS "otherNames", p.checked_on::text AS "checkedOn", p.tagline, p.description, c.key AS category, parent.slug AS parent,
                 p.status, p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.relevance, p.icon,
                 COALESCE((SELECT array_agg(t.code ORDER BY t.code) FROM gov_provision_type_assocs a
                           JOIN gov_provision_types t ON t.id = a.type_id WHERE a.provision_id = p.id), '{}') AS types,
@@ -122,7 +122,7 @@ async function readSnapshot(db, slug) {
       'Initiative slug',
       await all(
         db,
-        `SELECT i.slug, i.title, i.other_names AS "otherNames", i.tagline, i.description, i.status, i.relevance, c.key AS category,
+        `SELECT i.slug, i.title, i.other_names AS "otherNames", i.checked_on::text AS "checkedOn", i.tagline, i.description, i.status, i.relevance, c.key AS category,
                 a.name AS administration, i.first_named_on::text AS "firstNamedOn",
                 i.started_on::text AS "startedOn", i.target_on::text AS "targetOn", i.ended_on::text AS "endedOn",
                 i.planned_cost::float8 AS "plannedCost", i.actual_cost::float8 AS "actualCost", i.currency,

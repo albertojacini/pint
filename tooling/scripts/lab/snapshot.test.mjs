@@ -77,6 +77,12 @@ test('other names come with their record', () => {
   for (const kind of ['provisions', 'initiatives']) nonEmpty(snapshot[kind].flatMap((r) => r.otherNames), `other names of ${kind}`)
 })
 
+test('the check day comes with its record, where there is one', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const day of nonEmpty(snapshot[kind].map((r) => r.checkedOn).filter(Boolean), `check days of ${kind}`)) assert.match(day, /^\d{4}-\d{2}-\d{2}$/)
+  }
+})
+
 test('Figures come with their record, each a number with a unit and a standing', () => {
   for (const kind of ['provisions', 'initiatives']) {
     for (const figure of nonEmpty(snapshot[kind].flatMap((r) => r.figures), `Figures of ${kind}`)) {

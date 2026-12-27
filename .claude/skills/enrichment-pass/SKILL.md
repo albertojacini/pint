@@ -66,6 +66,8 @@ Read each step's file when you reach it and follow it to its "Done when".
 
 ## A repeated Pass
 
+`pnpm -s enrichment record list --entity <entity>` lists the Entity's records by check day, never checked first and then the oldest, each with its root: which root to run next when the user asks. Approving a Pass sets the check day of each record with every Gap settled and none waiting.
+
 A Pass of a root that was described before makes Gaps only for fields still empty, for those out of date (a status of a record not over, empty or not, a planned end, the target of an Initiative not delivered), for Gaps left not found or not applicable when the record has a new Document, a Document consulted for it has changed, or the status has moved since, for Gaps left no fit when the vocabulary has changed since, and for every relevance judged under an older version of its rubric. A Gap left not found, or an open-ended one, is looked for again only in the Documents that are new or changed ([find.md](find.md)). The open-ended fields (`figures`, `changes`, `artifacts`) apply only to records of relevance 3 or 4: a record judged there gets its Gap from the next Pass on, and again when it has a new or changed Document, or when its status or relevance has moved, whatever it already holds; `artifacts` also on every Pass while a series of the record ends before the last full year and the record is not over. With nothing changed in the world it proposes nothing: a status read again as the record has it is confirmed, with no Edit.
 
 ## Subagents

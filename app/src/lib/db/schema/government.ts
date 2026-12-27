@@ -252,6 +252,11 @@ export const provisions = pgTable('gov_provisions', {
   // Provision's Figures (gov_figures). ~100-150 words.
   // It describes (WHAT) and never evaluates (HOW WELL).
   description: text('description'),
+  // checkedOn: the day Pint last looked at it: set by the Enrichment store when
+  // a Pass that settled every one of its Gaps is approved, not through an Edit
+  // (evidence, not a claim: docs/adr/0001). Shown only while the record can
+  // still change (isOver, lib/domain/government.ts). The same on gov_initiatives.
+  checkedOn: date('checked_on'),
   // icon: how the Provision is drawn at 16-96px, as a spec built from the
   // vocabulary in src/lib/icons/vocabulary.mjs:
   //   { mark: { glyph } | { text }, badge?: { glyph } | { text }, tone?: '#rrggbb' } | { logo }
@@ -345,6 +350,7 @@ export const initiatives = pgTable(
     title: text('title').notNull(),
     otherNames: text('other_names').array().notNull().default(sql`'{}'::text[]`),
     slug: text('slug').notNull(),
+    checkedOn: date('checked_on'),
     // tagline: one line saying what the entity does and toward what end state.
     tagline: text('tagline'),
     // description: Factual snapshot in the entity's native language, same format

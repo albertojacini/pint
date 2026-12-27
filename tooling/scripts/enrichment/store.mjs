@@ -247,7 +247,8 @@ export async function startPass(db, { entity, category, by }) {
 /**
  * Close a Pass: the user has decided on what it proposed. Refused while a Gap
  * has no outcome, or an Edit of the Pass is pending, or approved and not
- * applied. An approved Pass takes no more work.
+ * applied. An approved Pass takes no more work. Sets the check day of each
+ * record all of whose Gaps in it were settled, none left waiting.
  * @param {{ passId: string, by: string }} options  by: who approved.
  * @returns the Pass, no longer open.
  */
@@ -277,6 +278,16 @@ export async function approvePass(db, { passId, by }) {
       const basis = await basisOf(db, entry, gap)
       if (entry.openEnded && gap.outcome === 'not-applicable') basis.relevance = gap.basis.relevance
       await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
+    }
+    // The check day: Pint looked at every field it set out to fill. Evidence,
+    // not a claim, so no Edit (docs/adr/0001).
+    for (const table of Object.values(TABLE_OF)) {
+      await db.query(
+        `UPDATE ${table} SET checked_on = current_date
+         WHERE id IN (SELECT record_id FROM enrichment_gaps WHERE pass_id = $1 AND record_table = $2
+                      GROUP BY record_id HAVING bool_and(outcome <> 'waiting'))`,
+        [passId, table]
+      )
     }
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
     await db.query(`UPDATE enrichment_passes SET approved_by = $2, approved_at = now() WHERE id = $1`, [passId, by])
@@ -1115,6 +1126,35 @@ export async function passCoverage(db, { entity }) {
             (SELECT jsonb_build_object('id', s.id, 'started_by', s.started_by, 'created_at', s.created_at)
              FROM enrichment_passes s WHERE s.entity_id = $1 AND s.category_id = c.id AND s.approved_at IS NULL) AS open_pass
      FROM tax_categories c WHERE c.parent_id IS NULL ORDER BY c.order_index`,
+    [e.id]
+  )
+}
+
+/**
+ * An Entity's Provisions and Initiatives by check day, never checked first
+ * and then the oldest: which root to run a Pass on next. Those over and
+ * checked once come last: nothing in them goes stale.
+ * @param {{ entity: string }} options  entity: id, slug or name.
+ * @returns {{ id, title, kind, category, status, over, checked_on }[]}
+ *   category: the root Category it is under (id, key, title), null without one.
+ */
+export async function recordsByCheckDay(db, { entity }) {
+  const e = await findEntity(db, entity)
+  return all(
+    db,
+    `WITH RECURSIVE roots AS (SELECT id, id AS root FROM tax_categories WHERE parent_id IS NULL
+                              UNION ALL SELECT c.id, r.root FROM tax_categories c JOIN roots r ON c.parent_id = r.id),
+          records AS (SELECT id, title, 'provision' AS kind, category_id, status, checked_on,
+                             coalesce(status = 'ended', false) OR coalesce(ends_on < current_date, false) AS over
+                      FROM gov_provisions WHERE entity_id = $1
+                      UNION ALL
+                      SELECT id, title, 'initiative', category_id, status, checked_on,
+                             coalesce(status IN ('delivered', 'dropped'), false) OR coalesce(ended_on <= current_date, false)
+                      FROM gov_initiatives WHERE entity_id = $1)
+     SELECT r.id, r.title, r.kind, r.status, r.over, r.checked_on::text,
+            CASE WHEN c.id IS NOT NULL THEN jsonb_build_object('id', c.id, 'key', c.key, 'title', c.title) END AS category
+     FROM records r LEFT JOIN roots ON roots.id = r.category_id LEFT JOIN tax_categories c ON c.id = roots.root
+     ORDER BY r.over AND r.checked_on IS NOT NULL, r.checked_on NULLS FIRST, c.order_index, r.title, r.id`,
     [e.id]
   )
 }

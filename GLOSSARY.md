@@ -140,6 +140,10 @@ _Avoid_: Completion, detailing
 One run of Enrichment over one Entity and one root Category, covering the records beneath it that the Inventory accepted. A Pass is open from its start until the user has approved what it proposes, and an Entity has at most one open Pass per root Category. A Pass and a Sweep of the same Entity and root Category never run at once. Repeating a Pass with nothing changed in the world changes nothing.
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
+**Check day**:
+The day Pint last looked at a Provision or an Initiative: when a Pass that settled every one of its Gaps, leaving none waiting, was approved. It says that Pint looked, not that anything changed, and is shown to citizens only while the record can still change.
+_Avoid_: Last updated, verified on
+
 **Gap**:
 One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures, Changes and Artifacts of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
