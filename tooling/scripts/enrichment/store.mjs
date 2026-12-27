@@ -28,6 +28,7 @@ import {
 } from '../documents/store.mjs'
 import { proposeEdits, decideEdits, pendingEdits, withdrawEdits, onEditRejected, administrationOn, isRelevance, COSTS, RELEVANCE_LEVELS } from '../research/edits.mjs'
 import { sameChange } from '../research/changes.mjs'
+import { sameTitle } from '../research/artifacts.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -83,13 +84,19 @@ const changesJson = (kind, id) => `(SELECT coalesce(jsonb_agg(jsonb_build_object
                                          'initiative_id', c.initiative_id) ORDER BY c.date, c.created_at), '[]')
                   FROM gov_changes c WHERE c.target_type = '${kind}' AND c.target_id = ${id})`
 
+// A record's Artifacts, the field `artifacts`, by title: `kind` is the
+// record's, `id` the expression that gives its id.
+const artifactsJson = (kind, id) => `(SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title, 'description', a.description, 'type', a.type,
+                                         'content', a.content, 'as_of', a.as_of, 'note', a.note) ORDER BY a.title), '[]')
+                  FROM kno_artifacts a JOIN gov_record_artifacts l ON l.artifact_id = a.id WHERE l.${kind}_id = ${id})`
+
 // The records of an Entity of one kind under a root: what a Pass covers. Only
 // records that exist, so only what the Inventory accepted. An Initiative
-// comes with its `targets`.
+// comes with its `targets`, and every record with its `artifacts`.
 const recordsUnder = (db, table, entityId, rootId) =>
   all(
     db,
-    `${UNDER} SELECT i.*${table === 'gov_initiatives' ? `, ${TARGETS} AS targets` : ''} FROM ${table} i
+    `${UNDER} SELECT i.*${table === 'gov_initiatives' ? `, ${TARGETS} AS targets` : ''}, ${artifactsJson(KIND_OF[table], 'i.id')} AS artifacts FROM ${table} i
      WHERE entity_id = $1 AND category_id IN (SELECT id FROM down) ORDER BY title, id`,
     [entityId, rootId]
   )
@@ -158,7 +165,8 @@ async function needsJudging(db, entry, table, record) {
 // same basis. An empty field rechecked while out of date
 // (fields.mjs, recheckEmpty: a status) is never settled. An open-ended field
 // is settled by what was found too, on the same terms; one left not applicable
-// is left alone for as long as it does not apply.
+// is left alone for as long as it does not apply, and one out of date (a series
+// behind the years) is never settled.
 async function needsGap(db, entry, table, record) {
   if (entry.rubricVersion) return !filled(record[entry.field]) || needsJudging(db, entry, table, record)
   const outOfDate = !!entry.outOfDate?.(record)
@@ -166,6 +174,7 @@ async function needsGap(db, entry, table, record) {
   if (entry.recheckEmpty && outOfDate) return true
   const last = await lastGap(db, entry, table, record)
   if (entry.openEnded && last?.outcome === 'not-applicable' && entry.notApplicable(record)) return false
+  if (entry.openEnded && outOfDate && !entry.notApplicable(record)) return true
   const settled = entry.openEnded ? [...SETTLED, 'proposed', 'confirmed'] : SETTLED
   return !(last && settled.includes(last.outcome) && same(last.basis, await basisOf(db, entry, { record_table: table, record_id: record.id, id: last.id })))
 }
@@ -301,10 +310,12 @@ const GAP = `
                                     'proposed_by', e.proposed_by)
           FROM research_edits e WHERE e.gap_id = g.id ORDER BY e.seq DESC LIMIT 1) AS edit
   FROM enrichment_gaps g
-  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) || jsonb_build_object('figures', ${figuresJson('f.provision_id = p.id')}, 'changes', ${changesJson('provision', 'p.id')}) AS j FROM gov_provisions p
+  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) || jsonb_build_object('figures', ${figuresJson('f.provision_id = p.id')}, 'changes', ${changesJson('provision', 'p.id')},
+                         'artifacts', ${artifactsJson('provision', 'p.id')}) AS j FROM gov_provisions p
                 WHERE p.id = g.record_id AND g.record_table = 'gov_provisions'
                 UNION ALL
-                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}, 'figures', ${figuresJson('f.initiative_id = i.id')}, 'changes', ${changesJson('initiative', 'i.id')}) FROM gov_initiatives i
+                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}, 'figures', ${figuresJson('f.initiative_id = i.id')}, 'changes', ${changesJson('initiative', 'i.id')},
+                         'artifacts', ${artifactsJson('initiative', 'i.id')}) FROM gov_initiatives i
                 WHERE i.id = g.record_id AND g.record_table = 'gov_initiatives') r ON true
   LEFT JOIN tax_categories k ON k.id = r.category_id`
 
@@ -342,6 +353,8 @@ const sameFigure = (has, f) => has.find((r) => r.label === f.label && r.standing
 // The fields that are not a column but rows of their own: the record's `value`
 // is the rows it `has`, and each entry of the Gap's value is its own Edit.
 //   needs: what each entry gives, next to its Document and quote.
+//   built: each entry is built from several Documents (document_ids), with no
+//     quote, rather than read in one.
 //   known: whether the record has the entry already.
 //   operation, payload: the Edit that writes it.
 //   told: a rejected Edit's payload in words; `has` as the record is now.
@@ -388,6 +401,18 @@ const ROW_FIELDS = {
       return `The Change of ${c.date}, ${c.description ?? `${c.field} from ${c.old_value} to ${c.new_value}`},`
     },
   },
+  // Another table under a title the record has replaces the content of that Artifact.
+  artifacts: {
+    needs: ['title', 'type', 'content', 'as_of', 'note'],
+    built: true,
+    known: (has, a) => has.some((r) => sameTitle(r.title, a.title) && r.type === a.type && same(r.content, a.content)),
+    operation: 'artifact',
+    payload: (has, { document_ids: _, title, ...a }) => {
+      const existing = has.find((r) => sameTitle(r.title, title))
+      return existing ? { artifact_id: existing.id, ...a } : { title, ...a }
+    },
+    told: async (_, has, { artifact_id, title }) => `The Artifact "${title ?? has.find((r) => r.id === artifact_id)?.title ?? artifact_id}"`,
+  },
 }
 
 // What an outcome must say for itself.
@@ -419,11 +444,15 @@ async function checkOutcome(db, entry, gap, o) {
       // Each row is read on its own, in its own Document. The user may answer
       // that an open-ended field has no more.
       if (!Array.isArray(o.value) || (!o.value.length && !(o.answered && entry.openEnded))) {
-        throw new Error(`${where}: the ${gap.field} found, [{ ${rows.needs.join(', ')}, document_id, quote }]`)
+        throw new Error(`${where}: the ${gap.field} found, [{ ${rows.needs.join(', ')}, ${rows.built ? 'document_ids' : 'document_id, quote'} }]`)
       }
       for (const t of o.value) {
         if (rows.needs.some((f) => t[f] === undefined || t[f] === null)) throw new Error(`${where}: each has its ${rows.needs.join(', ')}`)
         if (o.answered) continue
+        if (rows.built) {
+          if (!t.document_ids?.length) throw new Error(`${where}: each names the Documents it is built from (document_ids)`)
+          continue
+        }
         if (!t.document_id) throw new Error(`${where}: each names its Document (document_id)`)
         await checkQuote(db, t.document_id, t.quote)
       }
@@ -435,6 +464,12 @@ async function checkOutcome(db, entry, gap, o) {
   for (const id of [...(o.consulted_ids ?? []), ...(o.cited_ids ?? []), ...(o.document_id ? [o.document_id] : [])]) {
     if (!(await one(db, `SELECT 1 FROM sou_documents WHERE id = $1`, [id]))) throw new Error(`No Document ${id}`)
   }
+}
+
+/** A value as a log or a report says it: a whole table is cut short. */
+export const inShort = (value) => {
+  const text = JSON.stringify(value)
+  return text.length > 1000 ? `${text.slice(0, 1000)}...` : text
 }
 
 // Two Documents of one tier dated this close are "of about the same date".
@@ -484,8 +519,8 @@ async function settle(db, gap, { readings, ...o }) {
 // One line for the log: how a Gap ended.
 const told = (g) =>
   ({
-    proposed: () => `proposed ${JSON.stringify(g.value)}`,
-    confirmed: () => `confirmed ${JSON.stringify(g.value)}, as the record has it`,
+    proposed: () => `proposed ${inShort(g.value)}`,
+    confirmed: () => `confirmed ${inShort(g.value)}, as the record has it`,
     'not-found': () => `not found in ${g.consulted_ids.length} Document${g.consulted_ids.length === 1 ? '' : 's'}`,
     'no-fit': () => `no fit: ${g.reason}`,
     'not-applicable': () => `not applicable: ${g.reason}`,
@@ -519,7 +554,7 @@ const told = (g) =>
  *   vocabulary; reason: its missing entry) | not-applicable (reason) | waiting
  *   (waiting_for, waiting_on: what the Document should hold, or the question).
  * @returns {{ gap, edits: object[], warnings: string[] }}  edits: the Edits
- *   proposed, none unless proposed (one per target, Figure or Change new to the
+ *   proposed, none unless proposed (one per target, Figure, Change or Artifact new to the
  *   record, else one); warnings: theirs (two siblings that would look the same).
  */
 export function recordGap(db, { gapId, by, answered: _, ...given }) {
@@ -620,8 +655,8 @@ async function editOf(db, gap, o, entry) {
 }
 
 // The Documents behind an outcome's value: the one its quote is in (`read`:
-// the outcome, or a row of it), then the cited ones (a description, an answer).
-const documentsOf = (o, read) => [...new Set([...(read.document_id ? [read.document_id] : []), ...(o.cited_ids ?? [])])]
+// the outcome, or a row of it) or those a row is built from, then the cited ones (a description, an answer).
+const documentsOf = (o, read) => [...new Set([...(read.document_id ? [read.document_id] : []), ...(read.document_ids ?? []), ...(o.cited_ids ?? [])])]
 
 // The currency a cost comes with: `currency` as given (EUR by default), set
 // with the cost when the record has another or none.
@@ -659,7 +694,7 @@ async function gapRejected(db, edit) {
  * with the user as proposer, approved by them. A pending Edit of the Gap is
  * rejected. A read field's answer names the Documents that show it, with no
  * quote: the user vouches for it. A Figure or a Change keeps its quote, which
- * its Edit always has. For an open-ended field [] says there is nothing to add: the Gap
+ * its Edit always has; an Artifact is built from the Documents named. For an open-ended field [] says there is nothing to add: the Gap
  * is settled (confirmed). A first-named day no Administration of
  * the Entity covers proposes nothing: the Gap waits, asking for the
  * Administration (outcome waiting, the question in waiting_on).
@@ -869,7 +904,8 @@ export async function rankedRelevance(db, pass, gaps) {
 /**
  * Everything the reader of one record needs, from the store alone: the
  * record; its `figures` (label, value, unit, standing, day), in display
- * order; its `changes` (kind, date, type, description, values), oldest first; its Gaps in the Pass; where to look, in order: `documents`, the
+ * order; its `changes` (kind, date, type, description, values), oldest first; its
+ * `artifacts` (title, type, content, as_of, note); its Gaps in the Pass; where to look, in order: `documents`, the
  * Documents already linked to it (its sources), then `own_sites`, the hosts
  * its Entity declared its own in its Sweeps, then the web; `consulted_before`,
  * where an earlier Pass looked for the same fields and did not find them, or for
@@ -877,7 +913,7 @@ export async function rankedRelevance(db, pass, gaps) {
  * repeated Pass reads those Documents again only when they have changed);
  * and `collected`, the Documents the Pass collected for its Gaps so far.
  * @param {{ passId: string, recordId: string }} options
- * @returns {{ record, figures: object[], changes: object[], gaps: object[], documents: object[], own_sites: string[],
+ * @returns {{ record, figures: object[], changes: object[], artifacts: object[], gaps: object[], documents: object[], own_sites: string[],
  *   consulted_before: object[], collected: object[] }}  each Document as
  *   describeDocument (../documents/store.mjs: publisher, own, tier);
  *   consulted_before with `fields`, those it was consulted for, and `newer`,
@@ -918,7 +954,8 @@ export async function recordBrief(db, { passId, recordId }) {
            WHERE g.record_table = $1 AND g.record_id = $2 AND g.field = ANY($3::text[]) AND p.approved_at IS NOT NULL
            ORDER BY g.field, p.approved_at DESC) last
      CROSS JOIN LATERAL unnest(last.consulted_ids || CASE WHEN last.field = ANY($4::text[])
-       THEN ARRAY(SELECT (v ->> 'document_id')::uuid FROM jsonb_array_elements(last.value) v WHERE v ? 'document_id') END) AS c(document_id)
+       THEN ARRAY(SELECT (v ->> 'document_id')::uuid FROM jsonb_array_elements(last.value) v WHERE v ? 'document_id'
+                  UNION SELECT d::uuid FROM jsonb_array_elements(last.value) v, jsonb_array_elements_text(v -> 'document_ids') d) END) AS c(document_id)
      WHERE last.outcome = 'not-found' OR last.field = ANY($4::text[])
      GROUP BY c.document_id ORDER BY c.document_id`,
     [table, recordId, gaps.map((g) => g.field), openEnded]
@@ -927,6 +964,7 @@ export async function recordBrief(db, { passId, recordId }) {
     record,
     figures: (await one(db, `SELECT ${figuresJson(`f.${KIND_OF[table]}_id = $1`)} AS figures`, [recordId])).figures,
     changes: (await one(db, `SELECT ${changesJson(KIND_OF[table], '$1')} AS changes`, [recordId])).changes,
+    artifacts: (await one(db, `SELECT ${artifactsJson(KIND_OF[table], '$1')} AS artifacts`, [recordId])).artifacts,
     gaps,
     documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
     consulted_before: await Promise.all(

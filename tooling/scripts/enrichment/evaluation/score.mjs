@@ -4,7 +4,7 @@
  * right, which are wrong, and which it did not find where the gold has one.
  * Generic over the field list: a read field added there is scored with no
  * change here. Judged fields (icons) are not scored: they are reviewed by
- * sight on the contact sheet. Nor are open-ended ones (figures, changes), which have no
+ * sight on the contact sheet. Nor are open-ended ones (figures, changes, artifacts), which have no
  * complete right answer.
  *
  * A gold file (gold/<entity>--<root>.json) is, for one Entity and one root

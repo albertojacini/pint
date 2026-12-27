@@ -25,7 +25,9 @@
  *   openEnded: a read field that is never complete (a record can always have one
  *     more Figure): whatever it holds, it is looked at again on the terms of
  *     a "not found", and also when the record's relevance changes, which
- *     decides whether it applies.
+ *     decides whether it applies. One that is out of date (a series of
+ *     `artifacts` that ends before the last full year) is looked at again on
+ *     every Pass while it applies.
  *   vocabulary: a judged field's closed set, whose change reopens its "no
  *     fit" Gaps (the module's path from the repo root).
  *   rubric: the skill's step file that says how to fill it.
@@ -38,7 +40,8 @@
  * target found is its own `target` Edit (../research/edits.mjs). `figures` is
  * the same on both kinds of record: its gov_figures rows, read as [{ label,
  * value, unit, standing, day }], each a `figure` Edit; and so is `changes`, its
- * gov_changes rows, each a `change` Edit. How the rows of a field
+ * gov_changes rows, each a `change` Edit; and `artifacts`, its kno_artifacts rows, each an
+ * `artifact` Edit. How the rows of a field
  * become Edits is in the store (ROW_FIELDS).
  *
  * A read field's outcomes rest on the record's Documents (its sources), the
@@ -76,6 +79,18 @@ const openEnded = (field, record) => ({
     r.relevance === null ? 'relevance not judged yet' : r.relevance < RESEARCHED_FROM ? `relevance ${r.relevance}: researched from level ${RESEARCHED_FROM}` : null,
   rubric: '.claude/skills/enrichment-pass/read.md',
 })
+
+// The last day of a period of a series: a year, a quarter, a month or a day.
+function endOf(period) {
+  const [year, part, day] = period.split('-')
+  if (day) return period
+  const month = !part ? 12 : part.startsWith('Q') ? Number(part.slice(1)) * 3 : Number(part)
+  return new Date(Date.UTC(Number(year), month, 0)).toISOString().slice(0, 10)
+}
+
+// Whether an Artifact is a series that ends before the last full year does.
+const seriesBehind = ({ type, content }) =>
+  type === 'series' && endOf(content.rows.at(-1).period) < `${Number(today().slice(0, 4)) - 1}-12-31`
 
 /** The version of the relevance rubric: raise it whenever the rubric in judge-relevance.md changes. */
 export const RELEVANCE_RUBRIC = 1
@@ -180,6 +195,9 @@ export const FIELDS = [
   // Its timeline: the steps of the effort, and the terms and commitments that moved.
   openEnded('changes', 'provision'),
   openEnded('changes', 'initiative'),
+  // Its tables: data over periods or categories, looked at again while a series is behind.
+  { ...openEnded('artifacts', 'provision'), outOfDate: (r) => !PROVISION_OVER.includes(r.status) && r.artifacts.some(seriesBehind) },
+  { ...openEnded('artifacts', 'initiative'), outOfDate: (r) => !INITIATIVE_OVER.includes(r.status) && r.artifacts.some(seriesBehind) },
   // Composed from the cited Documents, not quoted.
   { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },

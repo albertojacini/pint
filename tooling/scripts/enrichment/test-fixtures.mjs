@@ -103,7 +103,7 @@ export async function linkSource(db, recordRow, documentId, kind = 'provision') 
 }
 
 /**
- * Gaps without those of the open-ended fields (figures, changes), which every record
+ * Gaps without those of the open-ended fields (figures, changes, artifacts), which every record
  * has, not applicable unless its relevance is high: for tests of the others.
  */
 export const closedFields = (gaps) => gaps.filter((g) => !fieldOf(g.record_table, g.field).openEnded)

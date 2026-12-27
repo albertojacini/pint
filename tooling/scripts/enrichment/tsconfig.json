@@ -12,6 +12,7 @@
   "include": [
     "*.mjs",
     "../../../app/src/components/provisions/*.tsx",
+    "../../../app/src/components/custom-ui/artifact-*.tsx",
     "../../../app/src/lib/icons/*"
   ]
 }

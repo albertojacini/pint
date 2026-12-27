@@ -26,8 +26,9 @@ import {
   recordBrief,
   collectDocument,
   supplyDocument,
+  inShort,
 } from './store.mjs'
-import { approvalTable, writeIconSheet } from './approval.mjs'
+import { approvalTable, writeIconSheet, writeArtifactSheet } from './approval.mjs'
 import { FIELDS } from './fields.mjs'
 import * as vocabulary from '../../../app/src/lib/icons/vocabulary.mjs'
 
@@ -64,7 +65,8 @@ Commands
       not found. When the Pass proposes icons, writes their contact sheet (the
       proposed icons next to their siblings' at 16 and 40px, drawn by the
       app's component) and opens it; approve icon Edits one leaf Category at
-      a time. Decide with \`pnpm research edits approve|reject --pass <id>\`
+      a time. When it proposes Artifacts, writes and opens their preview too,
+      each drawn by the component the app's pages use. Decide with \`pnpm research edits approve|reject --pass <id>\`
       or by id; give the right value with \`gaps answer\`. --full: as JSON.
 
   pass approve <pass id>
@@ -109,7 +111,11 @@ Commands
                         another number, corrects it. changes: [{ kind, date,
                         description, type, field, old_value, new_value,
                         document_id, quote }], each its own change Edit
-                        (\`pnpm research --help\`, change). A first-named day no Administration covers
+                        (\`pnpm research --help\`, change). artifacts: [{ title, type,
+                        content: { columns, rows }, as_of, note,
+                        document_ids }], each its own artifact Edit, with no
+                        quote; one with a title the record has replaces that
+                        Artifact's content. A first-named day no Administration covers
                         waits for an answer.
                         relevance is not proposed here, but with its
                         whole set (relevance record).
@@ -120,7 +126,7 @@ Commands
         waiting         "waiting_for": document | answer, "waiting_on": what
                         the Document should hold and where, or the question.
       Prints the Gap, "edits" (the Edits proposed: none unless proposed, one
-      per target, Figure or Change) and "warnings". Saying it again as stored writes nothing;
+      per target, Figure, Change or Artifact) and "warnings". Saying it again as stored writes nothing;
       saying something else replaces it and withdraws its pending Edits. A
       Gap whose Edit the user approved is refused.
 
@@ -156,7 +162,7 @@ Commands
       \`pnpm research edits apply\`.
 
   record brief --pass <id> --record <id>
-      What the reader of one record needs: the record, its Figures, its Changes, its Gaps, and where to
+      What the reader of one record needs: the record, its Figures, its Changes, its Artifacts, its Gaps, and where to
       look, in order: its Documents (sources), its Entity's own sites, then
       the web; the Documents an earlier Pass consulted for the same fields
       and did not find them in (consulted_before, with the newer snapshot of
@@ -213,8 +219,8 @@ const tallyAsText = (tally) =>
 const gapAsText = (g) =>
   `${g.record.title} (${g.record.category?.key ?? 'no Category'}): ${g.field} ${
     {
-      proposed: () => `proposed ${JSON.stringify(g.value)}${g.quote ? ` ("${g.quote}")` : ''}${g.edit ? `, Edit ${g.edit.state}` : ''}`,
-      confirmed: () => `confirmed ${JSON.stringify(g.value)}`,
+      proposed: () => `proposed ${inShort(g.value)}${g.quote ? ` ("${g.quote}")` : ''}${g.edit ? `, Edit ${g.edit.state}` : ''}`,
+      confirmed: () => `confirmed ${inShort(g.value)}`,
       'not-found': () => `not found in ${g.consulted_ids.length} Documents`,
       'no-fit': () => `no fit: ${g.reason}`,
       'not-applicable': () => `not applicable: ${g.reason}`,
@@ -233,7 +239,7 @@ function reportAsText({ pass, counts, gaps, edits, log }) {
     ...gaps.map((g) => `  ${gapAsText(g)}`),
     '',
     `Edits (${edits.length})`,
-    ...edits.map((e) => `  ${e.state.padEnd(8)} ${e.id}  ${e.operation} ${JSON.stringify(e.payload)}`),
+    ...edits.map((e) => `  ${e.state.padEnd(8)} ${e.id}  ${e.operation} ${inShort(e.payload)}`),
     '',
     'Log',
     ...log.map((l) => `  ${stamp(l.at)}  ${l.action.padEnd(16)} ${l.message}`),
@@ -261,6 +267,14 @@ function changeAsText({ payload: { change_id, quote, ...set }, change }) {
   return set.kind === null ? `no longer has Change ${say(change)}` : `Change ${say({ ...change, ...set })} (was ${say(change)})`
 }
 
+// An artifact Edit: the table it creates, or the one it replaces and what it was; drawn in the preview.
+function artifactAsText({ payload: set, artifact }) {
+  const say = ({ title, type, content: { rows }, as_of }) =>
+    `"${title}", ${type} of ${rows.length} rows${type === 'series' ? `, ${rows[0].period} to ${rows.at(-1).period}` : ''}, as of ${as_of}`
+  if (!artifact) return `Artifact ${say(set)}: ${set.note}`
+  return set.content === null ? `no longer has Artifact ${say(artifact)}` : `Artifact ${say({ ...artifact, ...set })} (was ${say(artifact)}): ${set.note}`
+}
+
 // The ranked list: a level at a time, * on the records whose level is pending.
 const rankedAsText = ({ pending, levels }) => [
   `Relevance, ranked (${pending} pending, marked *)`,
@@ -280,7 +294,7 @@ const rankedAsText = ({ pending, levels }) => [
   '',
 ]
 
-function approvalAsText({ pass, counts, edits, relevance, questions, documents, no_fit, not_found }, sheet) {
+function approvalAsText({ pass, counts, edits, relevance, questions, documents, no_fit, not_found }, sheet, preview) {
   const list = (title, items, line) => [`${title} (${items.length})`, ...items.map((i) => `  ${line(i)}`), '']
   return [
     `Approval of Pass ${pass.id}: ${pass.entity.name}, ${pass.category.title}${pass.open ? '' : ' (approved)'}`,
@@ -293,6 +307,8 @@ function approvalAsText({ pass, counts, edits, relevance, questions, documents, 
             ? figureAsText(e)
             : e.operation === 'change'
             ? changeAsText(e)
+            : e.operation === 'artifact'
+            ? artifactAsText(e)
             : e.provision
             ? `${e.payload.effect ? `${e.payload.effect} ` : 'no longer targets '}${e.provision.title} (${e.provision.entity})`
             : Object.entries(e.payload)
@@ -307,6 +323,7 @@ function approvalAsText({ pass, counts, edits, relevance, questions, documents, 
     ),
     ...(relevance ? rankedAsText(relevance) : []),
     ...(sheet ? [`Contact sheet of the icons: ${sheet}`, ''] : []),
+    ...(preview ? [`Preview of the Artifacts: ${preview}`, ''] : []),
     ...list('Questions', questions, (g) => `${g.id}  ${g.record.title}: ${g.waiting_on}`),
     ...list('Waiting for a Document', documents, (g) => `${g.id}  ${g.record.title}: ${g.waiting_on}`),
     ...list('No fit: missing from the vocabulary', no_fit, (g) => `${g.record.title}: ${g.reason}`),
@@ -336,8 +353,9 @@ const commands = {
   'pass approval': async (db, { values, positionals }) => {
     const table = await approvalTable(db, positionals[0])
     const sheet = await writeIconSheet(db, table)
-    if (sheet && !values['no-open']) execFileSync('open', [sheet])
-    return values.full ? { ...table, contact_sheet: sheet } : approvalAsText(table, sheet)
+    const preview = await writeArtifactSheet(db, table)
+    if (!values['no-open']) for (const file of [sheet, preview]) if (file) execFileSync('open', [file])
+    return values.full ? { ...table, contact_sheet: sheet, artifact_preview: preview } : approvalAsText(table, sheet, preview)
   },
   'pass approve': (db, { positionals, by }) => approvePass(db, { passId: positionals[0], by }),
   'pass coverage': async (db, { values }) => {
