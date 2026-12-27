@@ -262,6 +262,10 @@ test('stage: delivered with no end date is over, not overdue', () => {
   )
 })
 
+test('stage: an end day still to come is not over yet', () => {
+  assert.equal(getDeliveryStage(initiative({ endedOn: '2027-01-31' }), TODAY), 'under_way')
+})
+
 test('stage: no known status and past its target date is in no list', () => {
   assert.equal(
     getDeliveryStage(initiative({ status: null, targetOn: '2025-12-31' }), TODAY),

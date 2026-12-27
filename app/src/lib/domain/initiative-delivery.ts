@@ -8,9 +8,8 @@
 // initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
-// This file imports only types, so it can run under `node --test` as is.
 
-import type { ChangeKind, FigureStanding } from './government.ts'
+import { isOver, type ChangeKind, type FigureStanding } from './government.ts'
 
 export type InitiativeDeliveryInput = {
   // Null when no Document read states it.
@@ -194,9 +193,8 @@ export function getDeliveryStage(
   initiative: InitiativeDeliveryInput,
   today: string
 ): DeliveryStage | null {
-  const { status, targetOn, endedOn } = initiative
-  // Delivered or dropped is over, even when no end date is recorded.
-  if (status === 'delivered' || status === 'dropped' || endedOn) return 'ended'
+  const { status, targetOn } = initiative
+  if (isOver({ kind: 'initiative', ...initiative }, today)) return 'ended'
   if (getOpenTiming(initiative, today) === 'overdue') return 'overdue'
   if (targetOn && targetOn >= today) return 'upcoming'
   if (status === 'in_progress') return 'under_way'
