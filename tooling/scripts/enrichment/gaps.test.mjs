@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { decideEdits, applyEdits, pendingEdits } from '../research/edits.mjs'
 import { startPass, passGaps, recordGap, answerGap, approvePass, passReport } from './store.mjs'
-import { setUp, entity, provision, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -24,7 +24,7 @@ async function passOver(titles) {
   const e = await entity(db, tag)
   for (const [title, category] of titles) await provision(db, e, { title, category })
   const pass = await startPass(db, { entity: e.slug, category: ROOT, by })
-  const gaps = Object.fromEntries((await passGaps(db, pass.id)).map((g) => [g.record.title, g]))
+  const gaps = Object.fromEntries(closedFields(await passGaps(db, pass.id)).map((g) => [g.record.title, g]))
   return { e, pass, gaps }
 }
 
@@ -68,7 +68,7 @@ test('an icon outside the vocabulary proposes nothing and leaves the Gap open', 
   const { gaps } = await passOver([['Monopattini', 'shared-and-electric-mobility']])
   const gap = gaps['Monopattini']
   await assert.rejects(recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'Unicorn' } }, confidence: 0.5 }), /vocabulary/)
-  const [still] = await passGaps(db, gap.pass_id)
+  const [still] = closedFields(await passGaps(db, gap.pass_id))
   assert.equal(still.outcome, null)
   assert.equal(still.edit, null)
 })
@@ -98,7 +98,7 @@ test('a rejected value puts its Gap back to waiting for an answer; the right val
   const { edits: [edit] } = await recordGap(db, { gapId: gap.id, by: 'enrichment-pass', outcome: 'proposed', value: { mark: { glyph: 'Bus' } }, confidence: 0.4 })
   await decideEdits(db, { ids: [edit.id], decision: 'rejected', by })
 
-  const [rejected] = await passGaps(db, pass.id)
+  const [rejected] = closedFields(await passGaps(db, pass.id))
   assert.equal(rejected.outcome, 'waiting')
   assert.equal(rejected.waiting_for, 'answer')
   assert.match(rejected.waiting_on, /rejected/)
@@ -131,9 +131,11 @@ test('a Pass closes only when no Edit is pending and every Gap has an outcome', 
   const approved = await approvePass(db, { passId: pass.id, by })
   assert.equal(approved.open, false)
   const report = await passReport(db, pass.id)
-  assert.deepEqual(report.counts, { open: 0, proposed: 1, confirmed: 0, 'not-found': 0, 'no-fit': 1, 'not-applicable': 0, waiting: 0 })
+  // Not applicable: the open-ended fields, on records of little relevance.
+  const { 'not-applicable': _, ...counts } = report.counts
+  assert.deepEqual(counts, { open: 0, proposed: 1, confirmed: 0, 'not-found': 0, 'no-fit': 1, waiting: 0 })
   assert.deepEqual(
-    report.log.map((l) => l.action),
+    report.log.filter((l) => !/, not applicable: /.test(l.message)).map((l) => l.action),
     ['pass.started', 'gap.opened', 'gap.opened', 'gap.proposed', 'edit.proposed', 'gap.no-fit', 'edit.approved', 'edit.applied', 'pass.approved']
   )
   await assert.rejects(recordGap(db, { gapId: gaps['Rete ciclabile'].id, by, outcome: 'no-fit', reason: 'x' }), /approved/)

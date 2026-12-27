@@ -37,7 +37,8 @@ async function provisionsById(db, ids) {
  *     pendingEdits), each with its `gap` (field, record; for a read value its
  *     `quote` and `document`, or the `cited` Documents of a description, and
  *     the values it replaces, `superseded`) and `warnings`; a target Edit
- *     with its `provision` (id, title, entity), and its own quote and Document.
+ *     with its `provision` (id, title, entity), and its own quote and Document;
+ *     a figure Edit too, with the `figure` it corrects, as it is now.
  *     Not those of relevance, which are in:
  *   relevance: object | null  the ranked list, as rankedRelevance;
  *   questions: object[]  Gaps waiting for the user's answer (the question in waiting_on);
@@ -55,10 +56,15 @@ export async function approvalTable(db, passId) {
   const provisions = await provisionsById(db, [...icons.map((e) => e.target_id), ...pending.filter((e) => e.operation === 'target').map((e) => e.payload.provision_id)])
   const iconWarnings = await iconWarningsOf(db, icons.map((e) => ({ provision: provisions.get(e.target_id), icon: e.payload.icon })))
   const warningsOf = new Map(icons.map((e, i) => [e.id, iconWarnings[i]]))
+  // The Figures that figure Edits correct, as they are now.
+  const figures = await all(db, `SELECT id, label, value::float8 AS value, unit, standing, day::text FROM gov_figures WHERE id = ANY($1::uuid[])`, [
+    pending.filter((e) => e.operation === 'figure').map((e) => e.payload.figure_id).filter(Boolean),
+  ])
   // What a read value rests on. A target is read on its own: its quote and
-  // Document are its entry in the Gap's value.
+  // Document are its entry in the Gap's value. A Figure's are on its Edit.
   const readOf = (edit) => {
     const gap = gapOf[edit.gap_id]
+    if (edit.operation === 'figure') return { quote: edit.payload.quote, document_id: edit.document_ids[0] }
     return edit.operation === 'target' ? (gap?.value ?? []).find((t) => t.provision_id === edit.payload.provision_id) ?? {} : gap
   }
   const named = pending.filter((e) => gapOf[e.gap_id]).flatMap((e) => [readOf(e).document_id, ...gapOf[e.gap_id].cited_ids])
@@ -77,7 +83,8 @@ export async function approvalTable(db, passId) {
     }
     // The Provision a target Edit names, and its Entity: it may be another's.
     const { id, title, entity } = (edit.operation === 'target' && provisions.get(edit.payload.provision_id)) || {}
-    return { ...edit, gap: shown, warnings: warningsOf.get(edit.id) ?? [], ...(id && { provision: { id, title, entity } }) }
+    const figure = figures.find((f) => f.id === edit.payload.figure_id)
+    return { ...edit, gap: shown, warnings: warningsOf.get(edit.id) ?? [], ...(id && { provision: { id, title, entity } }), ...(figure && { figure }) }
   })
   const outcome = (o, waitingFor) => gaps.filter((g) => g.outcome === o && (!waitingFor || g.waiting_for === waitingFor))
   return {

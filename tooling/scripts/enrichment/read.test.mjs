@@ -11,7 +11,7 @@ import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
 import { startPass, passGaps, recordGap, recordBrief, collectDocument, supplyDocument, passReport, approvePass } from './store.mjs'
 import { startSite } from '../documents/test-site.mjs'
 import { approvalTable } from './approval.mjs'
-import { setUp, entity, provision, initiative, document, linkSource, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, initiative, document, linkSource, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -53,7 +53,7 @@ test('an update sets each date on its own kind of record only, and a description
 // The read Gaps of a Pass, as "record: field" or "record: field (outcome)",
 // sorted; not the fields only an Initiative has (initiative.test.mjs).
 const readGaps = async (db, passId) =>
-  (await passGaps(db, passId))
+  closedFields(await passGaps(db, passId))
     .filter((g) => !['icon', 'first_named_on', 'planned_cost', 'actual_cost', 'targets'].includes(g.field))
     .map((g) => `${g.record.title}: ${g.field}${g.outcome ? ` (${g.outcome})` : ''}`)
     .sort()
@@ -223,7 +223,7 @@ test("a record's brief says where to look: its Documents, then its Entity's own 
 
     const brief = await recordBrief(db, { passId: pass.id, recordId: p.id })
     assert.equal(brief.record.title, 'Area B')
-    assert.deepEqual(brief.gaps.map((g) => g.field).sort(), ['description', 'ends_on', 'icon', 'starts_on', 'status'])
+    assert.deepEqual(closedFields(brief.gaps).map((g) => g.field).sort(), ['description', 'ends_on', 'icon', 'starts_on', 'status'])
     assert.deepEqual(brief.documents.map((d) => [d.id, d.tier, d.own]), [[source.id, 'official', true]])
     assert.deepEqual(brief.own_sites, [`municipio.${tag}.example.test`])
     assert.deepEqual(brief.collected, [])

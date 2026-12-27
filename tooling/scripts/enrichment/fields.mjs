@@ -22,6 +22,10 @@
  *     apply to the record, or null; null for a field that always applies.
  *   composed: a read field written from its Documents rather than quoted (a
  *     description): it cites Documents, with no quote.
+ *   openEnded: a read field that is never complete (a record can always have one
+ *     more Figure): whatever it holds, it is looked at again on the terms of
+ *     a "not found", and also when the record's relevance changes, which
+ *     decides whether it applies.
  *   vocabulary: a judged field's closed set, whose change reopens its "no
  *     fit" Gaps (the module's path from the repo root).
  *   rubric: the skill's step file that says how to fill it.
@@ -31,7 +35,10 @@
  *
  * `targets` is not a column: it is the Initiative's gov_initiative_provisions
  * rows, read as [{ provision_id, effect }] (null when it has none), and each
- * target found is its own `target` Edit (../research/edits.mjs).
+ * target found is its own `target` Edit (../research/edits.mjs). `figures` is
+ * the same on both kinds of record: its gov_figures rows, read as [{ label,
+ * value, unit, standing, day }], each a `figure` Edit. How the rows of a field
+ * become Edits is in the store (ROW_FIELDS).
  *
  * A read field's outcomes rest on the record's Documents (its sources), the
  * Documents consulted for its Gap, and its status: a "not found" or "not
@@ -52,6 +59,22 @@ const PROVISION_OVER = ['ended']
 const INITIATIVE_OVER = ['delivered', 'dropped']
 // An Initiative not yet over, whose end date cannot be stated yet.
 const INITIATIVE_UNDER_WAY = ['announced', 'planned', 'in_progress']
+
+/** The lowest level of relevance whose records get the open-ended fields. */
+export const RESEARCHED_FROM = 3
+
+// A field of rows kept only on records at the upper levels of relevance. A
+// record judged in a Pass gets its Gap from the next one.
+const openEnded = (field, record) => ({
+  field,
+  record,
+  kind: 'read',
+  openEnded: true,
+  outOfDate: null,
+  notApplicable: (r) =>
+    r.relevance === null ? 'relevance not judged yet' : r.relevance < RESEARCHED_FROM ? `relevance ${r.relevance}: researched from level ${RESEARCHED_FROM}` : null,
+  rubric: '.claude/skills/enrichment-pass/read.md',
+})
 
 /** The version of the relevance rubric: raise it whenever the rubric in judge-relevance.md changes. */
 export const RELEVANCE_RUBRIC = 1
@@ -150,6 +173,9 @@ export const FIELDS = [
   },
   // The Provisions it creates, changes or ends, when it has none yet.
   { field: 'targets', record: 'initiative', kind: 'read', outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
+  // Its numbers: the terms and extents citizens would cite.
+  openEnded('figures', 'provision'),
+  openEnded('figures', 'initiative'),
   // Composed from the cited Documents, not quoted.
   { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },

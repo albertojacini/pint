@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { proposeEdits, decideEdits, applyEdits, pendingEdits, approveThrough } from '../research/edits.mjs'
 import { startPass, passGaps, recordGap, approvePass, relevanceSet, recordRelevance, moveRelevance, approveRelevance } from './store.mjs'
 import { approvalTable } from './approval.mjs'
-import { setUp, entity, provision, initiative, document, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, initiative, document, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -238,7 +238,7 @@ test('a set is proposed whole, one record is moved to another level, and approvi
     [2, ['Prolungamento M1']],
     [1, ['Bici rubate']],
   ])
-  const tram = (await passGaps(db, p.pass.id)).find((g) => g.record.title === 'Tram')
+  const tram = closedFields(await passGaps(db, p.pass.id)).find((g) => g.record.title === 'Tram')
   assert.equal(tram, undefined)
   await assert.rejects(moveRelevance(db, { passId: p.pass.id, recordId: p.pass.id, level: 2, by }), /no relevance Gap/)
 

@@ -1,10 +1,10 @@
-# Read: status, dates, description, costs and targets of one record
+# Read: status, dates, description, costs, targets and Figures of one record
 
 One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Edit), run for one record at a time by a subagent, after [find.md](find.md). The subagent reads; the main context records. It stands alone: everything it needs is in the store.
 
 ## Input
 
-- The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`, its open read Gaps (`status`, `starts_on`, `ends_on`, `started_on`, `target_on`, `ended_on`, `description`; for an Initiative also `first_named_on`, `planned_cost`, `actual_cost`, `targets`), and the Documents found for it.
+- The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`, its open read Gaps (`status`, `starts_on`, `ends_on`, `started_on`, `target_on`, `ended_on`, `description`, and on the most relevant records `figures`; for an Initiative also `first_named_on`, `planned_cost`, `actual_cost`, `targets`), the Documents found for it, and the `figures` it already has.
 - For `targets`, the Provisions it may target: `pnpm -s enrichment record targets --pass <pass id>` lists the Entity's own under the root, and `--entity <slug>` another Entity's.
 - Each Document's text: `pnpm -s enrichment documents text <id> --plain`.
 
@@ -21,6 +21,13 @@ The subagent returns, for each open read Gap of the record, one JSON outcome as 
 - **actual_cost** (Initiative): only when a Document states money spent, or the final cost; a budget, a tender's base or an award is not spent money.
 - Costs come in euros: give `"currency": "XXX"` next to the value only for another currency.
 - **targets** (Initiative): the Provisions it creates, changes or ends, each with its effect (`creates`, `changes`, `ends`) and the exact words that show it. A target may be another Entity's Provision (a metro line extended into the next city). Only a Provision that exists: one the Inventory has not accepted is not a target yet; say so in a Gap waiting for an answer.
+- **figures**: the record's terms and extents, the numbers a citizen would cite: a fare, the stations, the kilometres, the homes, the trees, the users in a year. Not every number of a Document: no article, act or tender numbers, no dates, no costs of an Initiative (they have their fields), no intermediate quantities. Few and telling: seldom more than six labels.
+  - `standing`: `observed` is what is, or was, as of a day; `intended` is what was promised, whether or not it came about. A forecast or a target is intended; a count is observed.
+  - An intended Figure of an Initiative is an extent of what it delivers, where more is more (homes, kilometres, stations): it is compared with the observed one of the same label to say whether less was delivered than promised. Never a number meant to go down. When Documents give an earlier and a later promise, record both, the earlier first, each with its own due `day`.
+  - `label`: at most 5 words, in the Entity's language, without the number, the unit or the year ("Stazioni", "Tariffa ordinaria"). When the record has a Figure of the same thing, reuse its label and unit exactly: a newer number is a new Figure under the same label, and the older stays. An intended and an observed Figure of the same thing share their label.
+  - `unit`: always given, one per label ("stazioni", "km", "€", "%"); `value` is the plain number (`1200000`, `7.5`), converted to the label's unit.
+  - `day` of an observed Figure: the day the Document says it refers to; else the day the Document bears; else the day it was fetched. A year alone is its 31 December, a month alone its last day. Of an intended one: the day it is due, by the same rule, left out when none is stated.
+  - A Figure the record has with the same label, standing and day, but another number, is corrected by what you record: do it only when the Document shows that the number was wrong, or was restated.
 - **description**: composed, not quoted. 2 to 4 sentences, plain and factual: what it is, for whom, where, since when. Every claim backed by the Documents cited, in the Entity's language (Italian for Milano), no judgement, no figure that is not also in a structured field: a date, a cost, or one of the record's Figures (`figures` in the brief). At most 600 characters.
 
 ## Recording
@@ -30,6 +37,7 @@ The subagent returns, for each open read Gap of the record, one JSON outcome as 
 - **A description**: `{"outcome": "proposed", "value": "<text>", "confidence": 0.8, "cited_ids": ["<id>", ...]}`.
 - **A cost**: `{"outcome": "proposed", "value": 1200000, "confidence": 0.8, "document_id": "<id>", "quote": "<the exact words>"}` (or `readings`), plus `"currency"` when not EUR.
 - **Targets**: one outcome for the Gap, one entry per target, each with its own Document and quote: `{"outcome": "proposed", "confidence": 0.7, "value": [{"provision_id": "<id>", "effect": "creates", "document_id": "<id>", "quote": "<the exact words>"}, ...]}`. Each target becomes its own `target` Edit, approved or rejected on its own. Targets the Initiative already has are left as they are.
+- **Figures**: one outcome for the Gap, one entry per Figure, each with its own Document and quote: `{"outcome": "proposed", "confidence": 0.8, "value": [{"label": "Stazioni", "value": 21, "unit": "stazioni", "standing": "observed", "day": "2024-12-31", "document_id": "<id>", "quote": "<the exact words>"}, ...]}`. Each becomes its own `figure` Edit. Those the record already has are left as they are; when the Documents give only those, the Gap is confirmed.
 - **Not found**: `{"outcome": "not-found", "consulted_ids": ["<id>", ...]}`, every Document read for it.
 - **Not applicable**: `{"outcome": "not-applicable", "reason": "<one sentence>"}` (an end date on something still running with no end planned).
 - **Waiting**: `{"outcome": "waiting", "waiting_for": "document", "waiting_on": "<what the Document should hold, and where>"}` when a site refuses fetching; `"waiting_for": "answer"` with the question when only the user can say.

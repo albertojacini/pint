@@ -133,7 +133,7 @@ The Inventory's judging step: deciding which Mentions name one thing, and giving
 _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 
 **Enrichment**:
-The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets. It never decides what counts as one Provision or one Initiative, nor its Category.
+The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets, and on the most relevant records their Figures. It never decides what counts as one Provision or one Initiative, nor its Category.
 _Avoid_: Completion, detailing
 
 **Pass**:
@@ -141,7 +141,7 @@ One run of Enrichment over one Entity and one root Category, covering the record
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
 **Gap**:
-One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
+One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
 
 **Edit**:

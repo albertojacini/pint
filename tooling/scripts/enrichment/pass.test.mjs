@@ -9,7 +9,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { startSweep, approveSweep } from '../inventory/store.mjs'
 import { startPass, passGaps } from './store.mjs'
-import { setUp, entity, provision, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -44,7 +44,7 @@ test('a Pass makes one Gap per empty field of each record under its root, and no
   await provision(db, e, { title: 'Raccolta differenziata', category: 'waste' })
 
   const pass = await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  const gaps = await passGaps(db, pass.id)
+  const gaps = closedFields(await passGaps(db, pass.id))
   assert.deepEqual(
     gaps.map((g) => [g.record.title, g.field, g.outcome]).sort(),
     [
@@ -57,7 +57,7 @@ test('a Pass makes one Gap per empty field of each record under its root, and no
 
   // Resuming makes none again.
   await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  assert.equal((await passGaps(db, pass.id)).length, 2)
+  assert.equal(closedFields(await passGaps(db, pass.id)).length, 2)
 })
 
 test('a Pass is refused while a Sweep of the same Entity and root is open, and the other way round', async () => {

@@ -69,6 +69,12 @@ const UNDER = `WITH RECURSIVE down AS (SELECT id FROM tax_categories WHERE id = 
 const TARGETS = `(SELECT jsonb_agg(jsonb_build_object('provision_id', t.provision_id, 'effect', t.effect) ORDER BY t.provision_id)
                   FROM gov_initiative_provisions t WHERE t.initiative_id = i.id)`
 
+// A record's Figures, the field `figures`, in display order: `where` picks
+// them (f is their alias).
+const figuresJson = (where) => `(SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'label', f.label, 'value', f.value, 'unit', f.unit,
+                                         'standing', f.standing, 'day', f.day) ORDER BY f.position, f.label, f.standing, f.day), '[]')
+                  FROM gov_figures f WHERE ${where})`
+
 // The records of an Entity of one kind under a root: what a Pass covers. Only
 // records that exist, so only what the Inventory accepted. An Initiative
 // comes with its `targets`.
@@ -87,7 +93,7 @@ const recordsUnder = (db, table, entityId, rootId) =>
 // snapshot. A Gap closed on another basis is looked at again: a "not found"
 // when a Document has been added to the record since, or one consulted has
 // changed (a new snapshot of its address), a "not applicable" when the
-// status has moved.
+// status has moved. An open-ended field rests on the record's relevance too.
 const vocabularies = new Map()
 async function basisOf(db, entry, { record_table: table, record_id: recordId, id: gapId = null }) {
   if (entry.rubricVersion) return { rubric: entry.rubricVersion }
@@ -98,7 +104,7 @@ async function basisOf(db, entry, { record_table: table, record_id: recordId, id
     }
     return vocabularies.get(entry.vocabulary)
   }
-  const { documents, status } = await one(
+  const { documents, status, relevance } = await one(
     db,
     `WITH looked AS (SELECT document_id FROM gov_record_documents WHERE ${KIND_OF[table]}_id = $1
                      UNION SELECT unnest(consulted_ids) FROM enrichment_gaps WHERE id = $2::uuid
@@ -107,10 +113,10 @@ async function basisOf(db, entry, { record_table: table, record_id: recordId, id
              FROM (SELECT DISTINCT d.url FROM sou_documents d JOIN looked l ON l.document_id = d.id) a
              CROSS JOIN LATERAL (SELECT id FROM sou_documents WHERE url = a.url AND content_hash IS NOT NULL
                                  ORDER BY fetched_at DESC, created_at DESC LIMIT 1) latest) AS documents,
-            (SELECT status FROM ${table} WHERE id = $1) AS status`,
+            r.status, r.relevance FROM ${table} r WHERE r.id = $1`,
     [recordId, gapId]
   )
-  return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status }
+  return { documents: createHash('sha256').update(documents).digest('hex').slice(0, 16), status, ...(entry.openEnded && { relevance }) }
 }
 
 // Two values alike, objects whatever their keys' order (jsonb orders them its own way).
@@ -142,14 +148,18 @@ async function needsJudging(db, entry, table, record) {
 // of date (for one with a rubric, judged under another version of it); and not
 // settled by an earlier Pass's Gap (not found, no fit, not applicable) on the
 // same basis. An empty field rechecked while out of date
-// (fields.mjs, recheckEmpty: a status) is never settled.
+// (fields.mjs, recheckEmpty: a status) is never settled. An open-ended field
+// is settled by what was found too, on the same terms; one left not applicable
+// is left alone for as long as it does not apply.
 async function needsGap(db, entry, table, record) {
   if (entry.rubricVersion) return !filled(record[entry.field]) || needsJudging(db, entry, table, record)
   const outOfDate = !!entry.outOfDate?.(record)
-  if (filled(record[entry.field])) return outOfDate
+  if (!entry.openEnded && filled(record[entry.field])) return outOfDate
   if (entry.recheckEmpty && outOfDate) return true
   const last = await lastGap(db, entry, table, record)
-  return !(last && SETTLED.includes(last.outcome) && same(last.basis, await basisOf(db, entry, { record_table: table, record_id: record.id, id: last.id })))
+  if (entry.openEnded && last?.outcome === 'not-applicable' && entry.notApplicable(record)) return false
+  const settled = entry.openEnded ? [...SETTLED, 'proposed', 'confirmed'] : SETTLED
+  return !(last && settled.includes(last.outcome) && same(last.basis, await basisOf(db, entry, { record_table: table, record_id: record.id, id: last.id })))
 }
 
 // The outcomes a later Pass leaves alone while their basis holds.
@@ -245,11 +255,14 @@ export async function approvePass(db, { passId, by }) {
     // What each outcome rests on, as the Pass leaves the records: its applied
     // Edits' Documents are sources and its statuses are set by now, so a
     // repeated Pass with nothing new reopens nothing. A level rests on the
-    // rubric it was judged by, which may have changed since: it is left.
-    for (const gap of await all(db, `SELECT id, record_table, record_id, field FROM enrichment_gaps WHERE pass_id = $1`, [passId])) {
+    // rubric it was judged by, which may have changed since: it is left. So is
+    // the relevance an open-ended field did not apply at: one judged in this
+    // Pass opens the Gap in the next.
+    for (const gap of await all(db, `SELECT id, record_table, record_id, field, outcome, basis FROM enrichment_gaps WHERE pass_id = $1`, [passId])) {
       const entry = fieldOf(gap.record_table, gap.field)
       if (entry.rubricVersion) continue
       const basis = await basisOf(db, entry, gap)
+      if (entry.openEnded && gap.outcome === 'not-applicable') basis.relevance = gap.basis.relevance
       await db.query(`UPDATE enrichment_gaps SET basis = $2 WHERE id = $1`, [gap.id, basis])
     }
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
@@ -280,10 +293,10 @@ const GAP = `
                                     'proposed_by', e.proposed_by)
           FROM research_edits e WHERE e.gap_id = g.id ORDER BY e.seq DESC LIMIT 1) AS edit
   FROM enrichment_gaps g
-  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) AS j FROM gov_provisions p
+  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) || jsonb_build_object('figures', ${figuresJson('f.provision_id = p.id')}) AS j FROM gov_provisions p
                 WHERE p.id = g.record_id AND g.record_table = 'gov_provisions'
                 UNION ALL
-                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}) FROM gov_initiatives i
+                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}, 'figures', ${figuresJson('f.initiative_id = i.id')}) FROM gov_initiatives i
                 WHERE i.id = g.record_id AND g.record_table = 'gov_initiatives') r ON true
   LEFT JOIN tax_categories k ON k.id = r.category_id`
 
@@ -315,6 +328,42 @@ export function passGaps(db, passId, { outcome } = {}) {
 const OUTCOME_FIELDS = ['outcome', 'reason', 'waiting_for', 'waiting_on', 'value', 'quote', 'document_id', 'consulted_ids', 'cited_ids', 'superseded']
 const ARRAYS = ['consulted_ids', 'cited_ids']
 
+// The Figure of a record an entry of `figures` is about: same label, standing and day.
+const sameFigure = (has, f) => has.find((r) => r.label === f.label && r.standing === f.standing && r.day === (f.day ?? null))
+
+// The fields that are not a column but rows of their own: the record's `value`
+// is the rows it `has`, and each entry of the Gap's value is its own Edit.
+//   needs: what each entry gives, next to its Document and quote.
+//   known: whether the record has the entry already.
+//   operation, payload: the Edit that writes it.
+//   told: a rejected Edit's payload in words; `has` as the record is now.
+const ROW_FIELDS = {
+  targets: {
+    needs: ['provision_id', 'effect'],
+    known: (has, t) => has.some((r) => r.provision_id === t.provision_id && r.effect === t.effect),
+    operation: 'target',
+    payload: (_, { provision_id, effect }) => ({ provision_id, effect }),
+    told: async (db, _, { provision_id, effect }) =>
+      `The target ${(await one(db, `SELECT title FROM gov_provisions WHERE id = $1`, [provision_id]))?.title ?? provision_id} (${effect ?? 'removed'})`,
+  },
+  // A number that differs for a label, standing and day the record has corrects that Figure.
+  figures: {
+    needs: ['label', 'value', 'unit', 'standing'],
+    known: (has, f) => has.some((r) => r === sameFigure(has, f) && r.value === f.value && r.unit === f.unit),
+    operation: 'figure',
+    payload: (has, { document_id: _, ...f }) => {
+      const existing = sameFigure(has, f)
+      if (!existing) return f
+      const changed = ['value', 'unit'].filter((k) => existing[k] !== f[k])
+      return { figure_id: existing.id, ...Object.fromEntries(changed.map((k) => [k, f[k]])), quote: f.quote }
+    },
+    told: async (_, has, payload) => {
+      const f = { ...has.find((r) => r.id === payload.figure_id), ...payload }
+      return `The Figure ${f.label} ${f.value ?? '(removed)'} ${f.unit}`
+    },
+  },
+}
+
 // What an outcome must say for itself.
 async function checkOutcome(db, entry, gap, o) {
   const where = `Gap ${gap.record.title}: ${gap.field}`
@@ -339,13 +388,17 @@ async function checkOutcome(db, entry, gap, o) {
     if (o.value === undefined || o.value === null) throw new Error(`${where}: proposed needs the value`)
     if (typeof o.confidence !== 'number') throw new Error(`${where}: proposed needs the confidence, 0 to 1`)
     if (entry.kind === 'read' && entry.composed && !o.cited_ids?.length) throw new Error(`${where} is composed from Documents: name them (cited_ids)`)
-    if (gap.field === 'targets') {
-      // Each target is read on its own, in its own Document.
-      if (!Array.isArray(o.value) || !o.value.length) throw new Error(`${where}: the targets found, [{ provision_id, effect, document_id, quote }]`)
+    const rows = ROW_FIELDS[gap.field]
+    if (rows) {
+      // Each row is read on its own, in its own Document. The user may answer
+      // that an open-ended field has no more.
+      if (!Array.isArray(o.value) || (!o.value.length && !(o.answered && entry.openEnded))) {
+        throw new Error(`${where}: the ${gap.field} found, [{ ${rows.needs.join(', ')}, document_id, quote }]`)
+      }
       for (const t of o.value) {
-        if (!t.provision_id || !t.effect) throw new Error(`${where}: each target has its provision_id and effect`)
+        if (rows.needs.some((f) => t[f] === undefined || t[f] === null)) throw new Error(`${where}: each has its ${rows.needs.join(', ')}`)
         if (o.answered) continue
-        if (!t.document_id) throw new Error(`${where}: each target names its Document (document_id)`)
+        if (!t.document_id) throw new Error(`${where}: each names its Document (document_id)`)
         await checkQuote(db, t.document_id, t.quote)
       }
     } else if (entry.kind === 'read' && !entry.composed && !o.answered) {
@@ -440,8 +493,8 @@ const told = (g) =>
  *   vocabulary; reason: its missing entry) | not-applicable (reason) | waiting
  *   (waiting_for, waiting_on: what the Document should hold, or the question).
  * @returns {{ gap, edits: object[], warnings: string[] }}  edits: the Edits
- *   proposed, none unless proposed (one per target new to an Initiative,
- *   else one); warnings: theirs (two siblings that would look the same).
+ *   proposed, none unless proposed (one per target or Figure new to the
+ *   record, else one); warnings: theirs (two siblings that would look the same).
  */
 export function recordGap(db, { gapId, by, answered: _, ...given }) {
   return recordOutcome(db, { gapId, by, ...given })
@@ -509,7 +562,7 @@ async function recordOutcome(db, { gapId, by, ...given }, { answered = false, ra
     // record: they are linked here (Documents and their links are evidence,
     // written directly: docs/adr/0001-prod-is-the-source-of-truth.md).
     if (o.outcome === 'confirmed') {
-      const shown = gap.field === 'targets' ? o.value.flatMap((t) => documentsOf(o, t)) : documentsOf(o, o)
+      const shown = ROW_FIELDS[gap.field] ? o.value.flatMap((t) => documentsOf(o, t)) : documentsOf(o, o)
       await linkSources(db, KIND_OF[gap.record_table], gap.record_id, [...new Set(shown)])
     }
     if (o.outcome !== 'proposed') return { gap: await gapById(db, gap.id), edits: [], warnings: [] }
@@ -519,12 +572,12 @@ async function recordOutcome(db, { gapId, by, ...given }, { answered = false, ra
 }
 
 // What a value proposes for the record, as the entries its Edits carry: each
-// target the Initiative does not have yet, one Edit each (approved or
-// rejected on its own); for any other field the value itself, unless the
+// row the record does not have yet, one Edit each (approved or rejected on its
+// own: ROW_FIELDS); for any other field the value itself, unless the
 // record already has it.
 const newEntries = (gap, value) =>
-  gap.field === 'targets'
-    ? value.filter((t) => !(gap.record.value ?? []).some((r) => r.provision_id === t.provision_id && r.effect === t.effect))
+  ROW_FIELDS[gap.field]
+    ? value.filter((t) => !ROW_FIELDS[gap.field].known(gap.record.value ?? [], t))
     : same(gap.record.value, value)
       ? []
       : [value]
@@ -533,17 +586,16 @@ const newEntries = (gap, value) =>
 // Documents that show it: the cited ones, else the entry's own.
 async function editOf(db, gap, o, entry) {
   const base = { target_id: gap.record_id, gap_id: gap.id, confidence: o.confidence, dated: o.dated }
-  if (gap.field === 'targets') {
-    return { ...base, operation: 'target', payload: { provision_id: entry.provision_id, effect: entry.effect }, document_ids: documentsOf(o, entry) }
-  }
+  const rows = ROW_FIELDS[gap.field]
+  if (rows) return { ...base, operation: rows.operation, payload: rows.payload(gap.record.value ?? [], entry), document_ids: documentsOf(o, entry) }
   // Status has its own operation.
   const operation = gap.field === 'status' ? 'status' : 'update'
   return { ...base, operation, payload: { [gap.field]: entry, ...(await currencyFor(db, gap, o)) }, document_ids: documentsOf(o, o) }
 }
 
-// The Documents behind an outcome's value: the cited ones (a description,
-// an answer), else the one its quote is in (`read`: the outcome, or a target).
-const documentsOf = (o, read) => (o.cited_ids?.length ? o.cited_ids : read.document_id ? [read.document_id] : [])
+// The Documents behind an outcome's value: the one its quote is in (`read`:
+// the outcome, or a row of it), then the cited ones (a description, an answer).
+const documentsOf = (o, read) => [...new Set([...(read.document_id ? [read.document_id] : []), ...(o.cited_ids ?? [])])]
 
 // The currency a cost comes with: `currency` as given (EUR by default), set
 // with the cost when the record has another or none.
@@ -562,10 +614,8 @@ async function currencyFor(db, gap, o) {
 async function gapRejected(db, edit) {
   if (!edit.gap_id) return
   const gap = await gapById(db, edit.gap_id)
-  const value =
-    edit.operation === 'target'
-      ? `The target ${(await one(db, `SELECT title FROM gov_provisions WHERE id = $1`, [edit.payload.provision_id]))?.title ?? edit.payload.provision_id} (${edit.payload.effect ?? 'removed'})`
-      : JSON.stringify(edit.payload[gap.field])
+  const rows = ROW_FIELDS[gap.field]
+  const value = rows ? await rows.told(db, gap.record.value ?? [], edit.payload) : JSON.stringify(edit.payload[gap.field])
   await update(db, 'enrichment_gaps', gap.id, {
     outcome: 'waiting',
     waiting_for: 'answer',
@@ -582,7 +632,9 @@ async function gapRejected(db, edit) {
  * The user's answer to a Gap: the right value, which becomes the Gap's Edit
  * with the user as proposer, approved by them. A pending Edit of the Gap is
  * rejected. A read field's answer names the Documents that show it, with no
- * quote: the user vouches for it. A first-named day no Administration of
+ * quote: the user vouches for it. A Figure keeps its quote, which its Edit
+ * always has. For an open-ended field [] says there is nothing to add: the Gap
+ * is settled (confirmed). A first-named day no Administration of
  * the Entity covers proposes nothing: the Gap waits, asking for the
  * Administration (outcome waiting, the question in waiting_on).
  * @param {{ gapId: string, value: any, by: string, document_ids?: string[], dated?: string }} options
@@ -788,22 +840,14 @@ export async function rankedRelevance(db, pass, gaps) {
 // Finding and reading
 // ============================================================================
 
-// A record's Figures, in display order.
-const figuresOf = (db, table, recordId) =>
-  all(
-    db,
-    `SELECT id, label, value::float8 AS value, unit, standing, day::text FROM gov_figures
-     WHERE ${KIND_OF[table]}_id = $1 ORDER BY position, label, standing, day`,
-    [recordId]
-  )
-
 /**
  * Everything the reader of one record needs, from the store alone: the
  * record; its `figures` (label, value, unit, standing, day), in display
  * order; its Gaps in the Pass; where to look, in order: `documents`, the
  * Documents already linked to it (its sources), then `own_sites`, the hosts
  * its Entity declared its own in its Sweeps, then the web; `consulted_before`,
- * where an earlier Pass looked for the same fields and did not find them (a
+ * where an earlier Pass looked for the same fields and did not find them, or for
+ * an open-ended one whatever it found (a
  * repeated Pass reads those Documents again only when they have changed);
  * and `collected`, the Documents the Pass collected for its Gaps so far.
  * @param {{ passId: string, recordId: string }} options
@@ -833,26 +877,29 @@ export async function recordBrief(db, { passId, recordId }) {
      WHERE g.pass_id = $1 AND g.record_id = $2 GROUP BY l.document_id ORDER BY first`,
     [passId, recordId]
   )
-  // Where the fields of its Gaps were last looked for and not found, by an
-  // approved Pass: each Document consulted, and its address's latest
-  // snapshot when that is another.
+  // Where the fields of its Gaps were last looked for, by an approved Pass,
+  // and not found, or for an open-ended field whatever was found (then also
+  // the Documents its rows were read in): each Document consulted, and its
+  // address's latest snapshot when that is another.
+  const openEnded = FIELDS.filter((f) => f.openEnded).map((f) => f.field)
   const before = await all(
     db,
-    `SELECT c.document_id, array_agg(last.field ORDER BY last.field) AS fields,
+    `SELECT c.document_id, array_agg(DISTINCT last.field ORDER BY last.field) AS fields,
             (SELECT n.id FROM sou_documents d JOIN sou_documents n ON n.url = d.url AND n.content_hash IS NOT NULL
              WHERE d.id = c.document_id ORDER BY n.fetched_at DESC, n.created_at DESC LIMIT 1) AS latest
-     FROM (SELECT DISTINCT ON (g.field) g.field, g.outcome, g.consulted_ids
+     FROM (SELECT DISTINCT ON (g.field) g.field, g.outcome, g.consulted_ids, g.value
            FROM enrichment_gaps g JOIN enrichment_passes p ON p.id = g.pass_id
            WHERE g.record_table = $1 AND g.record_id = $2 AND g.field = ANY($3::text[]) AND p.approved_at IS NOT NULL
            ORDER BY g.field, p.approved_at DESC) last
-     CROSS JOIN LATERAL unnest(last.consulted_ids) AS c(document_id)
-     WHERE last.outcome = 'not-found'
+     CROSS JOIN LATERAL unnest(last.consulted_ids || CASE WHEN last.field = ANY($4::text[])
+       THEN ARRAY(SELECT (v ->> 'document_id')::uuid FROM jsonb_array_elements(last.value) v WHERE v ? 'document_id') END) AS c(document_id)
+     WHERE last.outcome = 'not-found' OR last.field = ANY($4::text[])
      GROUP BY c.document_id ORDER BY c.document_id`,
-    [table, recordId, gaps.map((g) => g.field)]
+    [table, recordId, gaps.map((g) => g.field), openEnded]
   )
   return {
     record,
-    figures: await figuresOf(db, table, recordId),
+    figures: (await one(db, `SELECT ${figuresJson(`f.${KIND_OF[table]}_id = $1`)} AS figures`, [recordId])).figures,
     gaps,
     documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
     consulted_before: await Promise.all(

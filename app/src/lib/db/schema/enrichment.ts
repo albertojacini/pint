@@ -66,7 +66,8 @@ export const enrichmentGaps = pgTable(
     recordTable: text('record_table').notNull(),
     recordId: uuid('record_id').notNull(),
     // The field, as named in the field list (the record's column; `targets`,
-    // an Initiative's gov_initiative_provisions rows, each its own Edit).
+    // an Initiative's gov_initiative_provisions rows, and `figures`, a
+    // record's gov_figures rows, each row its own Edit).
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
     // carries gap_id); confirmed: a value the record already has, so no Edit,
@@ -102,7 +103,8 @@ export const enrichmentGaps = pgTable(
     // { vocabulary: <hash> }, or { rubric: <version> }, the rubric the value
     // was judged by, taken when it is recorded; for a read field, { documents: <hash of the
     // latest snapshot of each address among the record's sources and the
-    // Documents consulted or collected for the Gap>, status }.
+    // Documents consulted or collected for the Gap>, status }, and for an
+    // open-ended one (figures) the record's relevance.
     basis: jsonb('basis').$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .default(sql`clock_timestamp()`)

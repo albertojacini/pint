@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
 import { findCategory } from '../inventory/store.mjs'
 import { supplyDocument, declareSite } from '../documents/store.mjs'
+import { fieldOf } from './fields.mjs'
 
 /** A tag unique to the run, a name to start and approve by, and a connection. */
 export async function setUp() {
@@ -99,6 +100,12 @@ export async function document(db, tag, { site = 'news', path, text, tier, own }
 export async function linkSource(db, recordRow, documentId, kind = 'provision') {
   await db.query(`INSERT INTO gov_record_documents (${kind}_id, document_id) VALUES ($1, $2)`, [recordRow.id, documentId])
 }
+
+/**
+ * Gaps without those of the open-ended fields (figures), which every record
+ * has, not applicable unless its relevance is high: for tests of the others.
+ */
+export const closedFields = (gaps) => gaps.filter((g) => !fieldOf(g.record_table, g.field).openEnded)
 
 /** Remove everything the run made, and end the connection. */
 export async function cleanUp({ db, tag, by }) {
