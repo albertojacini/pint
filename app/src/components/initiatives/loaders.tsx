@@ -30,7 +30,7 @@ export async function InitiativesSectionLoader({
   ])
   const today = new Date()
   const note = (root: string) => {
-    const key = coverageNote(coverage.find((c) => c.key === root))
+    const key = coverageNote(coverage, root)
     return key && te(key)
   }
   const inOffice = section.terms.filter((term) => new Date(term.termStart) <= today).at(-1)

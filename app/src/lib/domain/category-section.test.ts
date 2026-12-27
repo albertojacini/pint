@@ -18,9 +18,9 @@ test('the root of a Category, null without one', () => {
 })
 
 test('a root never swept is not yet covered, one swept and not described is listed only', () => {
-  const note = (sweptOn: string | null, describedOn: string | null) => coverageNote({ key: 'health', sweptOn, describedOn })
+  const note = (sweptOn: string | null, describedOn: string | null) => coverageNote([{ key: 'health', sweptOn, describedOn }], 'health')
   assert.equal(note(null, null), 'notYetCovered')
-  assert.equal(coverageNote(undefined), 'notYetCovered')
+  assert.equal(coverageNote([], 'health'), 'notYetCovered')
   assert.equal(note('2026-01-01', null), 'listedOnly')
   assert.equal(note('2026-01-01', '2026-02-01'), null)
 })

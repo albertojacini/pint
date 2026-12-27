@@ -740,20 +740,20 @@ export async function recordCandidates(db, { sweepId, candidates }) {
       }
       // An accepted Candidate with a record: its new Mentions' Documents are the record's sources.
       if (linked.length) await linkRecordDocuments(db, row.id, sweepId)
-      if (before) await proposeNames(db, sweep, { before, row, linked })
+      if (before) await proposeNames(db, sweep, { row, linked })
       stored.push(await candidateById(db, row.id))
     }
     return stored
   })
 }
 
-// An accepted Candidate that has its record answers to a new name: the wording
-// of a Mention just attached (`linked`) that none of its earlier Mentions has,
-// or a name just added to its own. It is proposed as another name of the
+// An accepted Candidate that has its record answers to a name the record does
+// not have: the wording of a Mention just attached (`linked`) that none of its
+// earlier Mentions has, or one of its own names (just added, or there since
+// before records had other names). It is proposed as another name of the
 // record, by an update Edit of the Sweep. One Edit holds them all: a pending
-// one is withdrawn and replaced. A wording met before is not proposed again,
-// so a name the user refused stays out.
-async function proposeNames(db, sweep, { before, row, linked }) {
+// one is withdrawn and replaced. A name in an Edit the user refused stays out.
+async function proposeNames(db, sweep, { row, linked }) {
   const target = RECORD_OF[row.verdict]
   const recordId = target && row[target.link]
   if (!recordId) return
@@ -764,21 +764,23 @@ async function proposeNames(db, sweep, { before, row, linked }) {
     [row.id]
   )
   const [added, earlier] = [mentions.filter((m) => linked.includes(m.id)), mentions.filter((m) => !linked.includes(m.id))]
-  const known = new Set([...earlier.map((m) => m.wording), ...before.names].map(folded))
-  const found = [...added.map((m) => m.wording), ...row.names].filter((name) => !known.has(folded(name)))
-  if (!found.length) return
+  const met = new Set(earlier.map((m) => folded(m.wording)))
+  const found = [...added.map((m) => m.wording).filter((wording) => !met.has(folded(wording))), ...row.names]
+  if (!found.length || !mentions.length) return
 
   const record = await one(db, `SELECT title, other_names FROM ${target.table} WHERE id = $1`, [recordId])
-  // The names as the Edits still waiting would leave them.
-  const waiting = await all(
+  const edits = await all(
     db,
     `SELECT id, state, payload, document_ids FROM research_edits
-     WHERE target_id = $1 AND operation = 'update' AND payload ? 'other_names' AND state IN ('pending', 'approved') ORDER BY seq`,
+     WHERE target_id = $1 AND operation = 'update' AND payload ? 'other_names' ORDER BY seq`,
     [recordId]
   )
+  // The names as the Edits still waiting would leave them.
+  const waiting = edits.filter((e) => ['pending', 'approved'].includes(e.state))
+  const refused = new Set(edits.filter((e) => e.state === 'rejected').flatMap((e) => e.payload.other_names).map(folded))
   const has = waiting.at(-1)?.payload.other_names ?? record.other_names
-  const names = otherNames([...has, ...found], record.title)
-  if (names.length === has.length) return
+  const names = otherNames([...has, ...found.filter((name) => !refused.has(folded(name)))], record.title)
+  if (names.every((name) => has.includes(name))) return
   const replaced = waiting.filter((e) => e.state === 'pending' && Object.keys(e.payload).length === 1)
   if (replaced.length) await withdrawEdits(db, { ids: replaced.map((e) => e.id), by: sweep.started_by })
   // Where the names are read: the new Mentions, else all the Candidate has.

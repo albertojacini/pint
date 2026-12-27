@@ -685,7 +685,9 @@ async function writeOnRecord(db, edit) {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
     // A record given one of its other names as title no longer has it among them.
-    if ('title' in edit.payload) derived.other_names = otherNames(edit.payload.other_names ?? found.row.other_names, edit.payload.title)
+    if ('title' in edit.payload || 'other_names' in edit.payload) {
+      derived.other_names = otherNames(edit.payload.other_names ?? found.row.other_names, edit.payload.title ?? found.row.title)
+    }
     await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
     await recordChanges(db, found, edit)
     if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
@@ -705,6 +707,7 @@ async function writeOnRecord(db, edit) {
     await dropRepeatedChanges(db, source, found)
     await dropRepeatedArtifacts(db, source, found)
     await repoint(db, found.table, edit.merge_source_id, found.row.id)
+    await update(db, found.table, found.row.id, { other_names: otherNames([...found.row.other_names, ...source.row.other_names], found.row.title) })
     await db.query(`DELETE FROM ${found.table} WHERE id = $1`, [edit.merge_source_id])
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else {

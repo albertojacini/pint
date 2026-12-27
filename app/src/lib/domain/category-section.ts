@@ -55,7 +55,8 @@ export function countByCategory(
 export type RootCoverage = { key: string; sweptOn: string | null; describedOn: string | null }
 
 /** What to say next to a root Category: nobody has looked there, or its records are listed and not yet described. The key of its message. */
-export function coverageNote(coverage: RootCoverage | undefined): 'notYetCovered' | 'listedOnly' | null {
-  if (!coverage?.sweptOn) return 'notYetCovered'
-  return coverage.describedOn ? null : 'listedOnly'
+export function coverageNote(coverage: RootCoverage[], root: string): 'notYetCovered' | 'listedOnly' | null {
+  const days = coverage.find((c) => c.key === root)
+  if (!days?.sweptOn) return 'notYetCovered'
+  return days.describedOn ? null : 'listedOnly'
 }

@@ -336,7 +336,7 @@
   },
   "common": {
     "alsoKnownAs": "Detto anche: {names}",
-    "checkedOn": "Ultima verifica: {day}",
+    "checkedOn": "Ultimo controllo: {day}",
     "all": "Tutti",
     "search": "Cerca",
     "sortBy": "Ordina per:",

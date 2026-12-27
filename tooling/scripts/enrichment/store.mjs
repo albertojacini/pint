@@ -1139,6 +1139,7 @@ export async function passCoverage(db, { entity }) {
  * @param {{ entity: string }} options  entity: id, slug or name.
  * @returns {{ id, title, kind, category, status, over, checked_on }[]}
  *   category: the root Category it is under (id, key, title), null without one.
+ *   over: as isOver in app/src/lib/domain/government.ts says; keep the two the same.
  */
 export async function recordsByCheckDay(db, { entity }) {
   const e = await findEntity(db, entity)

@@ -147,6 +147,25 @@ test('a new wording attached later to an accepted Candidate is added to its reco
   assert.deepEqual((await pending()).map((e) => e.payload.other_names.at(-1)), ['Vetrine accese'])
 })
 
+test("a record that lacks its Candidate's names gets them proposed when the Candidate is recorded again, once", async () => {
+  const sweep = await sweepOn('economy')
+  const c = { key: key('mercati'), title: 'Mercati coperti', names: ['Mercati rionali'], category: 'business-support', verdict: 'provision', reason: 'Listed', mentions: [(await mention(sweep, OWN, 'Mercati coperti')).id] }
+  const [stored] = await recordCandidates(db, { sweepId: sweep.id, candidates: [c] })
+  const { provision_id: id } = await create(sweep, stored)
+  // As a record made before records had other names.
+  await db.query(`UPDATE gov_provisions SET other_names = '{}' WHERE id = $1`, [id])
+  await recordCandidates(db, { sweepId: sweep.id, candidates: [c] })
+  await recordCandidates(db, { sweepId: sweep.id, candidates: [c] })
+  const edits = await nameEdits(id)
+  assert.deepEqual(edits.map((e) => [e.state, e.payload]), [['pending', { other_names: ['Mercati rionali'] }]])
+
+  // Retitled to that very name before the Edit is applied: a title is never among the other names.
+  await db.query(`UPDATE gov_provisions SET title = 'Mercati rionali' WHERE id = $1`, [id])
+  await decideEdits(db, { ids: [edits[0].id], decision: 'approved', by: BY })
+  await applyEdits(db, { ids: [edits[0].id] })
+  assert.deepEqual(await namesOf('gov_provisions', id), [])
+})
+
 test('a Document attached by mistake comes off a Candidate and its record, and its Mention is open again', async () => {
   const sweep = await sweepOn('economy')
   const right = await mention(sweep, OWN, 'Bando Nidi')
