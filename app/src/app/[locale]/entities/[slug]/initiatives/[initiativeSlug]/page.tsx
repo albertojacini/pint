@@ -142,7 +142,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
 
       {artifacts.length > 0 && (
         <SectionL1 title={ta('title')}>
-          <div className="space-y-8">
+          <div className="flex flex-col gap-8">
             {artifacts.map((artifact) => (
               <ArtifactView
                 key={artifact.id}
