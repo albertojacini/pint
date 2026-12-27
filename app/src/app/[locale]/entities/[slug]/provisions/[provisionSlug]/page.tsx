@@ -9,12 +9,8 @@ import {
   taggables,
   provisionTypes,
   provisionTypeAssocs,
-  artifacts,
-  provisionArtifacts,
-  artifactSources,
-  documents,
 } from '@/lib/db/schema'
-import { eq, and, inArray } from 'drizzle-orm'
+import { eq, and } from 'drizzle-orm'
 import { ProvisionClassificationBadge } from '@/components/custom-ui/classification-badge'
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL1 } from '@/components/custom-ui/section'
@@ -25,19 +21,18 @@ import { rootCategoryKey } from '@/lib/db/root-category'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { KeyFigures } from '@/components/custom-ui/key-figures'
+import { ArtifactView } from '@/components/custom-ui/artifact-view'
 import { EvaluationConsole } from '@/components/provisions/evaluation-console'
 import { ChangeProposals } from '@/components/provisions/change-proposals'
 import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getFigures } from '@/lib/actions/figures'
+import { getArtifacts } from '@/lib/actions/artifacts'
 import { keyFigures } from '@/lib/domain/figures'
 import { getInitiativesByProvision } from '@/lib/actions/initiatives'
 import { verdictMarks } from '@/components/initiatives/marks'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
-import { parseCsv } from '@/lib/csv'
-import { TimeSeriesChart } from '@/components/charts/time-series-chart'
-import { BreakdownChart } from '@/components/charts/breakdown-chart'
 import { getPosts } from '@/lib/actions/discussions'
 import { getRecordSources } from '@/lib/actions/sources'
 import { RecordSources } from '@/components/sources/record-sources'
@@ -49,259 +44,6 @@ interface PageProps {
   }>
 }
 
-function getArtifactTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    evolution: 'Evolution',
-    distribution: 'Distribution',
-    table: 'Table',
-    parameters: 'Parameters',
-    narrative: 'Narrative',
-  }
-  return labels[type] || type
-}
-
-function getArtifactOriginIndicator(
-  origin: string
-): { label: string; color: string; icon: string } | null {
-  // 'extracted' is the default (source-backed), no indicator needed
-  // 'curated' may contain gaps/estimates, show indicator
-  if (origin === 'curated') {
-    return { label: 'Curated', color: 'text-blue-600 bg-blue-50', icon: '◇' }
-  }
-  return null
-}
-
-function getStateIndicator(state: string): { label: string; color: string; icon: string } {
-  const indicators: Record<string, { label: string; color: string; icon: string }> = {
-    draft: { label: 'Draft', color: 'text-gray-600 bg-gray-100', icon: '○' },
-    partial: { label: 'Partial', color: 'text-amber-600 bg-amber-50', icon: '◐' },
-    complete: { label: 'Complete', color: 'text-green-600 bg-green-50', icon: '●' },
-    stale: { label: 'Stale', color: 'text-red-600 bg-red-50', icon: '◌' },
-  }
-  return indicators[state] || indicators.draft
-}
-
-type ArtifactSource = {
-  id: string
-  title: string | null
-  url: string | null
-  documentType: string
-}
-
-type Artifact = {
-  id: string
-  title: string
-  description: string | null
-  artifactType: string
-  content: string | null
-  artifactOrigin: string
-  state: string
-  stateNotes: string | null
-  derivationNotes: string | null
-  sources: ArtifactSource[]
-}
-
-function parseParameters(content: string): { key: string; value: string }[] {
-  const lines = content.trim().split('\n')
-  return lines
-    .map((line) => {
-      const colonIndex = line.indexOf(':')
-      if (colonIndex === -1) return null
-      const key = line.slice(0, colonIndex).trim()
-      const value = line.slice(colonIndex + 1).trim()
-      return { key, value }
-    })
-    .filter((item): item is { key: string; value: string } => item !== null)
-}
-
-function ParametersWidget({ content }: { content: string }) {
-  const params = parseParameters(content)
-  if (params.length === 0) return <p className="text-sm text-yellow-600">No parameters found</p>
-
-  return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-      {params.map((param, i) => (
-        <div key={i} className="flex flex-col">
-          <span className="text-xs text-muted-foreground">{param.key}</span>
-          <span className="text-sm font-medium">{param.value}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function NarrativeWidget({ content }: { content: string }) {
-  return (
-    <p className="text-muted-foreground whitespace-pre-wrap text-sm leading-relaxed">{content}</p>
-  )
-}
-
-function DatasetWidget({ content }: { content: string }) {
-  const { headers, rows } = parseCsv(content)
-  if (headers.length === 0)
-    return <p className="text-sm text-red-500">Error: no CSV headers found</p>
-  if (rows.length === 0) return <p className="text-sm text-yellow-600">No data rows</p>
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="text-xs border-collapse w-full">
-        <thead>
-          <tr>
-            {headers.map((header, i) => (
-              <th
-                key={i}
-                className="bg-muted px-3 py-2 text-left font-medium border-b border-border/50"
-              >
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="hover:bg-muted/30 transition-colors">
-              {row.map((cell, j) => (
-                <td key={j} className="px-3 py-1.5 border-b border-border/30">
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function ArtifactWidget({ artifact }: { artifact: Artifact }) {
-  if (!artifact.content) return <p className="text-sm text-red-500">Error: content is empty</p>
-
-  switch (artifact.artifactType) {
-    case 'evolution': {
-      const { headers, rows } = parseCsv(artifact.content)
-      if (headers.length === 0)
-        return <p className="text-sm text-red-500">Error: no CSV headers found</p>
-      if (rows.length === 0) return <p className="text-sm text-yellow-600">No data rows</p>
-      const timeLabels = rows.map((row) => row[0] || '')
-      const series = headers.slice(1).map((name, i) => ({
-        name,
-        values: rows.map((row) => parseFloat(row[i + 1] || '0') || 0),
-      }))
-      return <TimeSeriesChart data={{ timeLabels, series }} />
-    }
-    case 'distribution': {
-      const { headers, rows } = parseCsv(artifact.content)
-      if (headers.length === 0)
-        return <p className="text-sm text-red-500">Error: no CSV headers found</p>
-      if (rows.length === 0) return <p className="text-sm text-yellow-600">No data rows</p>
-      const items = rows.map((row) => ({
-        label: row[0] || '',
-        value: parseFloat(row[1] || '0') || 0,
-      }))
-      return <BreakdownChart data={{ items }} />
-    }
-    case 'parameters':
-      return <ParametersWidget content={artifact.content} />
-    case 'narrative':
-      return <NarrativeWidget content={artifact.content} />
-    case 'table':
-      return <DatasetWidget content={artifact.content} />
-    default:
-      return (
-        <pre className="text-xs bg-muted p-2 rounded overflow-x-auto whitespace-pre-wrap font-mono">
-          {artifact.content}
-        </pre>
-      )
-  }
-}
-
-function ArtifactCard({ artifact }: { artifact: Artifact }) {
-  const originIndicator = getArtifactOriginIndicator(artifact.artifactOrigin)
-  const stateIndicator = getStateIndicator(artifact.state)
-  const hasMetadata = artifact.derivationNotes || artifact.stateNotes || artifact.sources.length > 0
-
-  return (
-    <div className="border border-border/30 rounded-md p-4 bg-background/50">
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-3">
-        <h3 className="font-medium text-sm flex-1">{artifact.title}</h3>
-        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-          {getArtifactTypeLabel(artifact.artifactType)}
-        </span>
-        <span
-          className={`text-xs px-1.5 py-0.5 rounded ${stateIndicator.color}`}
-          title={`Data state: ${stateIndicator.label}`}
-        >
-          {stateIndicator.icon} {stateIndicator.label}
-        </span>
-        {originIndicator && (
-          <span
-            className={`text-xs px-1.5 py-0.5 rounded ${originIndicator.color}`}
-            title="May contain estimates or gaps"
-          >
-            {originIndicator.icon} {originIndicator.label}
-          </span>
-        )}
-      </div>
-
-      {/* Description */}
-      {artifact.description && (
-        <p className="text-sm text-muted-foreground mb-3">{artifact.description}</p>
-      )}
-
-      {/* Data Widget */}
-      <ArtifactWidget artifact={artifact} />
-
-      {/* Metadata Section */}
-      {hasMetadata && (
-        <div className="mt-4 pt-3 border-t border-border/30 space-y-2">
-          {/* State Notes */}
-          {artifact.stateNotes && (
-            <div className="text-xs">
-              <span className="text-muted-foreground font-medium">Data notes: </span>
-              <span className="text-muted-foreground">{artifact.stateNotes}</span>
-            </div>
-          )}
-
-          {/* Derivation Notes */}
-          {artifact.derivationNotes && (
-            <div className="text-xs">
-              <span className="text-muted-foreground font-medium">Methodology: </span>
-              <span className="text-muted-foreground">{artifact.derivationNotes}</span>
-            </div>
-          )}
-
-          {/* Sources */}
-          {artifact.sources.length > 0 && (
-            <div className="text-xs">
-              <span className="text-muted-foreground font-medium">Sources: </span>
-              <span className="text-muted-foreground">
-                {artifact.sources.map((source, i) => (
-                  <span key={source.id}>
-                    {i > 0 && ', '}
-                    {source.url ? (
-                      <a
-                        href={source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline"
-                      >
-                        {source.title || 'Source document'}
-                      </a>
-                    ) : (
-                      source.title || 'Source document'
-                    )}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default async function ProvisionDetailPage({ params }: PageProps) {
   const t = await getTranslations('provisions')
   const te = await getTranslations('entities')
@@ -310,6 +52,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   const ts = await getTranslations('recordSources')
   const tt = await getTranslations('timeline')
   const tf = await getTranslations('figures')
+  const ta = await getTranslations('artifacts')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, provisionSlug: provisionUrlSlug } = await params
@@ -363,58 +106,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
   // Initiatives of any entity that create, change or end this provision
   const provisionInitiatives = await getInitiativesByProvision(provisionResult.id)
 
-  const artifactsData = await db
-    .select({
-      id: artifacts.id,
-      title: artifacts.title,
-      description: artifacts.description,
-      artifactType: artifacts.artifactType,
-      content: artifacts.content,
-      artifactOrigin: artifacts.artifactOrigin,
-      state: artifacts.state,
-      stateNotes: artifacts.stateNotes,
-      derivationNotes: artifacts.derivationNotes,
-    })
-    .from(provisionArtifacts)
-    .innerJoin(artifacts, eq(provisionArtifacts.artifactId, artifacts.id))
-    .where(eq(provisionArtifacts.provisionId, provisionResult.id))
-
-  // Fetch sources for each artifact
-  const artifactIds = artifactsData.map((a) => a.id)
-  const sourcesData =
-    artifactIds.length > 0
-      ? await db
-          .select({
-            artifactId: artifactSources.artifactId,
-            documentId: documents.id,
-            title: documents.title,
-            url: documents.url,
-            documentType: documents.documentType,
-          })
-          .from(artifactSources)
-          .innerJoin(documents, eq(artifactSources.documentId, documents.id))
-          .where(inArray(artifactSources.artifactId, artifactIds))
-      : []
-
-  // Group sources by artifact
-  const sourcesByArtifact = sourcesData.reduce(
-    (acc, source) => {
-      if (!acc[source.artifactId]) acc[source.artifactId] = []
-      acc[source.artifactId].push({
-        id: source.documentId,
-        title: source.title,
-        url: source.url,
-        documentType: source.documentType,
-      })
-      return acc
-    },
-    {} as Record<string, ArtifactSource[]>
-  )
-
-  const linkedArtifacts: Artifact[] = artifactsData.map((a) => ({
-    ...a,
-    sources: sourcesByArtifact[a.id] || [],
-  }))
+  const artifacts = await getArtifacts({ provisionId: provisionResult.id })
 
   const recentPosts = await getPosts('provision', provisionResult.id, 'recent')
   // The Documents the provision was found in
@@ -542,12 +234,16 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
         </SectionL1>
       )}
 
-      {/* Artifacts */}
-      {linkedArtifacts.length > 0 && (
-        <SectionL1 title={t('dataAndArtifacts')}>
-          <div className="space-y-4">
-            {linkedArtifacts.map((artifact) => (
-              <ArtifactCard key={artifact.id} artifact={artifact} />
+      {artifacts.length > 0 && (
+        <SectionL1 title={ta('title')}>
+          <div className="space-y-8">
+            {artifacts.map((artifact) => (
+              <ArtifactView
+                key={artifact.id}
+                artifact={artifact}
+                locale={locale}
+                labels={{ asOf: ta('asOf'), sources: ta('sources'), note: ta('note'), untitled: ts('untitled') }}
+              />
             ))}
           </div>
         </SectionL1>

@@ -14,7 +14,7 @@ import { enrichmentPasses, enrichmentGaps } from './enrichment'
 // the database owner (the scripts in tooling/scripts/research/) gets in.
 // ============================================================================
 
-export const RESEARCH_EDIT_OPERATIONS = ['create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change'] as const
+export const RESEARCH_EDIT_OPERATIONS = ['create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change', 'artifact'] as const
 export const RESEARCH_EDIT_STATES = ['pending', 'approved', 'applied', 'rejected'] as const
 
 // One proposed operation on one record Pint shows. Applied Edits are kept:
@@ -37,7 +37,9 @@ export const researchEdits = pgTable(
     // correct or remove one Figure of the record, a gov_figures row; payload:
     // tooling/scripts/research/figures.mjs, with the quote it was read from;
     // change: the same for one of its Changes, a gov_changes row; payload:
-    // tooling/scripts/research/changes.mjs.
+    // tooling/scripts/research/changes.mjs; artifact: create, replace the
+    // content of, or remove one of its Artifacts, a kno_artifacts row; payload:
+    // tooling/scripts/research/artifacts.mjs.
     operation: text('operation', { enum: RESEARCH_EDIT_OPERATIONS }).notNull(),
     // The table written: gov_provisions or gov_initiatives.
     targetTable: text('target_table').notNull(),
@@ -86,7 +88,7 @@ export const researchEdits = pgTable(
     index('idx_research_edits_candidate_id').on(table.candidateId),
     index('idx_research_edits_pass_id').on(table.passId),
     index('idx_research_edits_gap_id').on(table.gapId),
-    check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change')`),
+    check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change', 'artifact')`),
     check('research_edits_state_check', sql`${table.state} IN ('pending', 'approved', 'applied', 'rejected')`),
     check('research_edits_confidence_check', sql`${table.confidence} >= 0 AND ${table.confidence} <= 1`),
   ]

@@ -5,10 +5,11 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Eight operations: `create` (the record of a Candidate the Inventory
+ * Nine operations: `create` (the record of a Candidate the Inventory
  * accepted), and, on a record that exists, `update`, `status`, `merge`,
  * `remove`, `target` (one of an Initiative's targets), `figure` (one of
- * its Figures, figures.mjs) and `change` (one of its Changes, changes.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * its Figures, figures.mjs), `change` (one of its Changes, changes.mjs) and
+ * `artifact` (one of its Artifacts, artifacts.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
  * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
@@ -29,6 +30,7 @@ import {
 import { checkIcon, iconWarnings } from './icons.mjs'
 import { figurePayload, figureNeedsNoDocument, writeFigure } from './figures.mjs'
 import { changePayload, changeNeedsNoDocument, writeChange, recordMove } from './changes.mjs'
+import { artifactPayload, artifactNeedsNoDocument, writeArtifact, deleteArtifacts } from './artifacts.mjs'
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -171,7 +173,8 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
     ['update', 'status'].includes(operation) ||
     (operation === 'target' && payload.effect != null) ||
     (operation === 'figure' && !figureNeedsNoDocument(payload)) ||
-    (operation === 'change' && !changeNeedsNoDocument(payload))
+    (operation === 'change' && !changeNeedsNoDocument(payload)) ||
+    (operation === 'artifact' && !artifactNeedsNoDocument(payload))
   if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
@@ -344,7 +347,7 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  const onRecord = ['update', 'status', 'merge', 'remove', 'target', 'figure', 'change']
+  const onRecord = ['update', 'status', 'merge', 'remove', 'target', 'figure', 'change', 'artifact']
   if (!onRecord.includes(operation)) throw new Error(`Operation "${operation}": one of create, ${onRecord.join(', ')}`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
@@ -361,6 +364,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
   if (operation === 'figure') return { ...stored, payload: (await figurePayload(db, target, payload, { documentIds: document_ids })).payload }
 
   if (operation === 'change') return { ...stored, payload: (await changePayload(db, target, payload, { documentIds: document_ids })).payload }
+
+  if (operation === 'artifact') return { ...stored, payload: (await artifactPayload(db, target, payload)).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -439,6 +444,12 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     initiative_id?, quote } adds it, with change_id corrects it,
  *     { change_id, kind: null } removes it (changePayload, changes.mjs). The
  *     quote is in the first of document_ids; required, except to remove.
+ *   - artifact: one Artifact of the record, on both kinds: payload { title,
+ *     description?, type, content: { columns, rows }, as_of, note } creates it;
+ *     { artifact_id, content, as_of, note } replaces its content, whole;
+ *     { artifact_id, content: null } removes it (artifactPayload,
+ *     artifacts.mjs). document_ids, all those the table is built from,
+ *     required, except to remove.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;
@@ -620,7 +631,7 @@ async function dropRepeatedChanges(db, kind, from, to) {
 }
 
 // Delete a record that was never right. What hangs off it by foreign key goes
-// with it or lets go (the database's rules); its tags and Changes go too.
+// with it or lets go (the database's rules); its tags, Changes and Artifacts go too.
 // Refused while people discuss it: their posts are not research's to delete.
 async function removeRecord(db, table, id) {
   const kind = KIND_OF[table]
@@ -628,6 +639,7 @@ async function removeRecord(db, table, id) {
   if (posts.n) throw new Error(`${posts.n} discussion post${posts.n === 1 ? '' : 's'} point at ${id}: a record people discuss is not removed`)
   await db.query(`DELETE FROM tax_taggables WHERE taggable_type = $1 AND taggable_id = $2`, [kind, id])
   await db.query(`DELETE FROM gov_changes WHERE target_type = $1 AND target_id = $2`, [kind, id])
+  await deleteArtifacts(db, table, id)
   await db.query(`DELETE FROM ${table} WHERE id = $1`, [id])
 }
 
@@ -695,6 +707,9 @@ async function writeOnRecord(db, edit) {
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'change') {
     await writeChange(db, found, edit)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation === 'artifact') {
+    await writeArtifact(db, found, edit)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)

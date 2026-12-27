@@ -16,7 +16,7 @@ export {
   provisionTypes,
   provisions,
   provisionTypeAssocs,
-  provisionArtifacts,
+  recordArtifacts,
   initiatives,
   initiativeProvisions,
   recordDocuments,

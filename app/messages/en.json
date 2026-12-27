@@ -90,15 +90,7 @@
     "title": "Services",
     "provisionCount": "{name} · {count, plural, one {# service} other {# services}}",
     "noProvisionsFound": "No services found matching your filters.",
-    "noParametersFound": "No parameters found",
-    "csvError": "Error: no CSV headers found",
-    "noDataRows": "No data rows",
-    "dataState": "Data state: {state}",
-    "mayContainEstimates": "May contain estimates or gaps",
-    "dataNotes": "Data notes: ",
-    "methodology": "Methodology: ",
     "sources": "Sources: ",
-    "sourceDocument": "Source document",
     "description": "Description",
     "analysis": "Analysis",
     "changeProposals": "Change Proposals",
@@ -181,6 +173,12 @@
     "title": "Key figures",
     "asOf": "as of {day}",
     "due": "due {day}"
+  },
+  "artifacts": {
+    "title": "Data",
+    "asOf": "Data as of",
+    "sources": "Sources",
+    "note": "How it was built"
   },
   "timeline": {
     "title": "Timeline",

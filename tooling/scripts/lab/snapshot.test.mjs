@@ -83,6 +83,15 @@ test('Figures come with their record, each a number with a unit and a standing',
   }
 })
 
+test('Artifacts come with their record, every row with every column', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const { title, asOf, content } of nonEmpty(snapshot[kind].flatMap((r) => r.artifacts), `Artifacts of ${kind}`)) {
+      assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/)
+      for (const row of nonEmpty(content.rows, title)) assert.deepEqual(new Set(Object.keys(row)), new Set(content.columns.map((c) => c.key)))
+    }
+  }
+})
+
 test('Changes target a record in the snapshot and cite an Event in it; every Event is cited', () => {
   const records = {
     entity: new Set([snapshot.entity.slug]),

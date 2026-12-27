@@ -426,24 +426,6 @@ export const provisionTypeAssocs = pgTable(
   ]
 )
 
-// Provision-Artifact junction table
-export const provisionArtifacts = pgTable(
-  'gov_provision_artifacts',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    provisionId: uuid('provision_id')
-      .notNull()
-      .references(() => provisions.id, { onDelete: 'cascade' }),
-    artifactId: uuid('artifact_id')
-      .notNull()
-      .references(() => artifacts.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex('gov_provision_artifacts_unique').on(table.provisionId, table.artifactId),
-  ]
-)
-
 // ============================================================================
 // INITIATIVES
 // ============================================================================
@@ -587,6 +569,27 @@ export const recordDocuments = pgTable(
       .where(sql`${table.initiativeId} IS NOT NULL`),
     index('idx_gov_record_documents_document_id').on(table.documentId),
     check('gov_record_documents_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
+  ]
+)
+
+// The record an Artifact belongs to: a Provision or an Initiative, exactly
+// one. A record can have several Artifacts.
+export const recordArtifacts = pgTable(
+  'gov_record_artifacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .unique('gov_record_artifacts_artifact_unique')
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_gov_record_artifacts_provision_id').on(table.provisionId),
+    index('idx_gov_record_artifacts_initiative_id').on(table.initiativeId),
+    check('gov_record_artifacts_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
   ]
 )
 

@@ -87,12 +87,26 @@ Commands
                  giving only what changes; { "change_id", "kind": null }
                  removes it, with no Document. Refused when the record has
                  the same kind, day and values already.
-      update, status, merge, remove, target, figure, change: the record is target_id, or the record of
+        artifact one Artifact of a record, one table: payload { "title",
+                 "description"?, "type" (series | breakdown | table), "content",
+                 "as_of" (YYYY-MM-DD, the day the data is as of), "note" (how
+                 the table was built from its Documents) }. "content" is
+                 { "columns": [{ "key", "label", "unit"? }],
+                   "rows": [{ <key>: number | text | null }] }: every row has
+                 every column, null where the Documents say nothing; a column
+                 with a unit holds numbers; at most 200 rows by 12 columns. A
+                 series has a column "period" (2024, 2024-Q1, 2024-01 or
+                 2024-01-31, one kind, in order). With "artifact_id" it
+                 replaces that Artifact's content, given whole with "as_of"
+                 and "note"; { "artifact_id", "content": null } removes it,
+                 with no Document. One Artifact per title. document_ids:
+                 every Document the table is built from.
+      update, status, merge, remove, target, figure, change, artifact: the record is target_id, or the record of
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
       document_ids: the Documents that show the change; required on update,
-        status, target, figure and change, except an update that sets only icon
-        or relevance, a target, a Figure or a Change removed, and a Figure moved. Applied, they
+        status, target, figure, change and artifact, except an update that sets only icon
+        or relevance, a target, a Figure, a Change or an Artifact removed, and a Figure moved. Applied, they
         become sources of the record.
       dated: the day the Document bears (YYYY-MM-DD), when it bears one.
         Applying an Edit that replaces a filled status, target_on,

@@ -17,7 +17,7 @@ export const HELP = `pnpm lab:snapshot [options]
 
 Write one Entity's data to <out>/<entity slug>.json, shaped like the domain:
 the Entity, the whole Category tree, its Provisions and Initiatives with
-their Figures, Administrations, Changes and Events. Records point at each other by stable
+their Figures and Artifacts, Administrations, Changes and Events. Records point at each other by stable
 keys (Category key, Provision and Initiative slug, Administration name, Event
 key), never by database id, and everything is sorted, so two runs on the same
 data write the same bytes. Only reads: never writes to the database.
@@ -95,7 +95,10 @@ async function readSnapshot(db, slug) {
                           JOIN gov_provision_types t ON t.id = a.type_id WHERE a.provision_id = p.id), '{}') AS types,
                 COALESCE((SELECT json_agg(json_build_object('label', f.label, 'value', f.value, 'unit', f.unit,
                             'standing', f.standing, 'day', f.day) ORDER BY f.position, f.label, f.standing, f.day)
-                          FROM gov_figures f WHERE f.provision_id = p.id), '[]') AS figures
+                          FROM gov_figures f WHERE f.provision_id = p.id), '[]') AS figures,
+                COALESCE((SELECT json_agg(json_build_object('title', a.title, 'description', a.description, 'type', a.type,
+                            'content', a.content, 'asOf', a.as_of, 'note', a.note) ORDER BY a.title)
+                          FROM kno_artifacts a JOIN gov_record_artifacts l ON l.artifact_id = a.id WHERE l.provision_id = p.id), '[]') AS artifacts
          FROM gov_provisions p
          LEFT JOIN tax_categories c ON c.id = p.category_id
          LEFT JOIN gov_provisions parent ON parent.id = p.parent_id
@@ -133,7 +136,10 @@ async function readSnapshot(db, slug) {
                           WHERE ip.initiative_id = i.id), '[]') AS targets,
                 COALESCE((SELECT json_agg(json_build_object('label', f.label, 'value', f.value, 'unit', f.unit,
                             'standing', f.standing, 'day', f.day) ORDER BY f.position, f.label, f.standing, f.day)
-                          FROM gov_figures f WHERE f.initiative_id = i.id), '[]') AS figures
+                          FROM gov_figures f WHERE f.initiative_id = i.id), '[]') AS figures,
+                COALESCE((SELECT json_agg(json_build_object('title', a.title, 'description', a.description, 'type', a.type,
+                            'content', a.content, 'asOf', a.as_of, 'note', a.note) ORDER BY a.title)
+                          FROM kno_artifacts a JOIN gov_record_artifacts l ON l.artifact_id = a.id WHERE l.initiative_id = i.id), '[]') AS artifacts
          FROM gov_initiatives i
          LEFT JOIN tax_categories c ON c.id = i.category_id
          LEFT JOIN gov_administrations a ON a.id = i.administration_id

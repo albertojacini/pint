@@ -80,7 +80,7 @@ _Avoid_: Interest group, affected party
 ### Knowledge
 
 **Artifact**:
-A curated dataset about one dimension of a Provision, clean enough to be one table or one chart. Factual, never analysis.
+One table of data particular to one Provision or one Initiative (riders per year of a metro line, works by lot of an extension), small enough to be one table or one chart, with the day it is as of. It is free in what it measures and shown as it is: factual, never analysis, and nothing in it is estimated. It always cites the Documents it was built from, with a note on how. A single number is a Figure.
 _Avoid_: Dataset, report, analysis
 
 **Document**:
@@ -145,7 +145,7 @@ One field of one record that a Pass sets out to fill, because it is empty or out
 _Avoid_: Missing field, hole, todo
 
 **Edit**:
-One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets, or one of a record's Figures or Changes), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets, or one of a record's Figures, Changes or Artifacts), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
 
 ### Participation

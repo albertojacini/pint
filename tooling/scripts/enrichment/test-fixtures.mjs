@@ -128,6 +128,14 @@ export async function cleanUp({ db, tag, by }) {
          SELECT id FROM gov_provisions WHERE slug LIKE $1 UNION ALL SELECT id FROM gov_initiatives WHERE slug LIKE $1)`,
       [`${tag}-%`]
     )
+    // An Artifact's link would go with its record, the Artifact would not.
+    await db.query(
+      `DELETE FROM kno_artifacts WHERE id IN (
+         SELECT l.artifact_id FROM gov_record_artifacts l
+         LEFT JOIN gov_provisions p ON p.id = l.provision_id LEFT JOIN gov_initiatives i ON i.id = l.initiative_id
+         WHERE coalesce(p.slug, i.slug) LIKE $1)`,
+      [`${tag}-%`]
+    )
     await db.query(`DELETE FROM gov_entities WHERE slug LIKE $1`, [`${tag}-%`])
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`https://%.${tag}.example.test/%`])
     await db.query(`DELETE FROM sou_publishers WHERE EXISTS (SELECT 1 FROM unnest(hosts) h WHERE h LIKE $1)`, [`%.${tag}.example.test`])

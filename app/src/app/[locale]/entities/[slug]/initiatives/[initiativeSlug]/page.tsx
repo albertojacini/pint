@@ -8,12 +8,14 @@ import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { KeyFigures } from '@/components/custom-ui/key-figures'
+import { ArtifactView } from '@/components/custom-ui/artifact-view'
 import { RecordSources } from '@/components/sources/record-sources'
 import { InitiativeExtents, InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
 import { verdictMarks } from '@/components/initiatives/marks'
 import { slipFacts } from '@/components/initiatives/slip'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
 import { getRecordTimeline } from '@/lib/actions/timeline'
+import { getArtifacts } from '@/lib/actions/artifacts'
 import { getRecordSources } from '@/lib/actions/sources'
 import { keyFigures } from '@/lib/domain/figures'
 import { getExtents } from '@/lib/domain/initiative-delivery'
@@ -33,6 +35,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const ts = await getTranslations('recordSources')
   const tt = await getTranslations('timeline')
   const tf = await getTranslations('figures')
+  const ta = await getTranslations('artifacts')
   const format = await getFormatter()
   const locale = await getLocale()
   const { slug: entityUrlSlug, initiativeSlug } = await params
@@ -48,6 +51,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
 
   const sources = await getRecordSources({ initiativeId: initiative.id })
   const timeline = await getRecordTimeline({ initiativeId: initiative.id })
+  const artifacts = await getArtifacts({ initiativeId: initiative.id })
   const figures = keyFigures(initiative.figures)
   const extents = getExtents(initiative.figures)
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
@@ -127,6 +131,21 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
       {timeline.length > 0 && (
         <SectionL1 title={tt('title')}>
           <RecordTimeline points={timeline} currency={initiative.currency} />
+        </SectionL1>
+      )}
+
+      {artifacts.length > 0 && (
+        <SectionL1 title={ta('title')}>
+          <div className="space-y-8">
+            {artifacts.map((artifact) => (
+              <ArtifactView
+                key={artifact.id}
+                artifact={artifact}
+                locale={locale}
+                labels={{ asOf: ta('asOf'), sources: ta('sources'), note: ta('note'), untitled: ts('untitled') }}
+              />
+            ))}
+          </div>
         </SectionL1>
       )}
 

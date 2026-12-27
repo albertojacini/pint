@@ -90,15 +90,7 @@
     "title": "Servizi",
     "provisionCount": "{name} · {count, plural, one {# servizio} other {# servizi}}",
     "noProvisionsFound": "Nessun servizio trovato con i filtri selezionati.",
-    "noParametersFound": "Nessun parametro trovato",
-    "csvError": "Errore: nessuna intestazione CSV trovata",
-    "noDataRows": "Nessuna riga di dati",
-    "dataState": "Stato dati: {state}",
-    "mayContainEstimates": "Potrebbe contenere stime o lacune",
-    "dataNotes": "Note sui dati: ",
-    "methodology": "Metodologia: ",
     "sources": "Fonti: ",
-    "sourceDocument": "Documento sorgente",
     "description": "Descrizione",
     "analysis": "Analisi",
     "changeProposals": "Proposte di Modifica",
@@ -181,6 +173,12 @@
     "title": "Dati chiave",
     "asOf": "al {day}",
     "due": "entro il {day}"
+  },
+  "artifacts": {
+    "title": "Dati",
+    "asOf": "Dati al",
+    "sources": "Fonti",
+    "note": "Come è stata costruita"
   },
   "timeline": {
     "title": "Cronologia",
