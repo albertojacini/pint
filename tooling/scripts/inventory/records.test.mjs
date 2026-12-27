@@ -79,11 +79,72 @@ test('a created record is linked to the Documents its Mentions are in, and to th
   const created = await create(sweep, c)
   assert.deepEqual(await sources('provision_id', created.provision_id), [first.url])
 
-  const later = await mention(sweep, OUTSIDE, 'Faber')
+  const later = await mention(sweep, OUTSIDE, 'Bando Faber')
   const edits = (await db.query(`SELECT count(*)::int AS n FROM research_edits WHERE candidate_id = $1`, [c.id])).rows[0].n
   await recordCandidates(db, { sweepId: sweep.id, candidates: [{ key: c.key, mentions: [later.id] }] })
   assert.deepEqual(await sources('provision_id', created.provision_id), [first.url, later.url].sort())
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM research_edits WHERE candidate_id = $1`, [c.id])).rows[0].n, edits)
+})
+
+// The other names of a record, and the Edits proposed on it that set them.
+const namesOf = async (table, id) => (await db.query(`SELECT other_names FROM ${table} WHERE id = $1`, [id])).rows[0].other_names
+const nameEdits = async (id) =>
+  (await db.query(`SELECT * FROM research_edits WHERE target_id = $1 AND operation = 'update' AND payload ? 'other_names' ORDER BY seq`, [id])).rows
+
+test("a created record carries its Candidate's other names, its own title not among them", async () => {
+  const sweep = await sweepOn('economy')
+  for (const [verdict, table, link] of [['provision', 'gov_provisions', 'provision_id'], ['initiative', 'gov_initiatives', 'initiative_id']]) {
+    const [c] = await recordCandidates(db, {
+      sweepId: sweep.id,
+      candidates: [{ key: key('sportello'), title: 'Sportello imprese', names: ['SUAP', 'sportello imprese', 'Impresa in un giorno', 'suap'], category: 'business-support', verdict, reason: 'Listed' }],
+    })
+    assert.deepEqual(await namesOf(table, (await create(sweep, c))[link]), ['SUAP', 'Impresa in un giorno'])
+  }
+})
+
+test('a new wording attached later to an accepted Candidate is added to its record through an Edit; a repeated one is not', async () => {
+  const sweep = await sweepOn('economy')
+  const first = await mention(sweep, OWN, 'Bando Vetrine')
+  const [c] = await recordCandidates(db, {
+    sweepId: sweep.id,
+    candidates: [{ key: key('bando-vetrine'), title: 'Bando Vetrine', names: ['Vetrine 2026'], category: 'business-support', verdict: 'provision', reason: 'A grant', mentions: [first.id] }],
+  })
+  const { provision_id: id } = await create(sweep, c)
+  const attach = async (wording, more = {}) => {
+    const m = await mention(sweep, OUTSIDE, wording)
+    await recordCandidates(db, { sweepId: sweep.id, candidates: [{ key: c.key, mentions: [m.id], ...more }] })
+    return m
+  }
+  const pending = async () => (await nameEdits(id)).filter((e) => e.state === 'pending')
+
+  // Its title and a name it has, whatever the case: nothing new.
+  await attach('bando vetrine')
+  await attach('VETRINE 2026')
+  assert.deepEqual(await nameEdits(id), [])
+
+  // Two new ones before the user decides: one Edit, with both and the Documents of both.
+  const a = await attach('Contributo vetrine')
+  const b = await attach('Negozi illuminati')
+  const [edit, ...others] = await pending()
+  assert.deepEqual(others, [])
+  assert.deepEqual([edit.sweep_id, edit.payload], [sweep.id, { other_names: ['Vetrine 2026', 'Contributo vetrine', 'Negozi illuminati'] }])
+  assert.deepEqual([...edit.document_ids].sort(), [a.document_id, b.document_id].sort())
+  assert.deepEqual(await namesOf('gov_provisions', id), ['Vetrine 2026'])
+  await decideEdits(db, { ids: [edit.id], decision: 'approved', by: BY })
+  await applyEdits(db, { ids: [edit.id] })
+  assert.deepEqual(await namesOf('gov_provisions', id), ['Vetrine 2026', 'Contributo vetrine', 'Negozi illuminati'])
+  await attach('contributo vetrine')
+  assert.deepEqual(await pending(), [])
+
+  // One the user refused is not proposed again when another Document repeats it.
+  await attach('Bando negozi')
+  await decideEdits(db, { ids: (await pending()).map((e) => e.id), decision: 'rejected', by: BY })
+  await attach('Bando negozi')
+  assert.deepEqual(await pending(), [])
+
+  // A name given to the Candidate itself is added too (a record merged into this one).
+  await recordCandidates(db, { sweepId: sweep.id, candidates: [{ key: c.key, names: ['Vetrine 2026', 'Vetrine accese'] }] })
+  assert.deepEqual((await pending()).map((e) => e.payload.other_names.at(-1)), ['Vetrine accese'])
 })
 
 test('a Document attached by mistake comes off a Candidate and its record, and its Mention is open again', async () => {

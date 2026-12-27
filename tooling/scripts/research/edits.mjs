@@ -22,11 +22,8 @@ import {
   linkSources,
   findCategory,
   checkAnnounced,
-  STATUSES,
-  RECORD_OF,
-  KIND_OF,
-  TAGLINE_MAX,
 } from '../inventory/store.mjs'
+import { STATUSES, RECORD_OF, KIND_OF, TAGLINE_MAX, otherNames } from '../inventory/records.mjs'
 import { checkIcon, iconWarnings } from './icons.mjs'
 import { figurePayload, figureNeedsNoDocument, writeFigure } from './figures.mjs'
 import { changePayload, changeNeedsNoDocument, writeChange, recordMove, dropRepeatedChanges } from './changes.mjs'
@@ -47,7 +44,7 @@ const label = (column) => `COALESCE(
 const EDIT = `
   SELECT e.*,
          CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object(
-           'id', c.id, 'key', c.key, 'title', c.title, 'verdict', c.verdict, 'reason', c.reason) END AS candidate,
+           'id', c.id, 'key', c.key, 'title', c.title, 'names', c.names, 'verdict', c.verdict, 'reason', c.reason) END AS candidate,
          ${label('e.target_id')} AS target,
          ${label('e.merge_source_id')} AS merge_source
   FROM research_edits e LEFT JOIN inventory_candidates c ON c.id = e.candidate_id`
@@ -132,6 +129,7 @@ async function parentOf(db, candidate) {
 async function recordFromCandidate(db, candidate, { applying = false } = {}) {
   const { table } = RECORD_OF[candidate.verdict]
   const record = { entity_id: candidate.entity_id, title: candidate.title, slug: candidate.key, category_id: candidate.category_id }
+  record.other_names = otherNames(candidate.names, candidate.title)
   if (candidate.tagline) record.tagline = candidate.tagline
   if (candidate.status) record.status = candidate.status
   if (table === 'gov_initiatives' && candidate.first_named_on) {
@@ -192,9 +190,10 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
 // its place, and the fields Enrichment fills on that kind of record. Status
 // has its own Edit.
 const UPDATABLE = {
-  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'relevance', 'description', 'starts_on', 'ends_on'],
+  gov_provisions: ['title', 'other_names', 'tagline', 'category_id', 'parent_id', 'icon', 'relevance', 'description', 'starts_on', 'ends_on'],
   gov_initiatives: [
     'title',
+    'other_names',
     'tagline',
     'category_id',
     'relevance',
@@ -261,6 +260,10 @@ async function updatePayload(db, { table, row }, payload) {
   const checked = { ...payload }
   if ('icon' in checked) await checkIcon(db, row, checked.icon)
   if ('relevance' in checked && !RELEVANCE_LEVELS.includes(checked.relevance)) throw new Error(`relevance ${JSON.stringify(checked.relevance)}: a level from 1 to 4`)
+  if ('other_names' in checked) {
+    if (!Array.isArray(checked.other_names) || checked.other_names.some((n) => typeof n !== 'string')) throw new Error('other_names is the whole list of names, ["Area B", ...]')
+    checked.other_names = otherNames(checked.other_names, checked.title ?? row.title)
+  }
   if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
   if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
   if (checked.description && checked.description.length > DESCRIPTION_MAX) {
@@ -414,12 +417,12 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   operation:
  *   - create: the record of an accepted Candidate (candidate_id), which has
  *     none yet and no create waiting. The row starts from the Candidate
- *     (Entity, title, slug = key, tagline, Category, parent's record; status
+ *     (Entity, title, slug = key, its other names, tagline, Category, parent's record; status
  *     and first-named day when read, from the Candidate alone); the payload may
  *     set title, tagline or category_id (an id, key or title) over it.
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
- *   - update: payload sets title, tagline, category_id (an id, key or title),
+ *   - update: payload sets title, other_names (the whole list), tagline, category_id (an id, key or title),
  *     description (at most DESCRIPTION_MAX characters), relevance (1 to 4); on a Provision
  *     parent_id (a Provision of the Entity), icon (a spec from the
  *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
@@ -681,6 +684,8 @@ async function writeOnRecord(db, edit) {
   if (edit.operation === 'update' || edit.operation === 'status') {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
+    // A record given one of its other names as title no longer has it among them.
+    if ('title' in edit.payload) derived.other_names = otherNames(edit.payload.other_names ?? found.row.other_names, edit.payload.title)
     await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
     await recordChanges(db, found, edit)
     if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
@@ -737,7 +742,8 @@ export async function applyEdits(db, { ids, sweepId, passId }) {
         const candidate = await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [edit.candidate_id])
         const { table, record } = await recordFromCandidate(db, candidate, { applying: true })
         await checkAnnounced(db, { kind: candidate.verdict, status: record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, what: `"${candidate.title}"` })
-        const row = await insert(db, table, { ...record, ...(await createPayload(db, edit.payload)) })
+        const corrected = await createPayload(db, edit.payload)
+        const row = await insert(db, table, { ...record, ...corrected, other_names: otherNames(record.other_names, corrected.title ?? record.title) })
         await update(db, 'inventory_candidates', candidate.id, { [RECORD_OF[candidate.verdict].link]: row.id, updated_at: new Date() })
         await linkRecordDocuments(db, candidate.id, edit.sweep_id)
         ;[targetId, title] = [row.id, row.title]

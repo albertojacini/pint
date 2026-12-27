@@ -16,6 +16,7 @@ import { Tags } from '@/components/custom-ui/tags'
 import { SectionL1 } from '@/components/custom-ui/section'
 import { Lead, PageTitle } from '@/components/custom-ui/typography'
 import { parseUrlSlug, entityPath, idStartsWith, initiativePath } from '@/lib/utils'
+import { OtherNames } from '@/components/custom-ui/other-names'
 import { Breadcrumbs } from '@/components/custom-ui/breadcrumbs'
 import { rootCategoryKey } from '@/lib/db/root-category'
 import { ProvisionIcon } from '@/components/provisions/provision-icon'
@@ -64,6 +65,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
     .select({
       id: provisions.id,
       title: provisions.title,
+      otherNames: provisions.otherNames,
       slug: provisions.slug,
       description: provisions.description,
       tagline: provisions.tagline,
@@ -150,6 +152,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                 <RelevanceDots level={provision.relevance} size="md" />
               </div>
             </div>
+            <OtherNames names={provision.otherNames} />
             <Lead>{provision.tagline || 'No description available'}</Lead>
           </div>
         </div>

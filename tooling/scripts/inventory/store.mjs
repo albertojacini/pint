@@ -17,6 +17,11 @@
 
 import { UUID, one, all, update, insert, defined, inTransaction, inATransaction, isoDay } from '../db/sql.mjs'
 import { DOCUMENT_CHANGES, declareSite, describeDocument, fetchDocument, supplyDocument as supplyText } from '../documents/store.mjs'
+// That module imports this one too: neither uses the other before both are loaded.
+import { proposeEdits, withdrawEdits } from '../research/edits.mjs'
+import { STATUSES, RECORD_OF, TAGLINE_MAX, folded, otherNames } from './records.mjs'
+
+export { STATUSES, RECORD_OF, KIND_OF, TAGLINE_MAX } from './records.mjs'
 
 // ============================================================================
 // Entities and Categories
@@ -523,26 +528,6 @@ export function openMentions(db, sweepId) {
 export const VERDICTS = ['provision', 'initiative', 'neither', 'other-entity']
 export const WAITING_FOR = ['first-look', 'document', 'answer']
 
-// The statuses a record of each kind can have: the scripts' copy of
-// PROVISION_STATUSES and INITIATIVE_STATUSES in app/src/lib/domain/government.ts.
-export const STATUSES = {
-  provision: ['planned', 'active', 'suspended', 'ended'],
-  initiative: ['announced', 'planned', 'in_progress', 'delivered', 'dropped'],
-}
-
-// A Verdict that gets a record -> the table the record is in, and the column
-// that points at the record, on a Candidate and in gov_record_documents.
-export const RECORD_OF = {
-  provision: { table: 'gov_provisions', link: 'provision_id' },
-  initiative: { table: 'gov_initiatives', link: 'initiative_id' },
-}
-
-// The table a record is in -> its kind, as a Candidate's Verdict and a polymorphic type.
-export const KIND_OF = { gov_provisions: 'provision', gov_initiatives: 'initiative' }
-
-// gov_provisions.tagline takes at most 100 characters; an Initiative's is held to the same line.
-export const TAGLINE_MAX = 100
-
 // The fields of a Candidate a caller sets, besides its key, Category and Mentions.
 const CANDIDATE_FIELDS = [
   'title',
@@ -668,7 +653,9 @@ const standing = (c) =>
  * An Initiative with status `announced` is refused unless one of its Mentions
  * is in a Document published outside the Entity's own sites. When a Mention
  * is attached to a Candidate that already has its record, the Mention's
- * Document becomes one of the record's sources (linkRecordDocuments).
+ * Document becomes one of the record's sources (linkRecordDocuments), and a
+ * wording new to the Candidate, or a name newly given to it, is proposed as
+ * another name of the record (proposeNames).
  * @param {{ sweepId: string, candidates: object[] }} options
  *   Each: { key, title, category, names?, verdict?, reason?, other_entity?,
  *   waiting_for?, waiting_on?, tagline?, status?, first_named_on?,
@@ -740,9 +727,61 @@ export async function recordCandidates(db, { sweepId, candidates }) {
       }
       // An accepted Candidate with a record: its new Mentions' Documents are the record's sources.
       if (linked.length) await linkRecordDocuments(db, row.id, sweepId)
+      if (before) await proposeNames(db, sweep, { before, row, linked })
       stored.push(await candidateById(db, row.id))
     }
     return stored
+  })
+}
+
+// An accepted Candidate that has its record answers to a new name: the wording
+// of a Mention just attached (`linked`) that none of its earlier Mentions has,
+// or a name just added to its own. It is proposed as another name of the
+// record, by an update Edit of the Sweep. One Edit holds them all: a pending
+// one is withdrawn and replaced. A wording met before is not proposed again,
+// so a name the user refused stays out.
+async function proposeNames(db, sweep, { before, row, linked }) {
+  const target = RECORD_OF[row.verdict]
+  const recordId = target && row[target.link]
+  if (!recordId) return
+  const mentions = await all(
+    db,
+    `SELECT m.id, m.wording, m.document_id FROM inventory_candidate_mentions cm JOIN inventory_mentions m ON m.id = cm.mention_id
+     WHERE cm.candidate_id = $1 ORDER BY m.created_at, m.id`,
+    [row.id]
+  )
+  const [added, earlier] = [mentions.filter((m) => linked.includes(m.id)), mentions.filter((m) => !linked.includes(m.id))]
+  const known = new Set([...earlier.map((m) => m.wording), ...before.names].map(folded))
+  const found = [...added.map((m) => m.wording), ...row.names].filter((name) => !known.has(folded(name)))
+  if (!found.length) return
+
+  const record = await one(db, `SELECT title, other_names FROM ${target.table} WHERE id = $1`, [recordId])
+  // The names as the Edits still waiting would leave them.
+  const waiting = await all(
+    db,
+    `SELECT id, state, payload, document_ids FROM research_edits
+     WHERE target_id = $1 AND operation = 'update' AND payload ? 'other_names' AND state IN ('pending', 'approved') ORDER BY seq`,
+    [recordId]
+  )
+  const has = waiting.at(-1)?.payload.other_names ?? record.other_names
+  const names = otherNames([...has, ...found], record.title)
+  if (names.length === has.length) return
+  const replaced = waiting.filter((e) => e.state === 'pending' && Object.keys(e.payload).length === 1)
+  if (replaced.length) await withdrawEdits(db, { ids: replaced.map((e) => e.id), by: sweep.started_by })
+  // Where the names are read: the new Mentions, else all the Candidate has.
+  const documents = (added.length ? added : mentions).map((m) => m.document_id)
+  await proposeEdits(db, {
+    by: sweep.started_by,
+    sweepId: sweep.id,
+    edits: [
+      {
+        operation: 'update',
+        target_id: recordId,
+        confidence: 0.8,
+        payload: { other_names: names },
+        document_ids: [...new Set([...replaced.flatMap((e) => e.document_ids), ...documents])],
+      },
+    ],
   })
 }
 

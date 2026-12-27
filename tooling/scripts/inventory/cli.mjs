@@ -179,7 +179,9 @@ Commands
       parent_key: a Provision's parent. external_ids: { "<scheme>": "<id>" }.
       mentions: ids of the Mentions behind it, added to those already there.
       A Mention added to a Candidate that has its record makes its Document
-      one of the record's sources.
+      one of the record's sources; a wording new to the Candidate, or a name
+      added to "names", is proposed as another name of the record, by an
+      update Edit of the Sweep.
 
   candidates detach --sweep <id> --key <key> --document <id> --reason <text>
       Take a Document that is not about a Candidate off it, with its Mentions,
@@ -325,7 +327,7 @@ function treeAsText(tree) {
 function editAsText(e) {
   const record = e.target?.title ?? e.candidate?.title ?? e.target_id
   const what = {
-    create: () => `create ${e.candidate.title}`,
+    create: () => `create ${e.candidate.title}${e.candidate.names.length ? ` (also ${e.candidate.names.join(', ')})` : ''}`,
     update: () => `update ${record}: ${Object.entries(e.payload).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}`,
     status: () => `status of ${record}: ${e.payload.status}`,
     merge: () => `merge ${e.merge_source?.title ?? e.merge_source_id} into ${record}`,

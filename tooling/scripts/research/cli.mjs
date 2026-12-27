@@ -29,10 +29,10 @@ Commands
         create   the record of a Candidate (candidate_id) judged a Provision
                  or an Initiative, which has none yet and no create waiting.
                  The row starts from the Candidate (Entity, title, slug = key,
-                 tagline, Category, parent's record; status and first-named
+                 its other names, tagline, Category, parent's record; status and first-named
                  day only when read). Applied, the record is linked to the
                  Documents its Candidate's Mentions are in.
-        update   set title, tagline, category_id (id, key or title) or
+        update   set title, other_names (the whole list), tagline, category_id (id, key or title) or
                  relevance (1 to 4) on a record; on a Provision also parent_id (a Provision of the
                  Entity) or icon (a spec from the icon vocabulary, checked:
                  \`pnpm enrichment icons vocabulary\`; a sibling that would

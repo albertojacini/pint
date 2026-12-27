@@ -121,7 +121,7 @@ One Document naming something: the exact wording and where it stands in the Docu
 _Avoid_: Reference, citation, hit
 
 **Candidate**:
-The Mentions judged to be one thing of an Entity, placed in a Category. Once judged it carries a Verdict. Until then, or while a fact is missing, it is open and says what it waits for: a first look, a Document, or an answer from the user. A rejected Candidate is kept forever, so the same thing met again is recognised and not proposed twice.
+The Mentions judged to be one thing of an Entity, placed in a Category. Once judged it carries a Verdict. Until then, or while a fact is missing, it is open and says what it waits for: a first look, a Document, or an answer from the user. A rejected Candidate is kept forever, so the same thing met again is recognised and not proposed twice. The names it answers to besides its title become the other names of its Provision or Initiative ("Area B" for the low-emission zone); they are the Inventory's, and Enrichment never proposes one.
 _Avoid_: Draft, lead, item, effort
 
 **Verdict**:

@@ -14,6 +14,7 @@
  *   whole units of currency.
  * - provisions: the provisions it creates, changes or ends. Can be empty, and
  *   can name a provision of another entity.
+ * - otherNames: what else it is called, without its title. Optional.
  * - status: announced (named by the administration, no act yet), planned,
  *   in_progress, delivered or dropped; left out when no Document states it.
  * - relevance: 1 to 4 ("Relevance" in GLOSSARY.md). Optional.
@@ -81,6 +82,7 @@ export const initiatives = [
     entity: 'Comune di Milano',
     administration: 'Milan City Council 2021-2026',
     title: 'Nuovo Stadio San Siro',
+    otherNames: ['Nuovo Meazza'],
     tagline: 'Iter comunale per il nuovo stadio di Milan e Inter: cessione dell\'area e autorizzazioni',
     description:
       'Il Comune di Milano gestisce la **cessione dell\'area di San Siro** e l\'iter autorizzativo per il **Nuovo Stadio**: un impianto da *60.000 posti* accanto all\'attuale Meazza, con demolizione successiva dello stadio storico e creazione di un parco urbano. Il costo stimato di *€1,2 miliardi* è interamente a carico di **AC Milan** e **FC Internazionale**. Il progetto include strutture commerciali, un museo del calcio e spazi per eventi.',

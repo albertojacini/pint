@@ -80,11 +80,12 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_provisions',
-        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'starts_on', 'ends_on', 'category_id'],
+        columns: ['id', 'entity_id', 'title', 'other_names', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'starts_on', 'ends_on', 'category_id'],
         values: [
           id,
           entityId,
           provision.title,
+          provision.otherNames ?? [],
           slug,
           provision.description,
           provision.tagline || null,
@@ -160,12 +161,13 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_initiatives',
-        columns: ['id', 'entity_id', 'administration_id', 'title', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency', 'category_id', 'first_named_on'],
+        columns: ['id', 'entity_id', 'administration_id', 'title', 'other_names', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency', 'category_id', 'first_named_on'],
         values: [
           id,
           idMaps.lookup('entities', initiative.entity),
           initiative.administration ? idMaps.lookup('administrations', initiative.administration) : null,
           initiative.title,
+          initiative.otherNames ?? [],
           generateSlug(initiative.title),
           initiative.tagline || null,
           initiative.description || null,

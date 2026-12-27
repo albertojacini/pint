@@ -7,7 +7,7 @@
  */
 
 import { one, all, insert, update, isoDay, isDay } from '../db/sql.mjs'
-import { KIND_OF, STATUSES } from '../inventory/store.mjs'
+import { KIND_OF, STATUSES } from '../inventory/records.mjs'
 import { checkQuote } from '../documents/store.mjs'
 
 /** What a Change is about. */

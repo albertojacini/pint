@@ -8,6 +8,7 @@
  * - status must agree with those dates; seeding fails otherwise.
  * - slug: optional; the seeder makes one from the title when it is left out.
  * - parent: the title of the Provision it sits under, of the same entity.
+ * - otherNames: what else it is called, without its title. Optional.
  * - status: left out when no Document states it (the Inventory records
  *   status only when it reads it), as on 'Autostazioni'.
  * - relevance: 1 to 4 ("Relevance" in GLOSSARY.md); left out when not judged
@@ -139,7 +140,8 @@ export const provisions = [
     title: 'Zona a basse emissioni',
     relevance: 4,
     slug: 'zona-a-basse-emissioni',
-    tagline: 'Divieto di accesso e circolazione per i veicoli più inquinanti (Area B)',
+    otherNames: ['Area B', 'LEZ'],
+    tagline: 'Divieto di accesso e circolazione per i veicoli più inquinanti',
     status: 'active',
     category: 'traffic-management',
     types: [],

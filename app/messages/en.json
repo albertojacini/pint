@@ -333,6 +333,7 @@
     }
   },
   "common": {
+    "alsoKnownAs": "Also known as: {names}",
     "all": "All",
     "search": "Search",
     "sortBy": "Sort by:",

@@ -6,7 +6,7 @@
  */
 
 import { one, insert, update, isoDay, isDay } from '../db/sql.mjs'
-import { KIND_OF } from '../inventory/store.mjs'
+import { KIND_OF } from '../inventory/records.mjs'
 import { checkQuote } from '../documents/store.mjs'
 
 /** What a Figure can be: what was promised, or what is. */

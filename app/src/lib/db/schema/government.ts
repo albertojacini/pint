@@ -231,11 +231,17 @@ export const provisions = pgTable('gov_provisions', {
   // title: in the entity's language, without the entity's name ("Metropolitana",
   // not "Metropolitana di Milano"). It names the thing, never the effort or the
   // procedure to get it ("Licenze taxi", not "Richiesta licenza taxi"). An
-  // instrument takes a generic noun; its brand name is an alias ("Zona a basse
-  // emissioni", alias "Area B"). As short as it can be while unambiguous within
+  // instrument takes a generic noun; its brand name is another name ("Zona a basse
+  // emissioni", also "Area B"). As short as it can be while unambiguous within
   // the entity ("Rimozione forzata", not "Rimozione forzata dei veicoli").
   title: text('title').notNull(),
+  // otherNames: what else it is called ("Area B"), without its title: shown on
+  // its page and searched like the title. The Inventory's: a `create` Edit
+  // takes them from the Candidate, an `update` adds one found later. Never
+  // proposed by Enrichment. The same on gov_initiatives.
+  otherNames: text('other_names').array().notNull().default(sql`'{}'::text[]`),
   slug: text('slug').notNull(),
+  // tagline: one line saying what it is, at most 100 characters.
   tagline: text('tagline'),
   // description: Factual snapshot of the provision in a single dense paragraph.
   // LANGUAGE: Native language of the parent entity (e.g., Italian for Milan).
@@ -333,10 +339,11 @@ export const initiatives = pgTable(
     // ("Prolungamento M1 a Baggio", "Nuovo affidamento della sosta
     // regolamentata"), where the provision is "Linea M1" or "Sosta
     // regolamentata". "Nuovo ..." is action enough ("Nuovo Stadio San Siro").
-    // A programme's brand name is an alias ("Milano cambia con M4"). No year
+    // A programme's brand name is another name ("Milano cambia con M4"). No year
     // and no phase number, unless two initiatives of the entity differ only by
     // it. As short as it can be while unambiguous within the entity.
     title: text('title').notNull(),
+    otherNames: text('other_names').array().notNull().default(sql`'{}'::text[]`),
     slug: text('slug').notNull(),
     // tagline: one line saying what the entity does and toward what end state.
     tagline: text('tagline'),

@@ -6,7 +6,7 @@
  */
 
 import { all, insert, update, isoDay, isDay, same } from '../db/sql.mjs'
-import { KIND_OF } from '../inventory/store.mjs'
+import { KIND_OF } from '../inventory/records.mjs'
 
 /** How a table is best drawn. */
 export const ARTIFACT_TYPES = ['series', 'breakdown', 'table']

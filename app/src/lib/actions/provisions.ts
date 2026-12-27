@@ -2,7 +2,8 @@
 
 import { db } from '@/lib/db/client'
 import { provisions, ideas, tags, taggables, provisionTypes, provisionTypeAssocs } from '@/lib/db/schema'
-import { eq, desc, asc, or, ilike, and, sql, SQL, inArray } from 'drizzle-orm'
+import { eq, desc, asc, and, sql, SQL, inArray } from 'drizzle-orm'
+import { matchesSearch } from '@/lib/db/name-search'
 import type { ProvisionStatus } from '@/lib/domain/government'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 import { keyFigures, type Figure } from '@/lib/domain/figures'
@@ -234,12 +235,7 @@ export async function getFilteredProvisions(
   }
 
   if (filters.search) {
-    conditions.push(
-      or(
-        ilike(provisions.title, `%${filters.search}%`),
-        ilike(provisions.tagline, `%${filters.search}%`)
-      )!
-    )
+    conditions.push(matchesSearch(provisions, filters.search))
   }
 
   if (filters.status) {

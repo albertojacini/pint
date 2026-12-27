@@ -333,6 +333,7 @@
     }
   },
   "common": {
+    "alsoKnownAs": "Detto anche: {names}",
     "all": "Tutti",
     "search": "Cerca",
     "sortBy": "Ordina per:",

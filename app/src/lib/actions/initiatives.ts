@@ -9,7 +9,8 @@ import {
   entities,
   changes,
 } from '@/lib/db/schema'
-import { and, asc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm'
+import { matchesSearch } from '@/lib/db/name-search'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
 import { getFigures } from '@/lib/actions/figures'
@@ -41,6 +42,7 @@ export type InitiativeSummary = {
   id: string
   slug: string
   title: string
+  otherNames: string[]
   tagline: string | null
   description: string | null
   avatarUrl: string | null
@@ -90,12 +92,7 @@ export async function getFilteredInitiatives(
         ? inArray(initiatives.categoryId, await categoryAndBelow(filters.category))
         : undefined,
       filters.status && eq(initiatives.status, filters.status),
-      filters.search
-        ? or(
-            ilike(initiatives.title, `%${filters.search}%`),
-            ilike(initiatives.tagline, `%${filters.search}%`)
-          )
-        : undefined
+      filters.search ? matchesSearch(initiatives, filters.search) : undefined
     )!
   )
 }
@@ -291,6 +288,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       id: initiatives.id,
       slug: initiatives.slug,
       title: initiatives.title,
+      otherNames: initiatives.otherNames,
       tagline: initiatives.tagline,
       description: initiatives.description,
       avatarUrl: initiatives.avatarUrl,
@@ -370,6 +368,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
       id: row.id,
       slug: row.slug,
       title: row.title,
+      otherNames: row.otherNames,
       tagline: row.tagline,
       description: row.description,
       avatarUrl: row.avatarUrl,

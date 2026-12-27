@@ -73,6 +73,10 @@ test("Initiatives are the Entity's, launched by one of its Administrations; ever
   assert.ok(snapshot.initiatives.some((i) => i.targets.length > 0), 'no Initiative has a target: the check proves nothing')
 })
 
+test('other names come with their record', () => {
+  for (const kind of ['provisions', 'initiatives']) nonEmpty(snapshot[kind].flatMap((r) => r.otherNames), `other names of ${kind}`)
+})
+
 test('Figures come with their record, each a number with a unit and a standing', () => {
   for (const kind of ['provisions', 'initiatives']) {
     for (const figure of nonEmpty(snapshot[kind].flatMap((r) => r.figures), `Figures of ${kind}`)) {
