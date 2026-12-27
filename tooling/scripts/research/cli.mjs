@@ -64,12 +64,35 @@ Commands
                  { "figure_id", "value": null } removes it, with no Document.
                  One Figure per label, standing and day: a newer one is added,
                  and the older stays. One label has one unit.
-      update, status, merge, remove, target, figure: the record is target_id, or the record of
+        change   one Change of a record, a dated point of its timeline: payload
+                 { "kind", "date" (YYYY-MM-DD), "description" (one line),
+                 "type"? (actual | planned; default actual), "field"?,
+                 "old_value"?, "new_value"?, "initiative_id"? (the one that
+                 produced it), "seen"? (true when the date is only the day
+                 Pint saw it), "quote" }, the quote being in the first of
+                 document_ids. kind:
+                   step       a step of an effort (approval, funds, tender);
+                   parameter  a term of a Provision that moved: "field" names
+                              it, with its values as citizens read them;
+                   postponed  a deadline that moved, and
+                   cost       a planned cost that moved, on an Initiative:
+                              both values, as days or whole units, as text,
+                              and no description needed;
+                   status     a status, or a Provision's ends_on, that moved;
+                   other      the rest.
+                 A date of the record itself (first named, started, target,
+                 ended) is never a Change. The first deadline of an old
+                 Initiative is supplied by hand as a postponed Change with
+                 the old value. With "change_id" it corrects that Change,
+                 giving only what changes; { "change_id", "kind": null }
+                 removes it, with no Document. Refused when the record has
+                 the same kind, day and values already.
+      update, status, merge, remove, target, figure, change: the record is target_id, or the record of
         candidate_id. Each refuses a record that does not exist, when proposed
         and when applied.
       document_ids: the Documents that show the change; required on update,
-        status, target and figure, except an update that sets only icon or
-        relevance, a target or a Figure removed, and a Figure moved. Applied, they
+        status, target, figure and change, except an update that sets only icon
+        or relevance, a target, a Figure or a Change removed, and a Figure moved. Applied, they
         become sources of the record.
       dated: the day the Document bears (YYYY-MM-DD), when it bears one.
         Applying an Edit that replaces a filled status, target_on,

@@ -1,10 +1,10 @@
-# Read: status, dates, description, costs, targets and Figures of one record
+# Read: status, dates, description, costs, targets, Figures and Changes of one record
 
 One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Edit), run for one record at a time by a subagent, after [find.md](find.md). The subagent reads; the main context records. It stands alone: everything it needs is in the store.
 
 ## Input
 
-- The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`, its open read Gaps (`status`, `starts_on`, `ends_on`, `started_on`, `target_on`, `ended_on`, `description`, and on the most relevant records `figures`; for an Initiative also `first_named_on`, `planned_cost`, `actual_cost`, `targets`), the Documents found for it, and the `figures` it already has.
+- The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`, its open read Gaps (`status`, `starts_on`, `ends_on`, `started_on`, `target_on`, `ended_on`, `description`, and on the most relevant records `figures` and `changes`; for an Initiative also `first_named_on`, `planned_cost`, `actual_cost`, `targets`), the Documents found for it, and the `figures` and `changes` it already has.
 - For `targets`, the Provisions it may target: `pnpm -s enrichment record targets --pass <pass id>` lists the Entity's own under the root, and `--entity <slug>` another Entity's.
 - Each Document's text: `pnpm -s enrichment documents text <id> --plain`.
 
@@ -28,6 +28,14 @@ The subagent returns, for each open read Gap of the record, one JSON outcome as 
   - `unit`: always given, one per label ("stazioni", "km", "€", "%"); `value` is the plain number (`1200000`, `7.5`), converted to the label's unit.
   - `day` of an observed Figure: the day the Document says it refers to; else the day the Document bears; else the day it was fetched. A year alone is its 31 December, a month alone its last day. Of an intended one: the day it is due, by the same rule, left out when none is stated.
   - A Figure the record has with the same label, standing and day, but another number, is corrected by what you record: do it only when the Document shows that the number was wrong, or was restated.
+- **changes**: the dated points of the record's timeline between the days that open and close it (`GLOSSARY.md`, Change). Each is one line a citizen would want in the story of the thing.
+  - `kind`, on an Initiative: `step`, a step that committed or advanced the effort: a project approved, funding granted, a tender published or awarded, a site opened in part, works stopped or resumed. On a Provision: `parameter`, a term citizens live with that moved: a fare, the hours, the area covered, who is entitled; or `step`, a dated round of a programme with no final extent (ten new squares). `other` for what matters and is neither. Not a meeting, a consultation session, a press conference, a visit, an intermediate paper, or an ordinary renewal citizens do not notice. Seldom more than ten.
+  - Never a day the record holds itself: when it was first named, started, is due, ended, or a Provision's start and end. Those are their own fields.
+  - A deadline or a planned cost that moved (`postponed`, `cost`), or a status (`status`), with its `old_value` and `new_value`: only moves of the past that Documents tell, both values stated. The move from the value the record has now to the one you propose for `target_on`, `planned_cost`, `status` or `ends_on` is written by itself when that Edit is applied: leave it out. Days as `YYYY-MM-DD`, costs in whole units as text (`"1200000"`), the Entity's own share.
+  - `type`: `actual` when a Document says it happened; `planned` when it is announced for a day still to come ("dal 1 gennaio 2030 il biglietto costerà 2,50 euro"). A step announced for a day now past, that no Document says happened, is left out.
+  - `date`: the day it happened or takes effect, not the day of the news. A month alone is its first day; a year alone is not a day: leave the Change out.
+  - `description`: one line, at most 160 characters, in the Entity's language, plain ("Gara aggiudicata per 45 milioni di euro"). For a `parameter`, `field` names the term ("Biglietto ordinario") with `old_value` and `new_value` as citizens read them ("2,00 €", "2,20 €") when both are stated.
+  - One Change per kind, day and values: two steps of the same day are one Change that says both. One the record has already is left as it is; one marked `seen` (dated by the day Pint saw it) gets its true day when you record it with the same values.
 - **description**: composed, not quoted. 2 to 4 sentences, plain and factual: what it is, for whom, where, since when. Every claim backed by the Documents cited, in the Entity's language (Italian for Milano), no judgement, no figure that is not also in a structured field: a date, a cost, or one of the record's Figures (`figures` in the brief). At most 600 characters.
 
 ## Recording
@@ -38,6 +46,7 @@ The subagent returns, for each open read Gap of the record, one JSON outcome as 
 - **A cost**: `{"outcome": "proposed", "value": 1200000, "confidence": 0.8, "document_id": "<id>", "quote": "<the exact words>"}` (or `readings`), plus `"currency"` when not EUR.
 - **Targets**: one outcome for the Gap, one entry per target, each with its own Document and quote: `{"outcome": "proposed", "confidence": 0.7, "value": [{"provision_id": "<id>", "effect": "creates", "document_id": "<id>", "quote": "<the exact words>"}, ...]}`. Each target becomes its own `target` Edit, approved or rejected on its own. Targets the Initiative already has are left as they are.
 - **Figures**: one outcome for the Gap, one entry per Figure, each with its own Document and quote: `{"outcome": "proposed", "confidence": 0.8, "value": [{"label": "Stazioni", "value": 21, "unit": "stazioni", "standing": "observed", "day": "2024-12-31", "document_id": "<id>", "quote": "<the exact words>"}, ...]}`. Each becomes its own `figure` Edit. Those the record already has are left as they are; when the Documents give only those, the Gap is confirmed.
+- **Changes**: the same, one entry per Change: `{"outcome": "proposed", "confidence": 0.8, "value": [{"kind": "step", "date": "2024-06-05", "description": "Gara aggiudicata", "document_id": "<id>", "quote": "<the exact words>"}, {"kind": "parameter", "date": "2023-01-09", "description": "Aumenta il biglietto ordinario", "field": "Biglietto ordinario", "old_value": "2,00 €", "new_value": "2,20 €", "document_id": "<id>", "quote": "<the exact words>"}]}`, with `"type": "planned"` on one still to come. Each becomes its own `change` Edit.
 - **Not found**: `{"outcome": "not-found", "consulted_ids": ["<id>", ...]}`, every Document read for it.
 - **Not applicable**: `{"outcome": "not-applicable", "reason": "<one sentence>"}` (an end date on something still running with no end planned).
 - **Waiting**: `{"outcome": "waiting", "waiting_for": "document", "waiting_on": "<what the Document should hold, and where>"}` when a site refuses fetching; `"waiting_for": "answer"` with the question when only the user can say.

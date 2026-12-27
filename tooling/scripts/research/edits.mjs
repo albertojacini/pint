@@ -5,10 +5,10 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Seven operations: `create` (the record of a Candidate the Inventory
+ * Eight operations: `create` (the record of a Candidate the Inventory
  * accepted), and, on a record that exists, `update`, `status`, `merge`,
- * `remove`, `target` (one of an Initiative's targets) and `figure` (one of
- * its Figures, figures.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * `remove`, `target` (one of an Initiative's targets), `figure` (one of
+ * its Figures, figures.mjs) and `change` (one of its Changes, changes.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
  * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
@@ -28,6 +28,7 @@ import {
 } from '../inventory/store.mjs'
 import { checkIcon, iconWarnings } from './icons.mjs'
 import { figurePayload, figureNeedsNoDocument, writeFigure } from './figures.mjs'
+import { changePayload, changeNeedsNoDocument, writeChange, recordMove } from './changes.mjs'
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -166,7 +167,11 @@ async function targetOf(db, { target_id, candidate }) {
 async function checkDocuments(db, operation, ids = [], payload = {}) {
   const judgedOnly = operation === 'update' && Object.keys(payload).length && Object.keys(payload).every((f) => JUDGED.includes(f))
   // A target added or changed is read in a Document; one removed was never right.
-  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null) || (operation === 'figure' && !figureNeedsNoDocument(payload))
+  const shown =
+    ['update', 'status'].includes(operation) ||
+    (operation === 'target' && payload.effect != null) ||
+    (operation === 'figure' && !figureNeedsNoDocument(payload)) ||
+    (operation === 'change' && !changeNeedsNoDocument(payload))
   if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
@@ -339,7 +344,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  if (!['update', 'status', 'merge', 'remove', 'target', 'figure'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove, target or figure`)
+  const onRecord = ['update', 'status', 'merge', 'remove', 'target', 'figure', 'change']
+  if (!onRecord.includes(operation)) throw new Error(`Operation "${operation}": one of create, ${onRecord.join(', ')}`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
 
@@ -353,6 +359,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
   if (operation === 'target') return { ...stored, payload: (await targetPayload(db, target, payload)).payload }
 
   if (operation === 'figure') return { ...stored, payload: (await figurePayload(db, target, payload, { documentIds: document_ids })).payload }
+
+  if (operation === 'change') return { ...stored, payload: (await changePayload(db, target, payload, { documentIds: document_ids })).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -426,6 +434,11 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     corrects it, { figure_id, value: null } removes it (figurePayload,
  *     figures.mjs). The first of document_ids is the one the quote is in;
  *     required, except to remove a Figure or only move its position.
+ *   - change: one Change of the record, on both kinds: payload { kind, date,
+ *     description, type?, seen?, field?, old_value?, new_value?,
+ *     initiative_id?, quote } adds it, with change_id corrects it,
+ *     { change_id, kind: null } removes it (changePayload, changes.mjs). The
+ *     quote is in the first of document_ids; required, except to remove.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
  *   - merge: merge_source_id, a record of the same kind and Entity, goes;
@@ -643,6 +656,7 @@ const CHANGES = {
 // not the world changing, and emptying one is a correction: neither is a
 // Change. `row`: the record before the Edit. Dated by the day the Document
 // bears, else by the last day one was fetched, and marked as seen that day.
+// A move the record's timeline already tells is not written twice.
 async function recordChanges(db, { table, row }, edit) {
   for (const [field, kind] of Object.entries(CHANGES[table])) {
     const before = isoDay(row[field])
@@ -653,17 +667,8 @@ async function recordChanges(db, { table, row }, edit) {
       `SELECT max(coalesce(fetched_at, created_at) AT TIME ZONE 'UTC')::date::text AS day FROM sou_documents WHERE id = ANY($1::uuid[])`,
       [edit.document_ids]
     )
-    const change = await insert(db, 'gov_changes', {
-      target_type: KIND_OF[table],
-      target_id: row.id,
-      kind,
-      field,
-      old_value: String(before),
-      new_value: String(after),
-      date: isoDay(edit.dated) ?? fetched.day,
-      seen: !edit.dated,
-    })
-    for (const id of new Set(edit.document_ids)) await insert(db, 'gov_change_documents', { change_id: change.id, document_id: id })
+    const move = { kind, field, old_value: String(before), new_value: String(after), date: isoDay(edit.dated) ?? fetched.day, seen: !edit.dated }
+    await recordMove(db, { table, row }, move, edit.document_ids)
   }
 }
 
@@ -687,6 +692,9 @@ async function writeOnRecord(db, edit) {
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'figure') {
     await writeFigure(db, found, edit)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation === 'change') {
+    await writeChange(db, found, edit)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
     if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)

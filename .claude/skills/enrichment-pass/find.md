@@ -8,7 +8,7 @@ One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Document
 - The record's brief: `pnpm -s enrichment record brief --pass <pass id> --record <record id>`. The record as it stands, its Gaps in the Pass, and where to look:
   - `documents`: the Documents already linked to the record (its sources), most recent first, each with its Publisher, `own` and `tier`;
   - `own_sites`: the hosts the Entity declared its own in its Sweeps;
-  - `consulted_before`: in a repeated Pass, the Documents an earlier Pass consulted for the same fields and did not find them in (for `figures`, whatever it found, those its Figures were read in included), each with its `fields` and `newer` (the id of its address's latest snapshot when the text has changed since, else null);
+  - `consulted_before`: in a repeated Pass, the Documents an earlier Pass consulted for the same fields and did not find them in (for `figures` and `changes`, whatever it found, those they were read in included), each with its `fields` and `newer` (the id of its address's latest snapshot when the text has changed since, else null);
   - `collected`: the Documents the Pass already collected for its Gaps (a resumed Pass).
 
 ## Output
@@ -17,11 +17,11 @@ One step of a Pass of Enrichment (`GLOSSARY.md`, "Pipeline": Pass, Gap, Document
 
 ## Steps
 
-In a repeated Pass, a Gap left not found before, or one of `figures`, is looked for only in Documents that are new or changed since: first the `newer` snapshot of each Document of `consulted_before` (read it, it is stored), then any of `documents` not in `consulted_before`, then new addresses. A Document of `consulted_before` for that Gap's field with `newer` null is not read again, and an address it was at is fetched again only to see whether it changed (`documents fetch`: read it only when `change` is `changed`). The places below are looked in on those terms.
+In a repeated Pass, a Gap left not found before, or one of `figures` or `changes`, is looked for only in Documents that are new or changed since: first the `newer` snapshot of each Document of `consulted_before` (read it, it is stored), then any of `documents` not in `consulted_before`, then new addresses. A Document of `consulted_before` for that Gap's field with `newer` null is not read again, and an address it was at is fetched again only to see whether it changed (`documents fetch`: read it only when `change` is `changed`). The places below are looked in on those terms.
 
 At every source, an API or open data comes first, then the page with `documents fetch`, and the user's browser last, for one address both have failed on: never to search or browse a site. The APIs known are under "APIs" in [advice-italian-comune.md](../inventory-sweep/advice-italian-comune.md); one found is added there. To find things, query an API directly with `curl`, under a generic client name and with no personal data. When its answer is itself the evidence (a project's cost and dates), collect the narrowest query that gives it with `documents fetch`.
 
-Look in this order, and stop for a Gap once its value is stated by an official Document (`figures` has no single value: take them from the Documents collected for the other Gaps, and search on only when those give none):
+Look in this order, and stop for a Gap once its value is stated by an official Document (`figures` and `changes` have no single value: take them from the Documents collected for the other Gaps, and search on only when those give none; for `changes`, then look for the acts and the news of each stage):
 
 1. **The record's own Documents.** Read each of `documents` (`pnpm -s enrichment documents text <id> --plain`). They are stored already: nothing to fetch.
 2. **The Entity's own sites.** Search each host of `own_sites` for the record (web search with `site:<host>` and the record's names): its page, its deliberation, its plan, its press release. Fetch each page that states something a Gap needs.

@@ -10,6 +10,7 @@ import { resolveTarget, connect } from '../db/target.mjs'
 import { findCategory } from '../inventory/store.mjs'
 import { supplyDocument, declareSite } from '../documents/store.mjs'
 import { fieldOf } from './fields.mjs'
+import { passGaps, recordGap } from './store.mjs'
 
 /** A tag unique to the run, a name to start and approve by, and a connection. */
 export async function setUp() {
@@ -102,10 +103,18 @@ export async function linkSource(db, recordRow, documentId, kind = 'provision') 
 }
 
 /**
- * Gaps without those of the open-ended fields (figures), which every record
+ * Gaps without those of the open-ended fields (figures, changes), which every record
  * has, not applicable unless its relevance is high: for tests of the others.
  */
 export const closedFields = (gaps) => gaps.filter((g) => !fieldOf(g.record_table, g.field).openEnded)
+
+/** Settle as not found a Pass's open Gaps of the open-ended fields other than `field`, the one under test. */
+export async function settleOthers({ db, tag, by }, pass, field) {
+  const others = (await passGaps(db, pass.id, { outcome: 'open' })).filter((g) => g.field !== field && fieldOf(g.record_table, g.field).openEnded)
+  if (!others.length) return
+  const { id } = await document(db, tag, { text: 'Niente.' })
+  for (const g of others) await recordGap(db, { gapId: g.id, by, outcome: 'not-found', consulted_ids: [id] })
+}
 
 /** Remove everything the run made, and end the connection. */
 export async function cleanUp({ db, tag, by }) {

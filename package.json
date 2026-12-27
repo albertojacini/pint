@@ -13,7 +13,7 @@
     "test:seed": "node --test \"tooling/scripts/seed/**/*.test.mjs\"",
     "test:categories": "node --test \"tooling/scripts/categories/**/*.test.mjs\" \"tooling/scripts/db/**/*.test.mjs\"",
     "test:inventory": "node --test \"tooling/scripts/inventory/**/*.test.mjs\" \"tooling/scripts/documents/**/*.test.mjs\"",
-    "test:research": "node --test \"tooling/scripts/research/**/*.test.mjs\"",
+    "test:research": "node --experimental-strip-types --test \"tooling/scripts/research/**/*.test.mjs\"",
     "test:enrichment": "node --test \"tooling/scripts/enrichment/**/*.test.mjs\"",
     "test:lab": "node --test \"tooling/scripts/lab/**/*.test.mjs\"",
     "clean": "turbo run clean && rm -rf node_modules",

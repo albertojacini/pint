@@ -141,11 +141,11 @@ One run of Enrichment over one Entity and one root Category, covering the record
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
 **Gap**:
-One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
+One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures and Changes of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
 
 **Edit**:
-One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets or one of a record's Figures), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets, or one of a record's Figures or Changes), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
 
 ### Participation

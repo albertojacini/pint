@@ -649,7 +649,8 @@ export const figures = pgTable(
 //
 // Applying an Edit that replaces a filled status, target_on, planned_cost or
 // a Provision's ends_on writes one row here by itself
-// (tooling/scripts/research/edits.mjs).
+// (tooling/scripts/research/edits.mjs). The others are written by a `change`
+// Edit (changes.mjs, beside it).
 export const changes = pgTable(
   'gov_changes',
   {

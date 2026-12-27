@@ -27,6 +27,7 @@ import {
   TIERS,
 } from '../documents/store.mjs'
 import { proposeEdits, decideEdits, pendingEdits, withdrawEdits, onEditRejected, administrationOn, isRelevance, COSTS, RELEVANCE_LEVELS } from '../research/edits.mjs'
+import { sameChange } from '../research/changes.mjs'
 import { FIELDS, TABLE_OF, fieldOf } from './fields.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -74,6 +75,13 @@ const TARGETS = `(SELECT jsonb_agg(jsonb_build_object('provision_id', t.provisio
 const figuresJson = (where) => `(SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'label', f.label, 'value', f.value, 'unit', f.unit,
                                          'standing', f.standing, 'day', f.day) ORDER BY f.position, f.label, f.standing, f.day), '[]')
                   FROM gov_figures f WHERE ${where})`
+
+// A record's Changes, the field `changes`, oldest first: `kind` is the
+// record's, `id` the expression that gives its id.
+const changesJson = (kind, id) => `(SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'date', c.date, 'type', c.type, 'seen', c.seen,
+                                         'description', c.description, 'field', c.field, 'old_value', c.old_value, 'new_value', c.new_value,
+                                         'initiative_id', c.initiative_id) ORDER BY c.date, c.created_at), '[]')
+                  FROM gov_changes c WHERE c.target_type = '${kind}' AND c.target_id = ${id})`
 
 // The records of an Entity of one kind under a root: what a Pass covers. Only
 // records that exist, so only what the Inventory accepted. An Initiative
@@ -293,10 +301,10 @@ const GAP = `
                                     'proposed_by', e.proposed_by)
           FROM research_edits e WHERE e.gap_id = g.id ORDER BY e.seq DESC LIMIT 1) AS edit
   FROM enrichment_gaps g
-  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) || jsonb_build_object('figures', ${figuresJson('f.provision_id = p.id')}) AS j FROM gov_provisions p
+  JOIN LATERAL (SELECT p.id, p.title, p.slug, p.entity_id, p.category_id, to_jsonb(p) || jsonb_build_object('figures', ${figuresJson('f.provision_id = p.id')}, 'changes', ${changesJson('provision', 'p.id')}) AS j FROM gov_provisions p
                 WHERE p.id = g.record_id AND g.record_table = 'gov_provisions'
                 UNION ALL
-                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}, 'figures', ${figuresJson('f.initiative_id = i.id')}) FROM gov_initiatives i
+                SELECT i.id, i.title, i.slug, i.entity_id, i.category_id, to_jsonb(i) || jsonb_build_object('targets', ${TARGETS}, 'figures', ${figuresJson('f.initiative_id = i.id')}, 'changes', ${changesJson('initiative', 'i.id')}) FROM gov_initiatives i
                 WHERE i.id = g.record_id AND g.record_table = 'gov_initiatives') r ON true
   LEFT JOIN tax_categories k ON k.id = r.category_id`
 
@@ -360,6 +368,24 @@ const ROW_FIELDS = {
     told: async (_, has, payload) => {
       const f = { ...has.find((r) => r.id === payload.figure_id), ...payload }
       return `The Figure ${f.label} ${f.value ?? '(removed)'} ${f.unit}`
+    },
+  },
+  // A Change the record has is left as it is, unless Pint had only seen it and
+  // a Document says which day it happened.
+  changes: {
+    needs: ['kind', 'date'],
+    known: (has, c) => {
+      const existing = sameChange(has, c)
+      return !!existing && !(existing.seen && !c.seen)
+    },
+    operation: 'change',
+    payload: (has, { document_id: _, ...c }) => {
+      const existing = sameChange(has, c)
+      return existing ? { change_id: existing.id, date: c.date, seen: false, quote: c.quote } : c
+    },
+    told: async (_, has, payload) => {
+      const c = { ...has.find((r) => r.id === payload.change_id), ...payload }
+      return `The Change of ${c.date}, ${c.description ?? `${c.field} from ${c.old_value} to ${c.new_value}`},`
     },
   },
 }
@@ -493,7 +519,7 @@ const told = (g) =>
  *   vocabulary; reason: its missing entry) | not-applicable (reason) | waiting
  *   (waiting_for, waiting_on: what the Document should hold, or the question).
  * @returns {{ gap, edits: object[], warnings: string[] }}  edits: the Edits
- *   proposed, none unless proposed (one per target or Figure new to the
+ *   proposed, none unless proposed (one per target, Figure or Change new to the
  *   record, else one); warnings: theirs (two siblings that would look the same).
  */
 export function recordGap(db, { gapId, by, answered: _, ...given }) {
@@ -632,8 +658,8 @@ async function gapRejected(db, edit) {
  * The user's answer to a Gap: the right value, which becomes the Gap's Edit
  * with the user as proposer, approved by them. A pending Edit of the Gap is
  * rejected. A read field's answer names the Documents that show it, with no
- * quote: the user vouches for it. A Figure keeps its quote, which its Edit
- * always has. For an open-ended field [] says there is nothing to add: the Gap
+ * quote: the user vouches for it. A Figure or a Change keeps its quote, which
+ * its Edit always has. For an open-ended field [] says there is nothing to add: the Gap
  * is settled (confirmed). A first-named day no Administration of
  * the Entity covers proposes nothing: the Gap waits, asking for the
  * Administration (outcome waiting, the question in waiting_on).
@@ -843,7 +869,7 @@ export async function rankedRelevance(db, pass, gaps) {
 /**
  * Everything the reader of one record needs, from the store alone: the
  * record; its `figures` (label, value, unit, standing, day), in display
- * order; its Gaps in the Pass; where to look, in order: `documents`, the
+ * order; its `changes` (kind, date, type, description, values), oldest first; its Gaps in the Pass; where to look, in order: `documents`, the
  * Documents already linked to it (its sources), then `own_sites`, the hosts
  * its Entity declared its own in its Sweeps, then the web; `consulted_before`,
  * where an earlier Pass looked for the same fields and did not find them, or for
@@ -851,7 +877,7 @@ export async function rankedRelevance(db, pass, gaps) {
  * repeated Pass reads those Documents again only when they have changed);
  * and `collected`, the Documents the Pass collected for its Gaps so far.
  * @param {{ passId: string, recordId: string }} options
- * @returns {{ record, figures: object[], gaps: object[], documents: object[], own_sites: string[],
+ * @returns {{ record, figures: object[], changes: object[], gaps: object[], documents: object[], own_sites: string[],
  *   consulted_before: object[], collected: object[] }}  each Document as
  *   describeDocument (../documents/store.mjs: publisher, own, tier);
  *   consulted_before with `fields`, those it was consulted for, and `newer`,
@@ -900,6 +926,7 @@ export async function recordBrief(db, { passId, recordId }) {
   return {
     record,
     figures: (await one(db, `SELECT ${figuresJson(`f.${KIND_OF[table]}_id = $1`)} AS figures`, [recordId])).figures,
+    changes: (await one(db, `SELECT ${changesJson(KIND_OF[table], '$1')} AS changes`, [recordId])).changes,
     gaps,
     documents: await Promise.all(sources.map((d) => describeDocument(db, d.document_id, record.entity_id))),
     consulted_before: await Promise.all(

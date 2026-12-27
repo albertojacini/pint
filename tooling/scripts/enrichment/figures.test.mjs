@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { proposeEdits, decideEdits, applyEdits } from '../research/edits.mjs'
 import { startPass, approvePass, passGaps, recordGap, answerGap, recordBrief, relevanceSet, recordRelevance, approveRelevance } from './store.mjs'
 import { approvalTable } from './approval.mjs'
-import { setUp, entity, provision, initiative, document, linkSource, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, initiative, document, linkSource, settleOthers, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -19,7 +19,10 @@ before(async () => {
 after(() => cleanUp(ctx))
 
 const start = (e) => startPass(ctx.db, { entity: e.slug, category: 'transport-and-infrastructure', by: ctx.by })
-const close = (pass) => approvePass(ctx.db, { passId: pass.id, by: ctx.by })
+const close = async (pass) => {
+  await settleOthers(ctx, pass, 'figures')
+  return approvePass(ctx.db, { passId: pass.id, by: ctx.by })
+}
 const figuresGaps = async (pass) => (await passGaps(ctx.db, pass.id)).filter((g) => g.field === 'figures')
 const line = (e, title, relevance, more) => provision(ctx.db, e, { title, category: 'metro', relevance, icon: { mark: { text: 'M' } }, ...more })
 const page = async (text, more) => (await document(ctx.db, ctx.tag, { text, ...more })).id
@@ -137,7 +140,7 @@ test('once Figures are applied, a repeated Pass opens nothing until a Document i
   const [gap] = await figuresGaps(third)
   const brief = await recordBrief(db, { passId: third.id, recordId: p.id })
   assert.deepEqual(brief.figures.map((f) => [f.label, f.value, f.unit, f.standing, f.day]), [['Stazioni', 21, 'stazioni', 'observed', '2024-12-31']])
-  assert.deepEqual(brief.consulted_before.map((d) => [d.id, d.fields]), [[doc, ['figures']]])
+  assert.deepEqual(brief.consulted_before.filter((d) => d.fields.includes('figures')).map((d) => [d.id, d.fields]), [[doc, ['figures']]])
   const { edits } = await found(gap, [stations(doc), stations(newer, { value: 23, day: '2026-01-01', quote: 'ha 23 stazioni' })])
   assert.deepEqual(edits.map((x) => x.payload.value), [23])
   await acceptAll(third)

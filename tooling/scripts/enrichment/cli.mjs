@@ -106,7 +106,10 @@ Commands
                         Edit. figures: [{ label, value, unit, standing, day,
                         document_id, quote }], each its own figure Edit; one
                         with a label, standing and day the record has, and
-                        another number, corrects it. A first-named day no Administration covers
+                        another number, corrects it. changes: [{ kind, date,
+                        description, type, field, old_value, new_value,
+                        document_id, quote }], each its own change Edit
+                        (\`pnpm research --help\`, change). A first-named day no Administration covers
                         waits for an answer.
                         relevance is not proposed here, but with its
                         whole set (relevance record).
@@ -117,7 +120,7 @@ Commands
         waiting         "waiting_for": document | answer, "waiting_on": what
                         the Document should hold and where, or the question.
       Prints the Gap, "edits" (the Edits proposed: none unless proposed, one
-      per target or Figure) and "warnings". Saying it again as stored writes nothing;
+      per target, Figure or Change) and "warnings". Saying it again as stored writes nothing;
       saying something else replaces it and withdraws its pending Edits. A
       Gap whose Edit the user approved is refused.
 
@@ -125,7 +128,7 @@ Commands
       The user's right value for a Gap (input: the value): becomes its Edit,
       proposed and approved by the user (--by). A read field names the
       Documents that show it (--documents), and the day they bear (--dated,
-      YYYY-MM-DD), if any. Figures keep their quote; [] says there is none to
+      YYYY-MM-DD), if any. Figures and Changes keep their quote; [] says there is none to
       add, and settles the Gap. A pending Edit of the Gap is
       withdrawn first. Prints the Gap and "edits", to apply with
       \`pnpm research edits apply\`: none when the value is the record's
@@ -153,7 +156,7 @@ Commands
       \`pnpm research edits apply\`.
 
   record brief --pass <id> --record <id>
-      What the reader of one record needs: the record, its Figures, its Gaps, and where to
+      What the reader of one record needs: the record, its Figures, its Changes, its Gaps, and where to
       look, in order: its Documents (sources), its Entity's own sites, then
       the web; the Documents an earlier Pass consulted for the same fields
       and did not find them in (consulted_before, with the newer snapshot of
@@ -244,6 +247,20 @@ function figureAsText({ payload: { figure_id, quote, ...set }, figure }) {
   return set.value === null ? `no longer has Figure ${say(figure)}` : `Figure ${say({ ...figure, ...set })} (was ${say(figure)})`
 }
 
+// A change Edit: the Change it adds, or the one it corrects and what it changes.
+function changeAsText({ payload: { change_id, quote, ...set }, change }) {
+  const say = (c) =>
+    [
+      `${c.date}${c.seen ? ' (the day Pint saw it)' : ''}, ${c.kind}${c.type === 'planned' ? ', planned' : ''}`,
+      c.description,
+      c.field && `${c.field}: ${c.old_value ?? '?'} -> ${c.new_value ?? '?'}`,
+    ]
+      .filter(Boolean)
+      .join('; ')
+  if (!change) return `Change ${say(set)}`
+  return set.kind === null ? `no longer has Change ${say(change)}` : `Change ${say({ ...change, ...set })} (was ${say(change)})`
+}
+
 // The ranked list: a level at a time, * on the records whose level is pending.
 const rankedAsText = ({ pending, levels }) => [
   `Relevance, ranked (${pending} pending, marked *)`,
@@ -274,6 +291,8 @@ function approvalAsText({ pass, counts, edits, relevance, questions, documents, 
         `${e.confidence.toFixed(2)}  ${e.id}  ${e.gap?.record.title ?? e.target?.title}: ${
           e.operation === 'figure'
             ? figureAsText(e)
+            : e.operation === 'change'
+            ? changeAsText(e)
             : e.provision
             ? `${e.payload.effect ? `${e.payload.effect} ` : 'no longer targets '}${e.provision.title} (${e.provision.entity})`
             : Object.entries(e.payload)

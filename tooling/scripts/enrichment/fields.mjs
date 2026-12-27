@@ -37,7 +37,8 @@
  * rows, read as [{ provision_id, effect }] (null when it has none), and each
  * target found is its own `target` Edit (../research/edits.mjs). `figures` is
  * the same on both kinds of record: its gov_figures rows, read as [{ label,
- * value, unit, standing, day }], each a `figure` Edit. How the rows of a field
+ * value, unit, standing, day }], each a `figure` Edit; and so is `changes`, its
+ * gov_changes rows, each a `change` Edit. How the rows of a field
  * become Edits is in the store (ROW_FIELDS).
  *
  * A read field's outcomes rest on the record's Documents (its sources), the
@@ -176,6 +177,9 @@ export const FIELDS = [
   // Its numbers: the terms and extents citizens would cite.
   openEnded('figures', 'provision'),
   openEnded('figures', 'initiative'),
+  // Its timeline: the steps of the effort, and the terms and commitments that moved.
+  openEnded('changes', 'provision'),
+  openEnded('changes', 'initiative'),
   // Composed from the cited Documents, not quoted.
   { field: 'description', record: 'provision', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
   { field: 'description', record: 'initiative', kind: 'read', composed: true, outOfDate: null, notApplicable: null, rubric: '.claude/skills/enrichment-pass/read.md' },
