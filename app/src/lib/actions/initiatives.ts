@@ -394,7 +394,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
           entity: { id: t.entityId, slug: t.entitySlug },
         })),
       figures: figures.get(row.id) ?? [],
-      verdict: getDeliveryVerdict(row, deliveryChanges.get(row.id) ?? [], today),
+      verdict: getDeliveryVerdict(row, deliveryChanges.get(row.id) ?? [], figures.get(row.id) ?? [], today),
     }
   })
 }

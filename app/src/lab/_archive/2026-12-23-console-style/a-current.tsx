@@ -246,7 +246,6 @@ function Provision() {
               return (
                 <Link key={i.slug} href="/entities/comune-di-milano/initiatives" className="block transition-colors hover:bg-muted/30">
                   <InitiativeRow
-                    labels={{ overdue: ti('overdue'), late: ti('late'), overBudget: ti('overBudget') }}
                     initiative={{
                       title: i.title,
                       tagline: i.tagline,

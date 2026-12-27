@@ -9,12 +9,14 @@ import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RecordTimeline } from '@/components/custom-ui/record-timeline'
 import { KeyFigures } from '@/components/custom-ui/key-figures'
 import { RecordSources } from '@/components/sources/record-sources'
-import { InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
+import { InitiativeExtents, InitiativeFacts, InitiativeTargets } from '@/components/initiatives/initiative-details'
+import { verdictMarks } from '@/components/initiatives/marks'
 import { slipFacts } from '@/components/initiatives/slip'
 import { getInitiativeByIdPrefix } from '@/lib/actions/initiatives'
 import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getRecordSources } from '@/lib/actions/sources'
 import { keyFigures } from '@/lib/domain/figures'
+import { getExtents } from '@/lib/domain/initiative-delivery'
 import { getStorageUrl } from '@/lib/storage'
 import { parseUrlSlug, entityPath, idStartsWith, provisionPath } from '@/lib/utils'
 
@@ -47,6 +49,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const sources = await getRecordSources({ initiativeId: initiative.id })
   const timeline = await getRecordTimeline({ initiativeId: initiative.id })
   const figures = keyFigures(initiative.figures)
+  const extents = getExtents(initiative.figures)
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
   const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })
 
@@ -60,11 +63,7 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
       : initiative.targetOn && ti('dueOn', { date: formatDate(initiative.targetOn) }),
     ...slipFacts(ti, initiative.verdict, initiative.targetOn, formatDate),
   ].filter((fact): fact is string => Boolean(fact))
-  const marks = [
-    initiative.verdict.timing === 'overdue' && ti('overdue'),
-    initiative.verdict.timing === 'late' && ti('late'),
-    initiative.verdict.budget === 'over' && ti('overBudget'),
-  ].filter((mark): mark is string => Boolean(mark))
+  const marks = verdictMarks(ti, initiative.verdict)
 
   return (
     <div>
@@ -97,6 +96,12 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
       {figures.length > 0 && (
         <SectionL1 title={tf('title')}>
           <KeyFigures figures={figures} />
+        </SectionL1>
+      )}
+
+      {extents.length > 0 && (
+        <SectionL1 title={ti('extent')}>
+          <InitiativeExtents extents={extents} />
         </SectionL1>
       )}
 

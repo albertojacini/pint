@@ -5,6 +5,7 @@ import { getFilteredInitiatives } from '@/lib/actions/initiatives'
 import { db } from '@/lib/db/client'
 import { entities } from '@/lib/db/schema'
 import type { InitiativeStatus } from '@/lib/domain/government'
+import { verdictMarks } from '@/components/initiatives/marks'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { keyFigures } from '@/lib/domain/figures'
 import { InitiativesFilterBar } from '@/components/initiatives/initiatives-filter-bar'
@@ -69,7 +70,6 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                 className="block hover:bg-accent"
               >
                 <InitiativeRow
-                  labels={{ overdue: t('overdue'), late: t('late'), overBudget: t('overBudget') }}
                   initiative={{
                     title: initiative.title,
                     tagline: initiative.tagline,
@@ -80,9 +80,7 @@ export default async function InitiativesPage({ params, searchParams }: Initiati
                       t(initiative.endedOn ? 'endedOn' : 'dueOn', {
                         date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                       }),
-                    overdue: initiative.verdict.timing === 'overdue',
-                    late: initiative.verdict.timing === 'late',
-                    overBudget: initiative.verdict.budget === 'over',
+                    marks: verdictMarks(t, initiative.verdict),
                     figures: keyFigures(initiative.figures),
                   }}
                 />

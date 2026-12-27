@@ -142,6 +142,11 @@
     "overdue": "in ritardo",
     "late": "completato in ritardo",
     "overBudget": "oltre il budget",
+    "reduced": "meno del promesso",
+    "extent": "Promesso e realizzato",
+    "extentPromised": "promesso",
+    "extentRevised": "promesso in seguito",
+    "extentDelivered": "realizzato",
     "dueOn": "Previsto per il {date}",
     "endedOn": "Concluso il {date}",
     "firstPromised": "promesso all'inizio per il {date}",
@@ -174,7 +179,8 @@
   },
   "figures": {
     "title": "Dati chiave",
-    "asOf": "al {day}"
+    "asOf": "al {day}",
+    "due": "entro il {day}"
   },
   "timeline": {
     "title": "Cronologia",

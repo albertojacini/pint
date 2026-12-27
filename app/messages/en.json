@@ -142,6 +142,11 @@
     "overdue": "overdue",
     "late": "delivered late",
     "overBudget": "over budget",
+    "reduced": "less than promised",
+    "extent": "Promised and delivered",
+    "extentPromised": "promised",
+    "extentRevised": "promised later",
+    "extentDelivered": "delivered",
     "dueOn": "Due {date}",
     "endedOn": "Ended {date}",
     "firstPromised": "first promised {date}",
@@ -174,7 +179,8 @@
   },
   "figures": {
     "title": "Key figures",
-    "asOf": "as of {day}"
+    "asOf": "as of {day}",
+    "due": "due {day}"
   },
   "timeline": {
     "title": "Timeline",

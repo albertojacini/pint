@@ -458,8 +458,8 @@ export const provisionArtifacts = pgTable(
 // target_on and planned_cost are the commitment as it stands today, not the
 // first promise: a postponed deadline or a revised cost replaces them.
 //
-// "Overdue", "late" and "over budget" are not stored: they are computed from
-// the dates and costs below by getDeliveryVerdict
+// "Overdue", "late", "over budget" and "reduced" are not stored: they are computed
+// from the dates and costs below, its Changes and its Figures by getDeliveryVerdict
 // (lib/domain/initiative-delivery.ts).
 // The administration that delivered or dropped an initiative is not stored
 // either: it is the one in office on ended_on.

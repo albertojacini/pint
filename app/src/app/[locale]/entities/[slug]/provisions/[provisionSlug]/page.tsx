@@ -31,6 +31,7 @@ import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getFigures } from '@/lib/actions/figures'
 import { keyFigures } from '@/lib/domain/figures'
 import { getInitiativesByProvision } from '@/lib/actions/initiatives'
+import { verdictMarks } from '@/components/initiatives/marks'
 import { InitiativeRow } from '@/components/initiatives/initiative-cards'
 import { MarkdownContent } from '@/components/custom-ui/markdown-content'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
@@ -484,7 +485,6 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                   className="block hover:bg-muted/30 transition-colors"
                 >
                   <InitiativeRow
-                    labels={{ overdue: ti('overdue'), late: ti('late'), overBudget: ti('overBudget') }}
                     initiative={{
                       title: initiative.title,
                       tagline: initiative.tagline,
@@ -497,9 +497,7 @@ export default async function ProvisionDetailPage({ params }: PageProps) {
                         ti(initiative.endedOn ? 'endedOn' : 'dueOn', {
                           date: format.dateTime(new Date(date), { dateStyle: 'medium' }),
                         }),
-                      overdue: initiative.verdict.timing === 'overdue',
-                      late: initiative.verdict.timing === 'late',
-                      overBudget: initiative.verdict.budget === 'over',
+                      marks: verdictMarks(ti, initiative.verdict),
                       figures: keyFigures(initiative.figures),
                     }}
                   />

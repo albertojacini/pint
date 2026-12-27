@@ -1,15 +1,15 @@
 // Delivery verdict: how an initiative is doing against its commitment.
 //
-// "Overdue", "late" and "over budget" are never stored. They are a variance
+// "Overdue", "late", "over budget" and "reduced" are never stored. They are a variance
 // between what the entity committed to (target date and planned cost as they
-// stand today, and as they first stood by its Changes) and what happened
-// (actual end date, actual cost), so they are computed here, in one place, for
+// stand today, and as they first stood by its Changes; its intended Figures)
+// and what happened (actual end date, actual cost, observed Figures), so they are computed here, in one place, for
 // every page that shows an initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
 // This file imports only types, so it can run under `node --test` as is.
 
-import type { ChangeKind } from './government.ts'
+import type { ChangeKind, FigureStanding } from './government.ts'
 
 export type InitiativeDeliveryInput = {
   // Null when no Document read states it.
@@ -32,11 +32,23 @@ export type DeliveryChange = {
   newValue: string | null
 }
 
+// What the verdict reads of an initiative's Figures, in any order.
+export type ExtentFigure = {
+  label: string
+  value: number
+  standing: FigureStanding
+  // Due (intended, null when none is stated) or as of (observed)
+  day: string | null
+}
+
 // overdue: still open past its current deadline; late: delivered after the
 // first known one. on_time: delivered by that, or open and not past the
 // current one yet.
 export type DeliveryTiming = 'on_time' | 'overdue' | 'late' | 'unknown'
 export type DeliveryBudget = 'within' | 'over' | 'unknown'
+// full: what was first promised was reached; reduced: less was delivered, or is
+// promised now.
+export type DeliveryScope = 'full' | 'reduced' | 'unknown'
 
 // How far a deadline has slipped.
 export type DeliverySlip = {
@@ -49,12 +61,14 @@ export type DeliverySlip = {
 export type DeliveryVerdict = DeliverySlip & {
   timing: DeliveryTiming
   budget: DeliveryBudget
+  scope: DeliveryScope
 }
 
 // today: ISO date, passed in so the result does not depend on the clock.
 export function getDeliveryVerdict(
   initiative: InitiativeDeliveryInput,
   changes: DeliveryChange[],
+  figures: ExtentFigure[],
   today: string
 ): DeliveryVerdict {
   const slip = getDeliverySlip(initiative, changes)
@@ -65,6 +79,7 @@ export function getDeliveryVerdict(
         ? getDeliveredTiming(initiative.endedOn, slip.firstDeadline)
         : getOpenTiming(initiative, today),
     budget: getBudget(initiative, firstValue(changes, 'cost')),
+    scope: getScope(initiative.status, getExtents(figures)),
   }
 }
 
@@ -117,6 +132,45 @@ function getBudget(initiative: InitiativeDeliveryInput, firstCost: string | null
   // Having spent little so far says nothing: only a delivered initiative has
   // stayed within its budget.
   return status === 'delivered' ? 'within' : 'unknown'
+}
+
+// What was promised in extent under one label, next to what came of it.
+export type Extent<F extends ExtentFigure = ExtentFigure> = {
+  label: string
+  // The first promise
+  promised: F
+  // The last one, when there are several
+  revised: F | null
+  // The latest observed; null while there is none
+  delivered: F | null
+}
+
+// The extents an initiative's intended Figures promise, one per label, in the
+// order the labels come. Promises are ordered by the day they are due; one
+// with no day comes first, as a first promise often states none.
+export function getExtents<F extends ExtentFigure>(figures: F[]): Extent<F>[] {
+  const byDay = [...figures].sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''))
+  return [...new Set(figures.map((f) => f.label))].flatMap((label) => {
+    const intended = byDay.filter((f) => f.label === label && f.standing === 'intended')
+    if (intended.length === 0) return []
+    return {
+      label,
+      promised: intended[0],
+      revised: intended.length > 1 ? intended.at(-1)! : null,
+      delivered: byDay.filter((f) => f.label === label && f.standing === 'observed').at(-1) ?? null,
+    }
+  })
+}
+
+// One label cut is enough for a reduced scope.
+function getScope(status: InitiativeDeliveryInput['status'], extents: Extent[]): DeliveryScope {
+  const scopes = extents.map(({ promised, revised, delivered }): DeliveryScope => {
+    if (delivered && delivered.value >= promised.value) return 'full'
+    // While an initiative is open, less than promised is only how far it has come.
+    if (delivered && status === 'delivered') return 'reduced'
+    return revised && revised.value < promised.value ? 'reduced' : 'unknown'
+  })
+  return scopes.includes('reduced') ? 'reduced' : scopes.includes('full') ? 'full' : 'unknown'
 }
 
 // Which of the overview's lists an initiative goes in; null for none, when
