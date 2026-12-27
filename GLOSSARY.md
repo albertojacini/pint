@@ -33,15 +33,23 @@ _Avoid_: Policy, Measure, Intervention, asset
 An Administration's effort toward an intended end state: the decisions, permits, funding and works it undertakes to build, reform, introduce, host or end something. It is the effort, never the thing itself: "Nuovo Stadio" names the Comune's approvals and sale, not the building. It answers "what is the Administration doing?" and is judged on delivery: on time, on budget, or dropped. It belongs to one Entity, records the Administration that launched it and may outlive that Administration. It can target the Provisions it creates, changes or ends. When several Entities work toward the same thing, each has its own Initiative, with its own dates and its own share of the cost. It exists from the first time the Administration itself names a specific end state, in its own plan, programme or statement, and the Administration in office on that day launched it. Until an act commits the Entity to it (a resolution, a line in the programme of works, a call for tenders) it is announced, and an announced effort is recorded only when it is discussed on its own outside the government's pages. It is announced, planned, in progress, delivered or dropped. An abandoned Initiative is dropped, never removed: only something that was never an Initiative is removed. An effort with no end state is not an Initiative: yearly upkeep, a programme that goes on adding without a final extent, a direction stated in a planning document ("more 30 km/h streets"). Lots, phases and sites are detail inside an Initiative; a part is its own Initiative only when the Entity promised it on its own, with its own end date or cost (each metro extension, not each station).
 _Avoid_: Project, program, promise, plan
 
+**Relevance**:
+How much of an Entity's public life a Provision or an Initiative takes up: how many people it touches, how much money, how present it is, how hard it is to undo. It has four levels, from 4 (it defines the Entity) to 1 (few notice it), and is relative to the Entity: a village's only bus line can be at the top for that village. It is judged by Pint's written rubric, never stated by a Document, and a thing that is over keeps its own. Citizens see it as order and size, never as a number.
+_Avoid_: Importance, priority, score, rating
+
 **Provision Type**:
 A label for the kind of Provision (e.g. regulation, ownership stake, hosting). A Provision can have several.
 
 **Change**:
-A single dated modification to a Provision, Initiative, Entity or Administration, either actual (in effect) or planned (announced for the future). Any difference in a Provision between two dates is explained by its Changes. A Change can name the Initiative that produced it.
+One dated point in the life of a Provision, Initiative, Entity or Administration, either actual (it happened) or planned (announced for the future). On a Provision it is a modification of its terms (a fare, the hours, the area covered): any difference in a Provision between two dates is explained by its Changes. On an Initiative it is a step in the effort (an approval, funding granted, a tender awarded) or a move of its deadline or its cost, or a cut in what it promised (3,000 homes, then 2,000). One that moves a value says the old and the new one. The days that open and close a record (first named, started, due, ended) belong to the record and are never Changes; together with its Changes they are its timeline. When no Document says which day a Change happened, it is dated by the day Pint saw it, and says so. A Change can name the Initiative that produced it.
 _Avoid_: Update, revision
 
+**Figure**:
+One number with a unit about a Provision or an Initiative, under a short label (a fare, the stations, the homes): either observed, what is as of a day, or intended, what was promised, with the day it is due when one is stated. A newer Figure of the same label never replaces the older: together they are its short history. An intended and an observed Figure of one label say what was promised and what came of it. The latest observed ones are the record's key figures. It is particular to its record and never made for comparing Entities: that is a Measurable.
+_Avoid_: Highlight, statistic, metric, parameter
+
 **Event**:
-Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). Changes cite the Event that records them.
+Something that happened on a given date and is documented by Documents (a council decision, an announcement, a ruling). A Change can cite the Event that records it.
 _Avoid_: News, happening
 
 ### Policy framework
@@ -72,7 +80,7 @@ _Avoid_: Interest group, affected party
 ### Knowledge
 
 **Artifact**:
-A curated dataset about one dimension of a Provision, clean enough to be one table or one chart. Factual, never analysis.
+One table of data particular to one Provision or one Initiative (riders per year of a metro line, works by lot of an extension), small enough to be one table or one chart, with the day it is as of. It is free in what it measures and shown as it is: factual, never analysis, and nothing in it is estimated. It always cites the Documents it was built from, with a note on how. A single number is a Figure.
 _Avoid_: Dataset, report, analysis
 
 **Document**:
@@ -113,7 +121,7 @@ One Document naming something: the exact wording and where it stands in the Docu
 _Avoid_: Reference, citation, hit
 
 **Candidate**:
-The Mentions judged to be one thing of an Entity, placed in a Category. Once judged it carries a Verdict. Until then, or while a fact is missing, it is open and says what it waits for: a first look, a Document, or an answer from the user. A rejected Candidate is kept forever, so the same thing met again is recognised and not proposed twice.
+The Mentions judged to be one thing of an Entity, placed in a Category. Once judged it carries a Verdict. Until then, or while a fact is missing, it is open and says what it waits for: a first look, a Document, or an answer from the user. A rejected Candidate is kept forever, so the same thing met again is recognised and not proposed twice. The names it answers to besides its title become the other names of its Provision or Initiative ("Area B" for the low-emission zone); they are the Inventory's, and Enrichment never proposes one.
 _Avoid_: Draft, lead, item, effort
 
 **Verdict**:
@@ -125,19 +133,27 @@ The Inventory's judging step: deciding which Mentions name one thing, and giving
 _Avoid_: Deduplication, matching; "a resolution" for a Verdict
 
 **Enrichment**:
-The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets. It never decides what counts as one Provision or one Initiative, nor its Category.
+The pipeline that describes a Provision or an Initiative the Inventory has accepted, which is shown to citizens with or without it: the status the Inventory could not read, dates, a tagline where there is none, and description, and for an Initiative also the Administration that launched it, its costs and the Provisions it targets, and on the most relevant records their Figures, Changes and Artifacts. It never decides what counts as one Provision or one Initiative, nor its Category.
 _Avoid_: Completion, detailing
 
 **Pass**:
 One run of Enrichment over one Entity and one root Category, covering the records beneath it that the Inventory accepted. A Pass is open from its start until the user has approved what it proposes, and an Entity has at most one open Pass per root Category. A Pass and a Sweep of the same Entity and root Category never run at once. Repeating a Pass with nothing changed in the world changes nothing.
 _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 
+**Check day**:
+The day Pint last looked at a Provision or an Initiative: when a Pass that settled every one of its Gaps, leaving none waiting, was approved. It says that Pint looked, not that anything changed, and is shown to citizens only while the record can still change.
+_Avoid_: Last updated, verified on
+
+**Coverage**:
+How far Pint has looked at an Entity, by root Category: the day last swept and the day last described. A root never swept is shown to citizens as not yet covered, so that an empty list is not read as the Entity having nothing there; one swept and never described as listed only.
+_Avoid_: Completeness, progress
+
 **Gap**:
-One field of one record that a Pass sets out to fill, because it is empty or out of date. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon). The Pass accounts for every Gap: proposed, confirmed (a read field the Documents state as the record already has it), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's rules fits), not applicable, or waiting for a Document or an answer from the user.
+One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures, Changes and Artifacts of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo
 
 **Edit**:
-One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
+One proposed operation on one record Pint shows (create it, update fields, merge it into another, change its status, remove it, add, change or remove one of an Initiative's targets, or one of a record's Figures, Changes or Artifacts), made by research. It is pending, approved, applied or rejected. Researched data reaches Pint only through applied Edits, whichever pipeline proposes them, and they are kept as the record of where each fact came from.
 _Avoid_: Change, Proposal, patch, update
 
 ### Participation
@@ -176,6 +192,6 @@ Provision and Initiative are too technical for the pages citizens read, so these
 - **Parent and child**: a Provision is the child of another when it exists only inside it: a line of a network, a service run in the cemeteries, an incentive paid through an agency. Ask: if the parent ended tomorrow, would the child still have anything to apply to? If not, it is a child. Sharing a Category, an office or a user is not a reason: the transport of voters with disabilities to polling stations is not part of the transport service for people with disabilities. A parent that would hold everything in its Category is the Category, not a Provision. A child keeps its own Category, which may differ from its parent's.
 - **Permit vs Provision**: a permit that is a way into or out of an instrument (a resident parking pass, an Area C exemption) is detail of that instrument. A permit regime that stands alone (taxi licences, driveway permits) is a Provision. Ask: without the instrument, does the permit still mean anything?
 - **Plan**: neither a Provision nor an Initiative; in accounting terms it is a budget. A plan that binds citizens directly (a zoning plan) is a Provision, a regulation in the form of a plan. A plan that states intended actions (a sustainable mobility plan) is a Document, the source for Initiatives and planned Changes. Writing or updating a plan is an Initiative. Whether Plan deserves its own term is to be resolved later.
-- **Edit vs Proposal vs Change**: three things that sound alike. An Edit is Pint correcting its own records after research. A Proposal is a user's Post suggesting that the government change a Provision. A Change is a dated modification in the real world (a fare rise). Recording a fare rise in Pint takes an Edit; the fare rise itself is a Change.
+- **Edit vs Proposal vs Change**: three things that sound alike. An Edit is Pint correcting its own records after research. A Proposal is a user's Post suggesting that the government change a Provision. A Change is a dated modification in the real world (a fare rise). Recording a fare rise in Pint takes an Edit; the fare rise itself is a Change. An applied Edit that replaces a status, a deadline, a planned cost or the end of a Provision records the Change by itself; one that fills an empty field records none, since Pint learning a fact is not the world changing.
 - **Provision** is not the accounting term (money set aside for an uncertain cost).
-- **Idea** also names the voter-budget "ideas" items and the provision console's ideas widget. To be resolved later.
+- **Idea** also names the voter-budget "ideas" items. To be resolved later.

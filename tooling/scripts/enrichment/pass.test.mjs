@@ -8,8 +8,8 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { startSweep, approveSweep } from '../inventory/store.mjs'
-import { startPass, passGaps } from './store.mjs'
-import { setUp, entity, provision, cleanUp } from './test-fixtures.mjs'
+import { startPass, approvePass, passGaps } from './store.mjs'
+import { setUp, entity, provision, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -44,7 +44,7 @@ test('a Pass makes one Gap per empty field of each record under its root, and no
   await provision(db, e, { title: 'Raccolta differenziata', category: 'waste' })
 
   const pass = await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  const gaps = await passGaps(db, pass.id)
+  const gaps = closedFields(await passGaps(db, pass.id))
   assert.deepEqual(
     gaps.map((g) => [g.record.title, g.field, g.outcome]).sort(),
     [
@@ -57,7 +57,7 @@ test('a Pass makes one Gap per empty field of each record under its root, and no
 
   // Resuming makes none again.
   await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  assert.equal((await passGaps(db, pass.id)).length, 2)
+  assert.equal(closedFields(await passGaps(db, pass.id)).length, 2)
 })
 
 test('a Pass is refused while a Sweep of the same Entity and root is open, and the other way round', async () => {
@@ -71,4 +71,26 @@ test('a Pass is refused while a Sweep of the same Entity and root is open, and t
   await startPass(db, { entity: e.slug, category: 'education', by })
 
   await assert.rejects(startSweep(db, { entity: e.slug, category: 'health', by }), /Pass .* is open/)
+})
+
+test('approving a Pass sets the day its Entity and root were last described, next to the day last swept, with no Edit', async () => {
+  const { db, tag, by } = ctx
+  const e = await entity(db, tag)
+  const covered = async () =>
+    (
+      await db.query(
+        `SELECT k.key, c.swept_on::text, c.described_on = current_date AS described_today
+         FROM gov_coverage c JOIN tax_categories k ON k.id = c.category_id WHERE c.entity_id = $1`,
+        [e.id]
+      )
+    ).rows
+  const sweep = await startSweep(db, { entity: e.slug, category: 'education', by })
+  await approveSweep(db, { sweepId: sweep.id, by })
+  await db.query(`UPDATE gov_coverage SET swept_on = '2020-01-01' WHERE entity_id = $1`, [e.id])
+  const pass = await startPass(db, { entity: e.slug, category: 'education', by })
+  assert.deepEqual(await covered(), [{ key: 'education', swept_on: '2020-01-01', described_today: null }])
+  await approvePass(db, { passId: pass.id, by })
+  assert.deepEqual(await covered(), [{ key: 'education', swept_on: '2020-01-01', described_today: true }])
+  const { rows } = await db.query(`SELECT id FROM research_edits WHERE pass_id = $1`, [pass.id])
+  assert.deepEqual(rows, [])
 })

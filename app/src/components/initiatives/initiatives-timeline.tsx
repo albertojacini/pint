@@ -3,7 +3,7 @@
 // An Entity's most relevant Initiatives on one line of time, on its overview.
 // The Administrations are bands side by side; every root Category with a dot
 // has a lane, the heaviest on top. A dot sits where its Initiative started
-// or, with the switch on the end, where it ended or is promised to; its size
+// or, with the switch on the end, where it ended or is due; its size
 // is the Initiative's relevance, its color how it stands today. Pointing at a
 // dot draws the Initiative's whole life along its lane and says what it is.
 // Everything is placed in percent of the width, so nothing is measured.
@@ -11,7 +11,8 @@ import { useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/utils'
-import type { DeliveryStanding } from '@/lib/domain/initiative-delivery'
+import { slipFacts } from './slip'
+import type { DeliverySlip, DeliveryStanding } from '@/lib/domain/initiative-delivery'
 
 export type InitiativesTimelineProps = {
   /** ISO date. */
@@ -25,13 +26,15 @@ export type InitiativesTimelineProps = {
     href: string
     tagline: string | null
     root: { key: string; title: string } | null
-    /** 1–10; null when not judged yet. */
+    /** 1–4; null when not judged yet. */
     relevance: number | null
     standing: DeliveryStanding
     firstNamedOn: string | null
     startedOn: string
     targetOn: string | null
     endedOn: string | null
+    /** The first deadline known and how many times it moved. */
+    slip: DeliverySlip
   }>
 }
 
@@ -43,7 +46,7 @@ const LANE = 20
 /** The line of term years above the lanes, and of years below them. */
 const HEAD = 18
 const FOOT = 20
-/** How many years past this one the line runs: room for what is promised. */
+/** How many years past this one the line runs: room for what is due. */
 const AHEAD = 5
 
 const toYear = (iso: string) => {
@@ -54,9 +57,10 @@ const yearOf = (iso: string) => Number(iso.slice(0, 4))
 /** "transport and infrastructure" → "Transport and infrastructure". */
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
 
-/** An Initiative nobody judged yet counts as a middling one. */
-const weight = (item: Item) => item.relevance ?? 5
-const size = (item: Item) => Math.min(15, Math.max(6, 6 + (weight(item) - 4) * 1.5))
+/** An Initiative nobody judged yet counts as one of level 2. */
+const weight = (item: Item) => item.relevance ?? 2
+/** 6, 9, 12 or 15 pixels, by level. */
+const size = (item: Item) => 3 + weight(item) * 3
 
 const MARK: Record<DeliveryStanding, string> = {
   delivered: 'bg-emerald-600 ring-2 ring-background',
@@ -225,7 +229,12 @@ export function InitiativesTimeline({ today, terms, items }: InitiativesTimeline
             <div className={cn(shown.standing === 'overdue' && 'text-amber-600')}>{STANDING[shown.standing]}</div>
             <div className="text-muted-foreground">
               <div>{t('startedOn', { date: month(shown.startedOn) })}</div>
-              {shown.targetOn && <div>{t('promisedFor', { date: month(shown.targetOn) })}</div>}
+              {shown.targetOn && <div>{t('dueOn', { date: month(shown.targetOn) })}</div>}
+              {shown.slip.moves > 0 && (
+                <div>
+                  {slipFacts(t, shown.slip, shown.targetOn, month).join(', ')}
+                </div>
+              )}
               {shown.endedOn && <div>{t('endedOn', { date: month(shown.endedOn) })}</div>}
             </div>
           </div>
@@ -238,7 +247,7 @@ export function InitiativesTimeline({ today, terms, items }: InitiativesTimeline
 /**
  * An Initiative's life along its lane: dashed from the day it was first
  * named, solid from its start to its end (or to today), faint up to the
- * promised date while it is open. The years are written on the top line.
+ * deadline while it is open. The years are written on the top line.
  */
 function Life({ item, top, today, at }: { item: Item; top: number; today: string; at: (iso: string) => number }) {
   const t = useTranslations('initiatives')
@@ -278,7 +287,7 @@ function Life({ item, top, today, at }: { item: Item; top: number; today: string
       )}
       {due !== null && item.targetOn && apart(due, start) && (!ended || apart(due, end)) && (
         <span className={cn(label, 'text-amber-600')} style={{ left: `${due}%` }}>
-          {t('timelinePromised', { year: yearOf(item.targetOn) })}
+          {t('timelineDue', { year: yearOf(item.targetOn) })}
         </span>
       )}
     </div>

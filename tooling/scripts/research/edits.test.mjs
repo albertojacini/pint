@@ -35,6 +35,11 @@ before(async () => {
 after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
+    await db.query(
+      `DELETE FROM gov_changes WHERE target_id IN (
+         SELECT id FROM gov_provisions WHERE slug LIKE $1 UNION ALL SELECT id FROM gov_initiatives WHERE slug LIKE $1)`,
+      [`${TAG}-%`]
+    )
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM gov_initiatives WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM research_edits WHERE proposed_by = $1`, [BY])
@@ -339,10 +344,14 @@ test('a merge folds one record into another and re-points everything that pointe
   const { initiative_id } = await candidate(initiative.key)
   await db.query(`INSERT INTO gov_initiative_provisions (initiative_id, provision_id, effect) VALUES ($1, $2, 'changes')`, [initiative_id, g])
 
+  await db.query(`UPDATE gov_provisions SET other_names = $2 WHERE id = $1`, [s, ['LEZ']])
+  await db.query(`UPDATE gov_provisions SET other_names = $2 WHERE id = $1`, [g, ['lez', 'area b', 'Low-emission zone']])
+
   const applied = await decided({ operation: 'merge', target_id: s, merge_source_id: g })
 
   assert.equal(applied.state, 'applied')
   assert.equal(await row('gov_provisions', g), undefined)
+  assert.deepEqual((await row('gov_provisions', s)).other_names, ['LEZ', 'Low-emission zone'])
   assert.equal((await candidate(goes.key)).provision_id, s)
   assert.equal((await candidate(goes.key)).verdict, 'provision')
   assert.equal((await row('gov_provisions', (await candidate(child.key)).provision_id)).parent_id, s)

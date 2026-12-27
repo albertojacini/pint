@@ -65,7 +65,8 @@ Commands
       while a Checklist entry has no outcome, an Edit of the Sweep is
       pending, or approved and not applied, or a Candidate the Sweep judged a
       Provision or an Initiative has no record and waits for nothing (after
-      a refused create, re-record the Verdict the user gave).
+      a refused create, re-record the Verdict the user gave). Sets today as
+      the day the Entity and root were last swept, which its page shows.
 
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each
@@ -179,7 +180,9 @@ Commands
       parent_key: a Provision's parent. external_ids: { "<scheme>": "<id>" }.
       mentions: ids of the Mentions behind it, added to those already there.
       A Mention added to a Candidate that has its record makes its Document
-      one of the record's sources.
+      one of the record's sources; a wording new to the Candidate, or a name
+      added to "names", is proposed as another name of the record, by an
+      update Edit of the Sweep.
 
   candidates detach --sweep <id> --key <key> --document <id> --reason <text>
       Take a Document that is not about a Candidate off it, with its Mentions,
@@ -325,7 +328,7 @@ function treeAsText(tree) {
 function editAsText(e) {
   const record = e.target?.title ?? e.candidate?.title ?? e.target_id
   const what = {
-    create: () => `create ${e.candidate.title}`,
+    create: () => `create ${e.candidate.title}${e.candidate.names.length ? ` (also ${e.candidate.names.join(', ')})` : ''}`,
     update: () => `update ${record}: ${Object.entries(e.payload).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}`,
     status: () => `status of ${record}: ${e.payload.status}`,
     merge: () => `merge ${e.merge_source?.title ?? e.merge_source_id} into ${record}`,

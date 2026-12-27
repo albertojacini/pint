@@ -1,5 +1,6 @@
 import type { ProvisionIconSpec } from '../../icons/spec'
 import {
+  primaryKey,
   pgTable,
   text,
   uuid,
@@ -7,6 +8,9 @@ import {
   date,
   integer,
   bigint,
+  numeric,
+  boolean,
+  unique,
   uniqueIndex,
   index,
   jsonb,
@@ -22,6 +26,8 @@ import {
   PROVISION_STATUSES,
   INITIATIVE_STATUSES,
   INITIATIVE_EFFECTS,
+  CHANGE_KINDS,
+  FIGURE_STANDINGS,
 } from '../../domain/government'
 
 // ============================================================================
@@ -206,116 +212,6 @@ export const members = pgTable('gov_members', {
 // Domain definition: "Provision" in GLOSSARY.md.
 // ============================================================================
 
-// Evaluation Summary Widget Types
-// These types define the structure of the console JSONB field
-// which powers the provision detail page header console.
-
-type ConfidenceLevel = 'high' | 'medium' | 'low' | 'none'
-type TrendDirection = 'up' | 'down' | 'stable'
-
-export type ScoreWidget = {
-  type: 'score'
-  value: number // 1-10
-  maxValue?: number // default 10
-  trend?: TrendDirection
-  label?: string // e.g., "Funziona"
-  confidence: ConfidenceLevel
-}
-
-export type ImpactWidget = {
-  type: 'impact'
-  balance: number // -1 (all losers) to +1 (all winners), 0 = neutral
-  winners: Array<{ group: string; detail?: string }>
-  losers: Array<{ group: string; detail?: string }>
-  confidence: ConfidenceLevel
-}
-
-export type FinancialWidget = {
-  type: 'financial'
-  value: string // e.g., "€24M", "-€5M"
-  label: string // e.g., "netto/anno", "costo/anno"
-  isPositive: boolean // for color coding
-  trend?: TrendDirection
-  confidence: ConfidenceLevel
-}
-
-export type SentimentWidget = {
-  type: 'sentiment'
-  score: number // 0-100 percentage support
-  label?: string // e.g., "Supporto misto"
-  confidence: ConfidenceLevel
-}
-
-export type ActivityWidget = {
-  type: 'activity'
-  changesCount: number
-  period: string // e.g., "ultimo anno", "ultimi 6 mesi"
-  trend?: 'increasing' | 'decreasing' | 'stable'
-  confidence: ConfidenceLevel
-}
-
-export type DataConfidenceWidget = {
-  type: 'dataConfidence'
-  level: ConfidenceLevel
-  coverage: number // 0-100 percentage of data available
-  label?: string // e.g., "Dati parziali"
-}
-
-export type StakeholderItem = {
-  group: string // e.g., "Residenti", "Pendolari"
-  impact: 'positive' | 'negative' | 'neutral' | 'mixed'
-  size?: 'large' | 'medium' | 'small' // affected population size
-  detail?: string // brief explanation
-}
-
-export type StakeholdersWidget = {
-  type: 'stakeholders'
-  items: StakeholderItem[]
-  confidence: ConfidenceLevel
-}
-
-export type ProposalItem = {
-  label: string // freeform label (e.g., "Rimuovere", "Estendere orari", "Aumentare tariffa")
-  description: string // what the proposal suggests
-  support: number // support count
-  oppose: number // oppose count
-}
-
-export type ProposalsWidget = {
-  type: 'proposals'
-  items: ProposalItem[]
-  confidence: ConfidenceLevel
-}
-
-export type CommunityWidget = {
-  type: 'community'
-  followers: number // people tracking this provision
-  rating: number // average rating 1-5
-  ratingsCount: number // number of ratings
-  commentsCount: number // discussions/comments count
-}
-
-export type IdeasWidget = {
-  type: 'ideas'
-  items: Array<{
-    title: string
-    description?: string
-  }>
-}
-
-export type EvaluationSummary = {
-  effectiveness?: ScoreWidget
-  impact?: ImpactWidget
-  financial?: FinancialWidget
-  sentiment?: SentimentWidget
-  activity?: ActivityWidget
-  dataConfidence?: DataConfidenceWidget
-  stakeholders?: StakeholdersWidget
-  proposals?: ProposalsWidget
-  community?: CommunityWidget
-  ideas?: IdeasWidget
-}
-
 export const provisionTypes = pgTable('gov_provision_types', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: text('code').notNull().unique(),
@@ -336,20 +232,32 @@ export const provisions = pgTable('gov_provisions', {
   // title: in the entity's language, without the entity's name ("Metropolitana",
   // not "Metropolitana di Milano"). It names the thing, never the effort or the
   // procedure to get it ("Licenze taxi", not "Richiesta licenza taxi"). An
-  // instrument takes a generic noun; its brand name is an alias ("Zona a basse
-  // emissioni", alias "Area B"). As short as it can be while unambiguous within
+  // instrument takes a generic noun; its brand name is another name ("Zona a basse
+  // emissioni", also "Area B"). As short as it can be while unambiguous within
   // the entity ("Rimozione forzata", not "Rimozione forzata dei veicoli").
   title: text('title').notNull(),
+  // otherNames: what else it is called ("Area B"), without its title: shown on
+  // its page and searched like the title. The Inventory's: a `create` Edit
+  // takes them from the Candidate, an `update` adds one found later. Never
+  // proposed by Enrichment. The same on gov_initiatives.
+  otherNames: text('other_names').array().notNull().default(sql`'{}'::text[]`),
   slug: text('slug').notNull(),
+  // tagline: one line saying what it is, at most 100 characters.
   tagline: text('tagline'),
   // description: Factual snapshot of the provision in a single dense paragraph.
   // LANGUAGE: Native language of the parent entity (e.g., Italian for Milan).
   // FORMAT: Single paragraph, no headers. Use **bold** for key concepts/names,
   // *italics* for values and specifics (amounts, percentages, place names).
   // CONTENT: What it is, how it works, historical context, objectives, key results.
-  // Keep data-rich with specific numbers. ~100-150 words.
-  // NOTE: This is descriptive (WHAT), not evaluative (HOW WELL) - use analysis for evaluation.
+  // A number in it is also in a structured field: a column, or one of the
+  // Provision's Figures (gov_figures). ~100-150 words.
+  // It describes (WHAT) and never evaluates (HOW WELL).
   description: text('description'),
+  // checkedOn: the day Pint last looked at it: set by the Enrichment store when
+  // a Pass that settled every one of its Gaps is approved, not through an Edit
+  // (evidence, not a claim: docs/adr/0001). Shown only while the record can
+  // still change (isOver, lib/domain/government.ts). The same on gov_initiatives.
+  checkedOn: date('checked_on'),
   // icon: how the Provision is drawn at 16-96px, as a spec built from the
   // vocabulary in src/lib/icons/vocabulary.mjs:
   //   { mark: { glyph } | { text }, badge?: { glyph } | { text }, tone?: '#rrggbb' } | { logo }
@@ -365,6 +273,10 @@ export const provisions = pgTable('gov_provisions', {
   // the future, ended means ends_on is in the past. Seeding checks this.
   // Null when no Document read states it: nothing is assumed.
   status: text('status', { enum: PROVISION_STATUSES }),
+  // How much of the Entity's public life it takes up (GLOSSARY.md,
+  // "Relevance"): 1 to 4, 4 the most, relative to the Entity. Judged by
+  // Enrichment's rubric and set through an Edit; kept when the Provision ends.
+  // Null until judged. Shown as order and size, never as a number.
   relevance: integer('relevance'),
   ideaId: uuid('idea_id').references(() => ideas.id, { onDelete: 'set null' }),
   // The Provision's place in the tree of policy areas: the deepest Category
@@ -375,36 +287,6 @@ export const provisions = pgTable('gov_provisions', {
   // initiative. Null means no bound on that side. Used for timeline/chart display.
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
-  // ============================================================================
-  // DERIVED DISPLAY FIELDS
-  // Pre-computed fields optimized for UI rendering. These fields synthesize data
-  // from source tables (artifacts, changes, events) into display-ready formats.
-  // Regenerated by enrichment pipelines; do not edit manually.
-  // ============================================================================
-  // analysis: DERIVED DISPLAY FIELD. Q&A format evaluation synthesized from artifacts.
-  // LANGUAGE: Native language of parent entity. FORMAT: Markdown, max 2 lines per Q&A.
-  // Focuses on evaluative insights (HOW WELL), not description (WHAT).
-  // Template questions (include only where data available):
-  // **Is it working?** **Who wins, who loses?** **What's the financial picture?**
-  // **How does it compare?** **What's changing?** **What do citizens say?**
-  // **What's debated?** **Should it be changed/removed?** **What are the alternatives?**
-  analysis: text('analysis'),
-  // highlights: Key facts extracted from artifacts for the provision card/header.
-  // Shows at-a-glance metrics (e.g., "Tariffa: €7.50", "Veicoli/giorno: 95.000").
-  highlights: jsonb('highlights')
-    .$type<{ items: Array<{ label: string; value: string }> }>()
-    .default({ items: [] })
-    .notNull(),
-  // changelog: Timeline of significant changes derived from gov_changes table.
-  // Powers the provision history UI with human-readable event labels.
-  changelog: jsonb('changelog')
-    .$type<{ items: Array<{ timestamp: string; label: string }> }>()
-    .default({ items: [] })
-    .notNull(),
-  // console: Widget-based evaluation dashboard for the provision detail header.
-  // Aggregates analysis from multiple sources into typed widgets (score, impact,
-  // financial, sentiment, etc.). All widgets optional. See EvaluationSummary type.
-  console: jsonb('console').$type<EvaluationSummary>(),
 
   // Metadata fields
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -428,38 +310,23 @@ export const provisionTypeAssocs = pgTable(
   ]
 )
 
-// Provision-Artifact junction table
-export const provisionArtifacts = pgTable(
-  'gov_provision_artifacts',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    provisionId: uuid('provision_id')
-      .notNull()
-      .references(() => provisions.id, { onDelete: 'cascade' }),
-    artifactId: uuid('artifact_id')
-      .notNull()
-      .references(() => artifacts.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex('gov_provision_artifacts_unique').on(table.provisionId, table.artifactId),
-  ]
-)
-
 // ============================================================================
 // INITIATIVES
 // ============================================================================
 // Domain definition: "Initiative" in GLOSSARY.md.
 //
 // administration_id is the administration that launched it: the one in office
-// on the day of the first act by which the entity committed to the effort (a
-// resolution approving or funding it, its first entry in the programme of
-// works, the call for tenders), never the day it was announced or promised in
-// a campaign. Null when unknown or when that day predates the tracked
-// administrations.
+// on first_named_on, the day the administration itself first named the end
+// state, whether or not an act had committed the entity to it yet. Applying an
+// Edit of first_named_on sets it. Null when that day is unknown or predates
+// the tracked administrations.
 //
-// "Late" and "over budget" are not stored: they are computed from the dates
-// and costs below by getDeliveryVerdict (lib/domain/initiative-delivery.ts).
+// target_on and planned_cost are the commitment as it stands today, not the
+// first promise: a postponed deadline or a revised cost replaces them.
+//
+// "Overdue", "late", "over budget" and "reduced" are not stored: they are computed
+// from the dates and costs below, its Changes and its Figures by getDeliveryVerdict
+// (lib/domain/initiative-delivery.ts).
 // The administration that delivered or dropped an initiative is not stored
 // either: it is the one in office on ended_on.
 // ============================================================================
@@ -478,11 +345,13 @@ export const initiatives = pgTable(
     // ("Prolungamento M1 a Baggio", "Nuovo affidamento della sosta
     // regolamentata"), where the provision is "Linea M1" or "Sosta
     // regolamentata". "Nuovo ..." is action enough ("Nuovo Stadio San Siro").
-    // A programme's brand name is an alias ("Milano cambia con M4"). No year
+    // A programme's brand name is another name ("Milano cambia con M4"). No year
     // and no phase number, unless two initiatives of the entity differ only by
     // it. As short as it can be while unambiguous within the entity.
     title: text('title').notNull(),
+    otherNames: text('other_names').array().notNull().default(sql`'{}'::text[]`),
     slug: text('slug').notNull(),
+    checkedOn: date('checked_on'),
     // tagline: one line saying what the entity does and toward what end state.
     tagline: text('tagline'),
     // description: Factual snapshot in the entity's native language, same format
@@ -498,7 +367,8 @@ export const initiatives = pgTable(
     // under way; delivered: end state reached; dropped: abandoned before
     // delivery. Null when no Document read states it: nothing is assumed.
     status: text('status', { enum: INITIATIVE_STATUSES }),
-    relevance: integer('relevance'), // 1-10 scale, like gov_provisions.relevance
+    // 1 to 4, as gov_provisions.relevance; kept when it is delivered or dropped.
+    relevance: integer('relevance'),
     // The Initiative's own place in the tree of policy areas, as on
     // gov_provisions.category_id. Null when not known.
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
@@ -508,9 +378,9 @@ export const initiatives = pgTable(
     // started_on: when work began: the first day of works on site or, for an
     // effort with no works (a tender, a sale, a regulation), the day its
     // procedure opened. Null while planned.
-    // target_on: the end date promised at launch: the earliest one a source of
-    // the entity gives. Never overwritten: a later delay is recorded as a
-    // change targeting the initiative. Null when none was ever promised.
+    // target_on: the deadline the entity is committed to today: the one the
+    // most recent source of the highest tier gives. A postponement replaces
+    // it. Null when none is stated.
     // ended_on: the day it was delivered (the end state reached: opened to the
     // public, in force, signed) or dropped (the act that abandoned it).
     startedOn: date('started_on'),
@@ -518,9 +388,10 @@ export const initiatives = pgTable(
     endedOn: date('ended_on'),
     // Costs are the owning entity's share only, in whole units of currency
     // (ISO 4217, e.g. 'EUR'): what other entities, the State or private
-    // parties pay is left out. planned_cost is the figure promised at launch
-    // (the first one approved); actual_cost is the final figure, or spending
-    // to date while still open.
+    // parties pay is left out. planned_cost is the share the entity is
+    // committed to today: the latest act that set or changed it, so a revision
+    // replaces it. actual_cost is the final figure, or spending to date while
+    // still open.
     plannedCost: bigint('planned_cost', { mode: 'number' }),
     actualCost: bigint('actual_cost', { mode: 'number' }),
     currency: text('currency'),
@@ -587,32 +458,181 @@ export const recordDocuments = pgTable(
   ]
 )
 
+// The record an Artifact belongs to: a Provision or an Initiative, exactly
+// one. A record can have several Artifacts.
+export const recordArtifacts = pgTable(
+  'gov_record_artifacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .unique('gov_record_artifacts_artifact_unique')
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_gov_record_artifacts_provision_id').on(table.provisionId),
+    index('idx_gov_record_artifacts_initiative_id').on(table.initiativeId),
+    check('gov_record_artifacts_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
+  ]
+)
+
+// ============================================================================
+// FIGURES
+// ============================================================================
+// Domain definition: "Figure" in GLOSSARY.md. One row per record, label,
+// standing and day: a newer Figure of a label is another row, and the older
+// stays. Written only by applying `figure` Edits
+// (tooling/scripts/research/figures.mjs). A record's key figures, the latest
+// observed one per label, are picked by keyFigures (lib/domain/figures.ts).
+export const figures = pgTable(
+  'gov_figures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // The record: a Provision or an Initiative, exactly one.
+    provisionId: uuid('provision_id').references(() => provisions.id, { onDelete: 'cascade' }),
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'cascade' }),
+    // What is counted, in the Entity's language, at most a few words
+    // ("Biglietto ordinario", "Stazioni"). The same label pairs what was
+    // promised with what is, and one day's number with the next.
+    label: text('label').notNull(),
+    value: numeric('value', { mode: 'number' }).notNull(),
+    // As shown after the number ("€", "km", "stazioni"). One per label.
+    unit: text('unit').notNull(),
+    // intended: what was promised; observed: what is.
+    standing: text('standing', { enum: FIGURE_STANDINGS }).notNull(),
+    // The day it refers to: as of, for an observed one (always there); due,
+    // for an intended one, null when none is stated.
+    day: date('day'),
+    // The place of its label among the record's, 0 first; the same on every
+    // Figure of the label.
+    position: integer('position').notNull(),
+    // The Document it was read in.
+    documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique('gov_figures_unique')
+      .on(table.provisionId, table.initiativeId, table.label, table.standing, table.day)
+      .nullsNotDistinct(),
+    index('idx_gov_figures_initiative_id').on(table.initiativeId),
+    index('idx_gov_figures_document_id').on(table.documentId),
+    check('gov_figures_one_record', sql`num_nonnulls(${table.provisionId}, ${table.initiativeId}) = 1`),
+    check('gov_figures_standing_check', sql`${table.standing} IN ('intended', 'observed')`),
+    check('gov_figures_observed_on_a_day', sql`${table.standing} = 'intended' OR ${table.day} IS NOT NULL`),
+  ]
+)
+
 // ============================================================================
 // HISTORY SUBSYSTEM (gov_changes)
 // ============================================================================
-// Domain definition: "Change" in GLOSSARY.md. Changes are tracked manually.
+// Domain definition: "Change" in GLOSSARY.md. One dated point on one record.
 //
 // target_type + target_id is a polymorphic reference with no foreign key.
-// date is when the change takes/took effect (distinct from created_at, which
-// is when the record was created in the system).
-export const changes = pgTable('gov_changes', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),
-  targetType: text('target_type', {
-    enum: ['provision', 'initiative', 'entity', 'administration'],
-  }).notNull(),
-  targetId: uuid('target_id').notNull(),
-  // The initiative that produced this change, when there is one (e.g. the metro
-  // extension behind "three new stations open"). Distinct from the target: a
-  // change that targets an initiative is a step in the effort itself.
-  initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'set null' }),
-  type: text('type', {
-    enum: ['actual', 'planned'],
-  })
-    .notNull()
-    .default('actual'),
-  date: timestamp('date', { withTimezone: true }),
-  relevance: integer('relevance'), // 1-10 scale, how significant is this change
-  description: text('description'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
+// A record's lifecycle dates (first named, started, target, ended; a
+// Provision's start and end) are its own columns and are never repeated here:
+// lib/domain/timeline.ts puts the two together.
+//
+// Applying an Edit that replaces a filled status, target_on, planned_cost or
+// a Provision's ends_on writes one row here by itself
+// (tooling/scripts/research/edits.mjs). The others are written by a `change`
+// Edit (changes.mjs, beside it).
+export const changes = pgTable(
+  'gov_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // The Event that records it. No pipeline writes it, only the seed: a Change
+    // cites its Documents directly (gov_change_documents).
+    eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),
+    targetType: text('target_type', {
+      enum: ['provision', 'initiative', 'entity', 'administration'],
+    }).notNull(),
+    targetId: uuid('target_id').notNull(),
+    // The initiative that produced this change, when there is one (e.g. the metro
+    // extension behind "three new stations open"). Distinct from the target: a
+    // change that targets an initiative is a step in the effort itself.
+    initiativeId: uuid('initiative_id').references(() => initiatives.id, { onDelete: 'set null' }),
+    // step: a step of an effort (an approval, funding granted, a tender
+    // awarded); postponed: its deadline moved; cost: its committed cost moved;
+    // status: its status moved, or the day a Provision ends; parameter: a term
+    // of a Provision (a fare, the hours, the area covered), or what an
+    // Initiative promised in extent, lowered; other: the rest.
+    kind: text('kind', { enum: CHANGE_KINDS }).notNull(),
+    // What moved, when a value did: the column it is on the record (target_on,
+    // planned_cost, status, ends_on) or, for a parameter, its name (of a
+    // promise lowered, the label of its intended Figure, with plain numbers as
+    // values: the verdict's scope reads it); with the
+    // value before and after, as text (a day as YYYY-MM-DD, a cost in whole
+    // units of the record's currency).
+    field: text('field'),
+    oldValue: text('old_value'),
+    newValue: text('new_value'),
+    // actual: it happened; planned: announced for that day.
+    type: text('type', {
+      enum: ['actual', 'planned'],
+    })
+      .notNull()
+      .default('actual'),
+    // The day it takes or took effect; with `seen`, the day Pint saw it, as no
+    // Document says when it happened.
+    date: date('date').notNull(),
+    seen: boolean('seen').notNull().default(false),
+    // One line in the entity's language. Null only on a row written by applying
+    // an Edit, which the pages word from field and values.
+    description: text('description'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('gov_changes_kind_check', sql`${table.kind} IN ('step', 'postponed', 'cost', 'status', 'parameter', 'other')`),
+    check('gov_changes_values_check', sql`${table.field} IS NOT NULL OR (${table.oldValue} IS NULL AND ${table.newValue} IS NULL)`),
+    check('gov_changes_says_what', sql`${table.description} IS NOT NULL OR ${table.field} IS NOT NULL`),
+  ]
+)
+
+// The Documents that show a Change.
+export const changeDocuments = pgTable(
+  'gov_change_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => changes.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('gov_change_documents_unique').on(table.changeId, table.documentId),
+    index('idx_gov_change_documents_document_id').on(table.documentId),
+  ]
+)
+
+// What of an Entity Pint has looked at ("Coverage" in GLOSSARY.md): one row per
+// Entity and root Category, none for a root never looked at. It tells "nothing
+// here" from "nobody has looked yet". Written by the pipelines' stores when a
+// Sweep or a Pass is approved, not through Edits (evidence, not a claim:
+// docs/adr/0001).
+export const coverage = pgTable(
+  'gov_coverage',
+  {
+    entityId: uuid('entity_id')
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    // Always a root.
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    // The day its last Sweep was approved; null when only described.
+    sweptOn: date('swept_on'),
+    // The day its last Pass was approved; null when only listed.
+    describedOn: date('described_on'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entityId, table.categoryId] }),
+    check('gov_coverage_covered', sql`num_nonnulls(${table.sweptOn}, ${table.describedOn}) > 0`),
+  ]
+)

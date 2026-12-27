@@ -1,7 +1,6 @@
 /**
  * Provisions Domain Seeder
- * Seeds provisions, initiatives, events and changes, then derives each
- * provision's changelog from its changes.
+ * Seeds provisions, initiatives, events and changes.
  * Dependencies: entities, administrations, ideas
  */
 
@@ -81,21 +80,19 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_provisions',
-        columns: ['id', 'entity_id', 'title', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'analysis', 'highlights', 'changelog', 'console', 'starts_on', 'ends_on', 'category_id'],
+        columns: ['id', 'entity_id', 'title', 'other_names', 'checked_on', 'slug', 'description', 'tagline', 'status', 'relevance', 'idea_id', 'starts_on', 'ends_on', 'category_id'],
         values: [
           id,
           entityId,
           provision.title,
+          provision.otherNames ?? [],
+          provision.checkedOn || null,
           slug,
           provision.description,
           provision.tagline || null,
           provision.status ?? null,
           provision.relevance || null,
           ideaId,
-          provision.analysis || null,
-          JSON.stringify(provision.highlights || { items: [] }),
-          JSON.stringify(provision.changelog || { items: [] }),
-          provision.console ? JSON.stringify(provision.console) : null,
           provision.startsOn || null,
           provision.endsOn || null,
           provision.category ? idMaps.lookup('categoryKeys', provision.category) : null,
@@ -165,12 +162,14 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_initiatives',
-        columns: ['id', 'entity_id', 'administration_id', 'title', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency', 'category_id', 'first_named_on'],
+        columns: ['id', 'entity_id', 'administration_id', 'title', 'other_names', 'checked_on', 'slug', 'tagline', 'description', 'avatar_url', 'status', 'relevance', 'started_on', 'target_on', 'ended_on', 'planned_cost', 'actual_cost', 'currency', 'category_id', 'first_named_on'],
         values: [
           id,
           idMaps.lookup('entities', initiative.entity),
           initiative.administration ? idMaps.lookup('administrations', initiative.administration) : null,
           initiative.title,
+          initiative.otherNames ?? [],
+          initiative.checkedOn || null,
           generateSlug(initiative.title),
           initiative.tagline || null,
           initiative.description || null,
@@ -310,45 +309,30 @@ export async function seedProvisions(client, supabase, idMaps) {
 
       await insertQuery(client, {
         table: 'gov_changes',
-        columns: ['id', 'event_id', 'target_type', 'target_id', 'initiative_id', 'type', 'date', 'relevance', 'description'],
+        columns: ['id', 'event_id', 'target_type', 'target_id', 'initiative_id', 'kind', 'field', 'old_value', 'new_value', 'type', 'date', 'seen', 'description'],
         values: [
           id,
           eventId,
           change.targetType,
           targetId,
           initiativeId,
-          change.type || 'actual',
-          change.date ? new Date(change.date).toISOString() : null,
-          change.relevance || null,
+          change.kind,
+          change.field ?? null,
+          change.oldValue ?? null,
+          change.newValue ?? null,
+          change.type,
+          change.date,
+          change.seen ?? false,
           change.description || null
         ],
       })
 
       changesCount++
-      idMaps.changes.set(`${change.event}-${change.targetName}`, id)
+      // Its Documents are seeded later, and link to it then (seeders/knowledge.mjs)
+      if (change.documents) idMaps.changes.set(id, change.documents)
     }
 
     logger.endSection('changes', changesCount)
-
-    // ===== PROVISION CHANGELOGS =====
-    // gov_provisions.changelog is a display cache of gov_changes, so it is
-    // built from the changes just seeded and never written by hand.
-    await client.query(`
-      UPDATE gov_provisions p
-      SET changelog = jsonb_build_object('items', c.items)
-      FROM (
-        SELECT
-          target_id,
-          jsonb_agg(
-            jsonb_build_object('timestamp', date, 'label', description)
-            ORDER BY date DESC
-          ) AS items
-        FROM gov_changes
-        WHERE target_type = 'provision' AND date IS NOT NULL AND description IS NOT NULL
-        GROUP BY target_id
-      ) c
-      WHERE p.id = c.target_id
-    `)
   }
 
   return idMaps

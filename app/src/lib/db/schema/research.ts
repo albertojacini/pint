@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, timestamp, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
+import { pgTable, text, uuid, timestamp, date, real, bigint, jsonb, index, check } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { inventorySweeps, inventoryCandidates } from './inventory'
 import { enrichmentPasses, enrichmentGaps } from './enrichment'
@@ -14,7 +14,7 @@ import { enrichmentPasses, enrichmentGaps } from './enrichment'
 // the database owner (the scripts in tooling/scripts/research/) gets in.
 // ============================================================================
 
-export const RESEARCH_EDIT_OPERATIONS = ['create', 'update', 'merge', 'status', 'remove', 'target'] as const
+export const RESEARCH_EDIT_OPERATIONS = ['create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change', 'artifact'] as const
 export const RESEARCH_EDIT_STATES = ['pending', 'approved', 'applied', 'rejected'] as const
 
 // One proposed operation on one record Pint shows. Applied Edits are kept:
@@ -33,7 +33,13 @@ export const researchEdits = pgTable(
     // row that was never right (its Candidate keeps a rejecting Verdict);
     // target: add, change the effect of, or remove one target of an
     // Initiative (target_id), a gov_initiative_provisions row; payload
-    // { provision_id, effect }, effect null to remove it.
+    // { provision_id, effect }, effect null to remove it; figure: add,
+    // correct or remove one Figure of the record, a gov_figures row; payload:
+    // tooling/scripts/research/figures.mjs, with the quote it was read from;
+    // change: the same for one of its Changes, a gov_changes row; payload:
+    // tooling/scripts/research/changes.mjs; artifact: create, replace the
+    // content of, or remove one of its Artifacts, a kno_artifacts row; payload:
+    // tooling/scripts/research/artifacts.mjs.
     operation: text('operation', { enum: RESEARCH_EDIT_OPERATIONS }).notNull(),
     // The table written: gov_provisions or gov_initiatives.
     targetTable: text('target_table').notNull(),
@@ -50,6 +56,10 @@ export const researchEdits = pgTable(
     // become sources of the record (gov_record_documents). No foreign key on
     // an array: checked when the Edit is proposed.
     documentIds: uuid('document_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    // The day the Document behind it bears (published or updated), when it
+    // bears one: it dates the Change that applying the Edit writes
+    // (gov_changes). Empty, the Change is dated by the day of fetching.
+    dated: date('dated'),
     // How sure the proposer is, 0 to 1. Approval lists the least sure first.
     confidence: real('confidence').notNull(),
     // pending: waiting for the user; approved: to be applied; applied:
@@ -78,7 +88,7 @@ export const researchEdits = pgTable(
     index('idx_research_edits_candidate_id').on(table.candidateId),
     index('idx_research_edits_pass_id').on(table.passId),
     index('idx_research_edits_gap_id').on(table.gapId),
-    check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove', 'target')`),
+    check('research_edits_operation_check', sql`${table.operation} IN ('create', 'update', 'merge', 'status', 'remove', 'target', 'figure', 'change', 'artifact')`),
     check('research_edits_state_check', sql`${table.state} IN ('pending', 'approved', 'applied', 'rejected')`),
     check('research_edits_confidence_check', sql`${table.confidence} >= 0 AND ${table.confidence} <= 1`),
   ]

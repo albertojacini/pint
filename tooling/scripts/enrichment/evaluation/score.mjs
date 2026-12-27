@@ -4,7 +4,8 @@
  * right, which are wrong, and which it did not find where the gold has one.
  * Generic over the field list: a read field added there is scored with no
  * change here. Judged fields (icons) are not scored: they are reviewed by
- * sight on the contact sheet.
+ * sight on the contact sheet. Nor are open-ended ones (figures, changes, artifacts), which have no
+ * complete right answer.
  *
  * A gold file (gold/<entity>--<root>.json) is, for one Entity and one root
  * Category, the records whose read fields are known:
@@ -79,7 +80,7 @@ export function score(gold, records, fields = FIELDS) {
   })
   return {
     fields: fields
-      .filter((f) => f.kind === 'read')
+      .filter((f) => f.kind === 'read' && !f.openEnded)
       .map((f) => {
         const tally = { record: f.record, field: f.field, found: 0, right: 0, wrong: [], notFound: [], unread: [] }
         for (const { entry, record } of pairs) {

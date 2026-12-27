@@ -7,8 +7,9 @@ import { getProvisionTypeColor, ProvisionClassificationBadge } from '@/component
 import { Tags } from '@/components/custom-ui/tags'
 import { SectionL2Title } from '@/components/custom-ui/typography'
 import { RelevanceDots } from '@/components/custom-ui/relevance-dots'
-import { ProvisionChangesDensity } from './provision-changes-density'
+import { KeyFigures } from '@/components/custom-ui/key-figures'
 import { ProvisionIcon } from './provision-icon'
+import type { Figure } from '@/lib/domain/figures'
 import type { ProvisionIconSpec } from '@/lib/icons/spec'
 
 // Formats a date string (YYYY-MM-DD) into a short display label (e.g. "Feb 2026")
@@ -42,8 +43,8 @@ interface ProvisionCardProps {
     endsOn?: string | null
     ideaId: string | null
     ideaTitle: string | null
-    highlights: { items: Array<{ label: string; value: string }> } | null
-    changelog: { items: Array<{ timestamp: string; label: string }> } | null
+    // In the order shown: the card takes the first few
+    keyFigures: Figure[]
     tags: Tag[]
   }
   entity: { id: string; slug: string }
@@ -84,9 +85,9 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
           <SectionL2Title>{provision.title}</SectionL2Title>
         </Link>
 
-        {/* Relevance indicator (5 dots) */}
+        {/* Relevance indicator (4 dots) */}
         <div className="flex-shrink-0">
-          <RelevanceDots score={provision.relevance} />
+          <RelevanceDots level={provision.relevance} />
         </div>
       </div>
 
@@ -102,27 +103,10 @@ export function ProvisionCard({ provision, entity }: ProvisionCardProps) {
         </p>
       </div>
 
-      {/* Row 4: Highlights - stretches to push footer down */}
+      {/* Row 4: Key figures - stretches to push footer down */}
       <div className="flex-1">
-        {provision.highlights?.items && provision.highlights.items.length > 0 && (
-          <div className="grid grid-cols-2 gap-1.5 mb-3">
-            {provision.highlights.items.map((item, index) => (
-              <div key={index}>
-                <div className="text-xs text-muted-foreground">{item.label}</div>
-                <div className="text-sm font-semibold">{item.value}</div>
-              </div>
-            ))}
-          </div>
-        )}
+        <KeyFigures figures={provision.keyFigures} compact className="mb-3" />
       </div>
-
-      {/* Row 4.5: Change Density Diagram */}
-      {provision.changelog?.items && provision.changelog.items.length > 0 && (
-        <ProvisionChangesDensity
-          changes={provision.changelog.items as any}
-          maxMonths={12}
-        />
-      )}
 
       {/* Row 5: Interaction Stats + Actions */}
       <div className="flex items-center justify-between pt-3">

@@ -16,15 +16,15 @@ export default meta
 type Story = StoryObj<typeof InitiativesFigures>
 
 export const Described: Story = {
-  args: { figures: { known: 151, open: 99, late: 26, deliveredInTerm: 13, due: 67, onTime: 16 }, since: 2021 },
+  args: { figures: { known: 151, open: 99, openWithDeadline: 41, overdue: 26, deliveredInTerm: 13 }, since: 2021 },
 }
 
-/** Nothing late, nothing due yet, no Administration on record. */
+/** No deadline known, no Administration on record. */
 export const Sparse: Story = {
-  args: { figures: { known: 12, open: 9, late: 0, deliveredInTerm: null, due: 0, onTime: 0 }, since: null },
+  args: { figures: { known: 12, open: 9, openWithDeadline: 0, overdue: 0, deliveredInTerm: null }, since: null },
 }
 
 /** No Initiative has a status: the line is left out. */
 export const Unknown: Story = {
-  args: { figures: { known: 0, open: 0, late: 0, deliveredInTerm: null, due: 0, onTime: 0 }, since: 2021 },
+  args: { figures: { known: 0, open: 0, openWithDeadline: 0, overdue: 0, deliveredInTerm: null }, since: 2021 },
 }

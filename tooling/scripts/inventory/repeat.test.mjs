@@ -26,6 +26,7 @@ import {
   sinceLastSweep,
   sweepReport,
 } from './store.mjs'
+import { removeSweeps } from './test-fixtures.mjs'
 import { approvalTable } from './approval.mjs'
 import { startSite } from '../documents/test-site.mjs'
 
@@ -47,7 +48,7 @@ after(async () => {
   try {
     await db.query(`DELETE FROM gov_provisions WHERE slug LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM research_edits WHERE proposed_by = $1`, [BY])
-    await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [BY])
+    await removeSweeps(db, BY)
     await db.query(`DELETE FROM inventory_candidates WHERE key LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${site.url}/%`])
     // The test site's Publisher, once no other file's Documents are on it (checklist.test.mjs uses the site too).

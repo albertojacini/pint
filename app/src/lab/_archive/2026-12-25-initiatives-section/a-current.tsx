@@ -6,7 +6,7 @@ import { getDeliveryStage, type DeliveryStage } from '@/lib/domain/initiative-de
 import { categories, type Section } from './data'
 
 const LISTS: Array<[DeliveryStage, string, 'targetOn' | 'startedOn' | 'endedOn', 1 | -1]> = [
-  ['late', 'Late', 'targetOn', 1],
+  ['overdue', 'Late', 'targetOn', 1],
   ['upcoming', 'Coming up', 'targetOn', 1],
   ['under_way', 'Under way', 'startedOn', -1],
   ['ended', 'Ended', 'endedOn', -1],

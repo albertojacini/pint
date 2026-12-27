@@ -53,6 +53,7 @@ const real: Item[] = snapshot.initiatives
     startedOn: i.startedOn!,
     targetOn: i.targetOn,
     endedOn: i.endedOn,
+    slip: { firstDeadline: i.targetOn, moves: 0 },
   }))
 
 /** Invented: an Entity described in full, `count` Initiatives over `areas` root Categories. Same every build. */
@@ -80,12 +81,13 @@ function invented(count: number, areas: number): Item[] {
       href: '#',
       tagline: 'An invented project, to see the timeline full.',
       root: { key: root.key, title: root.title },
-      relevance: 4 + Math.floor(random() ** 2 * 7),
+      relevance: 1 + Math.floor(random() ** 2 * 4),
       standing: getDeliveryStanding({ status, targetOn, endedOn, plannedCost: null, actualCost: null }, TODAY),
       firstNamedOn: random() < 0.5 ? iso(start - random() * 3) : null,
       startedOn: iso(start),
       targetOn,
       endedOn,
+      slip: random() < 0.3 ? { firstDeadline: iso(start + years / 2), moves: 2 } : { firstDeadline: targetOn, moves: 0 },
     }
   }).sort((a, b) => b.relevance! - a.relevance!)
 }
@@ -102,7 +104,7 @@ export const TwoAreas: Story = { args: { today: TODAY, terms, items: invented(30
 /** No Administration on record: the line starts at the first project. */
 export const NoTerms: Story = { args: { today: TODAY, terms: [], items: invented(20, 5) } }
 
-/** Odd ones: started before the first Administration, no Category, no end or promised date. */
+/** Odd ones: started before the first Administration, no Category, no end date or deadline. */
 export const Odd: Story = {
   args: {
     today: TODAY,

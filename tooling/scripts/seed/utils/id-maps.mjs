@@ -24,10 +24,10 @@ export function createIdMaps() {
     provisions: new Map(),
     initiatives: new Map(),
     events: new Map(),
+    // Change id -> the titles of its Documents
     changes: new Map(),
     publishers: new Map(),
     documents: new Map(),
-    artifacts: new Map(),
     discProfiles: new Map()
   }
 

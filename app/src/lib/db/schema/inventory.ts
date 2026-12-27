@@ -158,7 +158,8 @@ export const inventoryCandidates = pgTable(
     title: text('title').notNull(),
     // Everything else it answers to: aliases, brand names, and the names of
     // small things that are data about it ("ZTL Isola" on "Zone a traffico
-    // limitato"). Matching a new Mention depends on them.
+    // limitato"). Matching a new Mention depends on them, and they become the
+    // record's other_names.
     names: text('names')
       .array()
       .notNull()

@@ -9,7 +9,7 @@
 - **Database**: Migrations at `/supabase/migrations`
 - **ORM**: Schema at `app/src/lib/db/schema/*.ts` (one file per area, re-exported by `schema.ts`; `inventory.ts`, `enrichment.ts` and `research.ts` are not: the app never touches those tables)
 - **Database Seeding**: Scripts at `/tooling/scripts/seed/`, data at `tooling/scripts/seed/data/base/`
-- **Researched data** (Provisions, Initiatives) reaches product tables only by applying approved Edits; Documents and record-to-Document links are written by the Inventory's store directly (`docs/adr/0001-prod-is-the-source-of-truth.md`).
+- **Researched data** (Provisions, Initiatives) reaches product tables only by applying approved Edits; Documents, record-to-Document links, check days and coverage are written by the pipelines' stores directly (`docs/adr/0001-prod-is-the-source-of-truth.md`).
   - **Inventory**: `pnpm inventory --help`, store at `tooling/scripts/inventory/`, run by the `inventory-sweep` skill. Scoring against a gold file: `pnpm evaluation`.
   - **Enrichment**: `pnpm enrichment --help`, store at `tooling/scripts/enrichment/`, run by the `enrichment-pass` skill. The fields it fills are `tooling/scripts/enrichment/fields.mjs`; the Provision icon vocabulary is `app/src/lib/icons/vocabulary.mjs` (grown only in a pull request). Scoring its read fields against a gold file: `pnpm evaluation enrichment`.
   - **Edits**: `pnpm research edits --help` (`tooling/scripts/research/`).

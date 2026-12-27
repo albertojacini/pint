@@ -1,14 +1,17 @@
 import { getTranslations } from 'next-intl/server'
 import { getInitiativesSection } from '@/lib/actions/initiatives'
+import { getCoverage } from '@/lib/actions/coverage'
+import { coverageNote } from '@/lib/domain/category-section'
 import { CategorySection } from '@/components/custom-ui/category-section'
 import { ViewAllLink } from '@/components/custom-ui/view-all-link'
 import { InitiativesFigures } from './initiatives-figures'
 import { InitiativesTimeline } from './initiatives-timeline'
+import { slipFacts } from './slip'
 import { distance, entityPath, initiativePath } from '@/lib/utils'
 
 // The overview's lists, in the order they are shown.
 const LISTS = [
-  { stage: 'late', title: 'lateList' },
+  { stage: 'overdue', title: 'overdueList' },
   { stage: 'upcoming', title: 'upcomingList' },
   { stage: 'under_way', title: 'underWayList' },
   { stage: 'ended', title: 'endedList' },
@@ -19,11 +22,17 @@ export async function InitiativesSectionLoader({
 }: {
   entity: { id: string; slug: string }
 }) {
-  const [section, t] = await Promise.all([
+  const [section, coverage, t, te] = await Promise.all([
     getInitiativesSection(entity.id),
+    getCoverage(entity.id),
     getTranslations('initiatives'),
+    getTranslations('entities'),
   ])
   const today = new Date()
+  const note = (root: string) => {
+    const key = coverageNote(coverage, root)
+    return key && te(key)
+  }
   const inOffice = section.terms.filter((term) => new Date(term.termStart) <= today).at(-1)
   const base = `${entityPath(entity)}/initiatives`
 
@@ -51,6 +60,7 @@ export async function InitiativesSectionLoader({
       }
       roots={section.roots.map((root) => ({
         ...root,
+        note: note(root.key),
         href: `${base}?category=${root.key}`,
         areas: root.areas.map((area) => ({ ...area, href: `${base}?category=${area.key}` })),
       }))}
@@ -63,7 +73,12 @@ export async function InitiativesSectionLoader({
           root: i.root,
           href: initiativePath(entity, i),
           // Among the finished ones, a dropped one says so.
-          value: [i.dropped && t('dropped').toLowerCase(), i.date && distance(i.date, today)]
+          // One whose deadline moved says so.
+          value: [
+            i.dropped && t('dropped').toLowerCase(),
+            i.date && distance(i.date, today),
+            ...slipFacts(t, i.slip, i.targetOn, (iso) => iso.slice(0, 4)),
+          ]
             .filter(Boolean)
             .join(' · '),
           hint: i.date ?? undefined,

@@ -50,3 +50,13 @@ export function countByCategory(
         .sort((a, b) => b.count - a.count),
     }))
 }
+
+/** The days a root Category of an Entity was last swept and last described (gov_coverage), null when never. */
+export type RootCoverage = { key: string; sweptOn: string | null; describedOn: string | null }
+
+/** What to say next to a root Category: nobody has looked there, or its records are listed and not yet described. The key of its message. */
+export function coverageNote(coverage: RootCoverage[], root: string): 'notYetCovered' | 'listedOnly' | null {
+  const days = coverage.find((c) => c.key === root)
+  if (!days?.sweptOn) return 'notYetCovered'
+  return days.describedOn ? null : 'listedOnly'
+}

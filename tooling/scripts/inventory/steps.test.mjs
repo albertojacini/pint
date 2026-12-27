@@ -26,6 +26,7 @@ import {
   openMentions,
   earlierPlaces,
 } from './store.mjs'
+import { removeSweeps } from './test-fixtures.mjs'
 
 // Roots no other test file sweeps on these Entities: the files run at once.
 const ENTITY = 'comune-di-milano'
@@ -43,7 +44,7 @@ before(async () => {
 after(async () => {
   try {
     await db.query(`DELETE FROM research_edits WHERE proposed_by = $1`, [BY])
-    await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [BY])
+    await removeSweeps(db, BY)
     await db.query(`DELETE FROM inventory_candidates WHERE key LIKE $1`, [`${TAG}-%`])
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${SITE}/%`])
   } finally {

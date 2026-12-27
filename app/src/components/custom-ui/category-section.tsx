@@ -24,6 +24,8 @@ export type CategorySectionProps = {
     title: string
     total: number
     href: string
+    /** After its name: how far Pint has looked there ("not yet covered"). */
+    note?: string | null
     areas: Array<{ key: string; title: string; count: number; href: string }>
   }>
   /** Lists with nothing in them are left out by the caller. */
@@ -120,15 +122,20 @@ export function CategorySection({ title, total, action, lead, roots, lists }: Ca
     {
       key: root.key,
       mark: 'hard' as const,
-      content: root.total ? (
+      content: (
         <>
-          <A href={root.href} className={cn('font-semibold', TINT)} style={tint(root.key)}>
-            {sentence(root.title)}
-          </A>
-          <Count>{n(root.total)}</Count>
+          {root.total ? (
+            <>
+              <A href={root.href} className={cn('font-semibold', TINT)} style={tint(root.key)}>
+                {sentence(root.title)}
+              </A>
+              <Count>{n(root.total)}</Count>
+            </>
+          ) : (
+            <span className="text-muted-foreground/60">{sentence(root.title)}</span>
+          )}
+          {root.note && <span className="ml-[0.6ch] text-xs italic text-muted-foreground">{root.note}</span>}
         </>
-      ) : (
-        <span className="text-muted-foreground/60">{sentence(root.title)}</span>
       ),
     },
     ...root.areas.map((area, i) => ({

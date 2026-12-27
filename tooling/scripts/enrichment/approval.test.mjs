@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startPass, passGaps, recordGap } from './store.mjs'
 import { approvalTable, iconSheet, writeIconSheet } from './approval.mjs'
-import { setUp, entity, provision, cleanUp } from './test-fixtures.mjs'
+import { setUp, entity, provision, closedFields, cleanUp } from './test-fixtures.mjs'
 
 let ctx
 before(async () => {
@@ -28,7 +28,7 @@ async function proposedPass() {
   await provision(db, e, { title: 'Rete ciclabile', category: 'cycling' })
   await provision(db, e, { title: 'Impianti semaforici', category: 'traffic-control-and-information' })
   const pass = await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  const gaps = Object.fromEntries((await passGaps(db, pass.id)).map((g) => [g.record.title, g]))
+  const gaps = Object.fromEntries(closedFields(await passGaps(db, pass.id)).map((g) => [g.record.title, g]))
   await recordGap(db, { gapId: gaps['Rete ciclabile'].id, by, outcome: 'proposed', value: { mark: { glyph: 'Bike' } }, confidence: 0.9 })
   await recordGap(db, { gapId: gaps['Parcheggi di interscambio'].id, by, outcome: 'proposed', value: { mark: { glyph: 'SquareParking' } }, confidence: 0.6 })
   await recordGap(db, { gapId: gaps['Impianti semaforici'].id, by, outcome: 'no-fit', reason: 'No glyph for a traffic light' })
@@ -108,7 +108,7 @@ test('an icon the vocabulary does not have is not drawn as nothing: the contact 
   await provision(db, e, { title: 'Parcheggio fantasma', category: 'parking', icon: { mark: { glyph: 'NoSuchGlyph' } } })
   await provision(db, e, { title: 'Parcheggio nuovo', category: 'parking' })
   const pass = await startPass(db, { entity: e.slug, category: 'transport-and-infrastructure', by })
-  const [gap] = await passGaps(db, pass.id)
+  const [gap] = closedFields(await passGaps(db, pass.id))
   await recordGap(db, { gapId: gap.id, by, outcome: 'proposed', value: { mark: { glyph: 'SquareParking' } }, confidence: 0.8 })
   const out = join(tmpdir(), `${tag}-unknown.html`)
   try {

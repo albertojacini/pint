@@ -244,5 +244,22 @@ export async function seedEntities(client, supabase, idMaps) {
     logger.endSection('entity taggables', taggablesCount)
   }
 
+  // ===== COVERAGE =====
+  const { coverage } = await loadData('coverage-data.mjs')
+  logger.startSection('coverage')
+
+  if (await hasData(client, 'gov_coverage')) {
+    logger.skipSection('Coverage')
+  } else {
+    for (const row of coverage) {
+      await insertQuery(client, {
+        table: 'gov_coverage',
+        columns: ['entity_id', 'category_id', 'swept_on', 'described_on'],
+        values: [idMaps.lookup('entities', row.entity), idMaps.lookup('categoryKeys', row.category), row.sweptOn, row.describedOn ?? null],
+      })
+    }
+    logger.endSection('coverage', coverage.length)
+  }
+
   return idMaps
 }

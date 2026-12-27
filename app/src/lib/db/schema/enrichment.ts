@@ -66,11 +66,13 @@ export const enrichmentGaps = pgTable(
     recordTable: text('record_table').notNull(),
     recordId: uuid('record_id').notNull(),
     // The field, as named in the field list (the record's column; `targets`,
-    // an Initiative's gov_initiative_provisions rows, each its own Edit).
+    // an Initiative's gov_initiative_provisions rows, and `figures`,
+    // `changes` and `artifacts`, a record's gov_figures, gov_changes and
+    // kno_artifacts rows, each row its own Edit).
     field: text('field').notNull(),
     // Empty until accounted for. proposed: a value, with its Edit (the Edit
-    // carries gap_id); confirmed: a read value the record already has, so no
-    // Edit, its Documents linked as sources directly (set by the store, not
+    // carries gap_id); confirmed: a value the record already has, so no Edit,
+    // a read one's Documents linked as sources directly (set by the store, not
     // the reader); not-found: a read field no consulted Document states
     // (consulted_ids); no-fit: a judged field nothing in its vocabulary fits
     // (reason: the missing entry); not-applicable: the field does not apply
@@ -90,7 +92,7 @@ export const enrichmentGaps = pgTable(
     documentId: uuid('document_id').references(() => documents.id, { onDelete: 'set null' }),
     // The Documents looked in: required on not-found.
     consultedIds: uuid('consulted_ids').array().notNull().default(sql`'{}'::uuid[]`),
-    // A composed value (a description): the Documents it is written from, in
+    // A composed value (a description, a tagline): the Documents it is written from, in
     // place of a quote.
     citedIds: uuid('cited_ids').array().notNull().default(sql`'{}'::uuid[]`),
     // What other Documents read for the Gap say, when they disagree with the
@@ -99,9 +101,11 @@ export const enrichmentGaps = pgTable(
     superseded: jsonb('superseded'),
     // What the outcome rested on, taken when the Pass is approved, so a
     // repeated Pass knows whether anything changed since: for a judged field,
-    // { vocabulary: <hash> }; for a read field, { documents: <hash of the
+    // { vocabulary: <hash> }, or { rubric: <version> }, the rubric the value
+    // was judged by, taken when it is recorded; for a read field, { documents: <hash of the
     // latest snapshot of each address among the record's sources and the
-    // Documents consulted or collected for the Gap>, status }.
+    // Documents consulted or collected for the Gap>, status }, and for an
+    // open-ended one (figures, changes, artifacts) the record's relevance.
     basis: jsonb('basis').$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .default(sql`clock_timestamp()`)

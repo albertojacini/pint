@@ -15,6 +15,15 @@ export const all = async (db, text, values) => (await db.query(text, values)).ro
 export const isoDay = (v) =>
   v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v
 
+/** Whether a value is a day as YYYY-MM-DD. */
+export const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v))
+
+const stable = (v) =>
+  Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v
+
+/** Whether two values are alike, objects whatever their keys' order (jsonb orders them its own way). */
+export const same = (a, b) => JSON.stringify(stable(a ?? null)) === JSON.stringify(stable(b ?? null))
+
 const quoted = (columns) => columns.map((c) => `"${c}"`).join(', ')
 
 /** The record without its undefined fields. */

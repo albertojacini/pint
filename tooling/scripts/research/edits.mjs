@@ -5,27 +5,36 @@
  * are kept as the record of where each row came from. Vocabulary:
  * GLOSSARY.md, "Pipeline". Field meanings: app/src/lib/db/schema/research.ts.
  *
- * Six operations: `create` (the record of a Candidate the Inventory
+ * Nine operations: `create` (the record of a Candidate the Inventory
  * accepted), and, on a record that exists, `update`, `status`, `merge`,
- * `remove` and `target` (one of an Initiative's targets). The Inventory proposes them from a Sweep, Enrichment from a Pass
+ * `remove`, `target` (one of an Initiative's targets), `figure` (one of
+ * its Figures, figures.mjs), `change` (one of its Changes, changes.mjs) and
+ * `artifact` (one of its Artifacts, artifacts.mjs). The Inventory proposes them from a Sweep, Enrichment from a Pass
  * (an `update` that fills a Gap). Each refuses a record that does not exist, when proposed and
  * again when applied.
  *
  * Every function takes `db`, a connected pg client (../db/target.mjs).
  */
 
-import { one, all, insert, update, inTransaction, isoDay } from '../db/sql.mjs'
+import { one, all, insert, update, inTransaction, isoDay, isDay } from '../db/sql.mjs'
 import {
   linkRecordDocuments,
   linkSources,
   findCategory,
   checkAnnounced,
-  STATUSES,
-  RECORD_OF,
-  KIND_OF,
-  TAGLINE_MAX,
 } from '../inventory/store.mjs'
+import { STATUSES, RECORD_OF, KIND_OF, TAGLINE_MAX, otherNames } from '../inventory/records.mjs'
 import { checkIcon, iconWarnings } from './icons.mjs'
+import { figurePayload, figureNeedsNoDocument, writeFigure } from './figures.mjs'
+import { changePayload, changeNeedsNoDocument, writeChange, recordMove, dropRepeatedChanges } from './changes.mjs'
+import { artifactPayload, artifactNeedsNoDocument, writeArtifact, deleteArtifacts, dropRepeatedArtifacts } from './artifacts.mjs'
+
+// The operations on one row that hangs off a record, each with its rules in its own module.
+const ROWS = {
+  figure: { check: figurePayload, needsNoDocument: figureNeedsNoDocument, write: writeFigure },
+  change: { check: changePayload, needsNoDocument: changeNeedsNoDocument, write: writeChange },
+  artifact: { check: artifactPayload, needsNoDocument: artifactNeedsNoDocument, write: writeArtifact },
+}
 
 // A record as approval shows it: id, title, slug.
 const label = (column) => `COALESCE(
@@ -35,7 +44,7 @@ const label = (column) => `COALESCE(
 const EDIT = `
   SELECT e.*,
          CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object(
-           'id', c.id, 'key', c.key, 'title', c.title, 'verdict', c.verdict, 'reason', c.reason) END AS candidate,
+           'id', c.id, 'key', c.key, 'title', c.title, 'names', c.names, 'verdict', c.verdict, 'reason', c.reason) END AS candidate,
          ${label('e.target_id')} AS target,
          ${label('e.merge_source_id')} AS merge_source
   FROM research_edits e LEFT JOIN inventory_candidates c ON c.id = e.candidate_id`
@@ -120,6 +129,7 @@ async function parentOf(db, candidate) {
 async function recordFromCandidate(db, candidate, { applying = false } = {}) {
   const { table } = RECORD_OF[candidate.verdict]
   const record = { entity_id: candidate.entity_id, title: candidate.title, slug: candidate.key, category_id: candidate.category_id }
+  record.other_names = otherNames(candidate.names, candidate.title)
   if (candidate.tagline) record.tagline = candidate.tagline
   if (candidate.status) record.status = candidate.status
   if (table === 'gov_initiatives' && candidate.first_named_on) {
@@ -164,7 +174,10 @@ async function targetOf(db, { target_id, candidate }) {
 async function checkDocuments(db, operation, ids = [], payload = {}) {
   const judgedOnly = operation === 'update' && Object.keys(payload).length && Object.keys(payload).every((f) => JUDGED.includes(f))
   // A target added or changed is read in a Document; one removed was never right.
-  const shown = ['update', 'status'].includes(operation) || (operation === 'target' && payload.effect != null)
+  const shown =
+    ['update', 'status'].includes(operation) ||
+    (operation === 'target' && payload.effect != null) ||
+    (operation in ROWS && !ROWS[operation].needsNoDocument(payload))
   if (shown && !ids.length && !judgedOnly) {
     throw new Error(`A ${operation} Edit names the Documents that show it (document_ids)`)
   }
@@ -177,11 +190,13 @@ async function checkDocuments(db, operation, ids = [], payload = {}) {
 // its place, and the fields Enrichment fills on that kind of record. Status
 // has its own Edit.
 const UPDATABLE = {
-  gov_provisions: ['title', 'tagline', 'category_id', 'parent_id', 'icon', 'description', 'starts_on', 'ends_on'],
+  gov_provisions: ['title', 'other_names', 'tagline', 'category_id', 'parent_id', 'icon', 'relevance', 'description', 'starts_on', 'ends_on'],
   gov_initiatives: [
     'title',
+    'other_names',
     'tagline',
     'category_id',
+    'relevance',
     'description',
     'started_on',
     'target_on',
@@ -208,7 +223,13 @@ const comparable = (v) => JSON.stringify(isoDay(v) ?? null)
 
 // Fields set by Pint's rules rather than read in a Document: an update that
 // sets only these needs no Documents.
-const JUDGED = ['icon']
+const JUDGED = ['icon', 'relevance']
+
+/** The levels of relevance, highest first (GLOSSARY.md, "Relevance"; its rubric is the Enrichment skill's judge-relevance.md). */
+export const RELEVANCE_LEVELS = [4, 3, 2, 1]
+
+/** Whether an Edit sets a relevance: approved on its ranked list (Enrichment's rankedRelevance), not in the approval table. */
+export const isRelevance = (edit) => edit.operation === 'update' && 'relevance' in edit.payload
 
 // What a create's payload may set over what comes from its Candidate: a
 // wording or a Category corrected at approval. Status and first-named day come
@@ -238,6 +259,11 @@ async function updatePayload(db, { table, row }, payload) {
   if (unknown.length) throw new Error(`An update of a ${KIND_OF[table]} sets only ${UPDATABLE[table].join(', ')}: not ${unknown.join(', ')}`)
   const checked = { ...payload }
   if ('icon' in checked) await checkIcon(db, row, checked.icon)
+  if ('relevance' in checked && !RELEVANCE_LEVELS.includes(checked.relevance)) throw new Error(`relevance ${JSON.stringify(checked.relevance)}: a level from 1 to 4`)
+  if ('other_names' in checked) {
+    if (!Array.isArray(checked.other_names) || checked.other_names.some((n) => typeof n !== 'string')) throw new Error('other_names is the whole list of names, ["Area B", ...]')
+    checked.other_names = otherNames(checked.other_names, checked.title ?? row.title)
+  }
   if ('category_id' in checked) checked.category_id = (await findCategory(db, checked.category_id)).id
   if (checked.tagline && checked.tagline.length > TAGLINE_MAX) throw new Error(`Tagline of ${checked.tagline.length} characters, over ${TAGLINE_MAX}`)
   if (checked.description && checked.description.length > DESCRIPTION_MAX) {
@@ -245,7 +271,7 @@ async function updatePayload(db, { table, row }, payload) {
   }
   for (const f of fields.filter((f) => DAYS.includes(f))) {
     const day = checked[f]
-    if (day !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)))) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
+    if (day !== null && !isDay(day)) throw new Error(`${f} "${day}" is not a day as YYYY-MM-DD`)
   }
   for (const f of fields.filter((f) => COSTS.includes(f))) {
     if (checked[f] !== null && !(Number.isSafeInteger(checked[f]) && checked[f] >= 0)) throw new Error(`${f} ${checked[f]}: a cost is a whole number of units of its currency, 0 or more`)
@@ -304,11 +330,12 @@ const candidatesOf = async (db, table, recordId) =>
   (await all(db, `SELECT id FROM inventory_candidates WHERE ${RECORD_OF[KIND_OF[table]].link} = $1`, [recordId])).map((c) => c.id)
 
 // Check one proposed Edit. @returns the research_edits row to store.
-async function checked(db, { operation, candidate_id, target_id, merge_source_id, gap_id, confidence, payload = {}, document_ids = [] }) {
+async function checked(db, { operation, candidate_id, target_id, merge_source_id, gap_id, confidence, payload = {}, document_ids = [], dated }) {
   const candidate = candidate_id ? await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [candidate_id]) : undefined
   if (candidate_id && !candidate) throw new Error(`No Candidate ${candidate_id}`)
   await checkDocuments(db, operation, document_ids, payload)
-  const base = { operation, candidate_id: candidate?.id ?? null, gap_id: gap_id ?? null, payload, confidence, document_ids }
+  if (dated && !isDay(dated)) throw new Error(`dated "${dated}" is not a day as YYYY-MM-DD`)
+  const base = { operation, candidate_id: candidate?.id ?? null, gap_id: gap_id ?? null, payload, confidence, document_ids, dated: dated ?? null }
 
   if (operation === 'create') {
     if (!candidate) throw new Error('A create Edit is made from a Candidate: candidate_id')
@@ -328,7 +355,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
     return { ...base, payload: await createPayload(db, payload), target_table: target.table }
   }
 
-  if (!['update', 'status', 'merge', 'remove', 'target'].includes(operation)) throw new Error(`Operation "${operation}": create, update, status, merge, remove or target`)
+  const onRecord = ['update', 'status', 'merge', 'remove', 'target', 'figure', 'change', 'artifact']
+  if (!onRecord.includes(operation)) throw new Error(`Operation "${operation}": one of create, ${onRecord.join(', ')}`)
   const target = await targetOf(db, { target_id, candidate })
   const stored = { ...base, target_table: target.table, target_id: target.row.id }
 
@@ -340,6 +368,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
   }
 
   if (operation === 'target') return { ...stored, payload: (await targetPayload(db, target, payload)).payload }
+
+  if (operation in ROWS) return { ...stored, payload: (await ROWS[operation].check(db, target, payload, { documentIds: document_ids })).payload }
 
   if (operation === 'status') {
     if (Object.keys(payload).join() !== 'status') throw new Error('A status Edit sets only "status"')
@@ -382,18 +412,18 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   by: who proposes. sweepId, passId: the Sweep or the Pass that proposes
  *   them, when one does.
  *   Each Edit: { operation, candidate_id?, target_id?, merge_source_id?,
- *   gap_id?, confidence, payload?, document_ids? }
+ *   gap_id?, confidence, payload?, document_ids?, dated? }
  *   gap_id: the Gap of the Pass the Edit fills.
  *   operation:
  *   - create: the record of an accepted Candidate (candidate_id), which has
  *     none yet and no create waiting. The row starts from the Candidate
- *     (Entity, title, slug = key, tagline, Category, parent's record; status
+ *     (Entity, title, slug = key, its other names, tagline, Category, parent's record; status
  *     and first-named day when read, from the Candidate alone); the payload may
  *     set title, tagline or category_id (an id, key or title) over it.
  *   - update, status, merge, remove: on an existing record, named by
  *     target_id or as candidate_id's record.
- *   - update: payload sets title, tagline, category_id (an id, key or title),
- *     description (at most DESCRIPTION_MAX characters); on a Provision
+ *   - update: payload sets title, other_names (the whole list), tagline, category_id (an id, key or title),
+ *     description (at most DESCRIPTION_MAX characters), relevance (1 to 4); on a Provision
  *     parent_id (a Provision of the Entity), icon (a spec from the
  *     vocabulary, checked by icons.mjs), starts_on, ends_on; on an Initiative
  *     started_on, target_on, ended_on, first_named_on (days as YYYY-MM-DD),
@@ -402,11 +432,27 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *     first_named_on also sets administration_id to the Entity's
  *     Administration in office that day; refused, proposed or applied, when
  *     none is. A field on the other kind of record is refused. document_ids
- *     required, except when it sets only icon.
+ *     required, except when it sets only judged fields (icon, relevance).
  *   - target: on an Initiative, payload { provision_id, effect }: adds the
  *     Provision as a target (any Entity's) with its effect (EFFECTS), changes
  *     the effect of one it has, or, effect null, removes it. Refused when it
  *     writes nothing or another target Edit of the pair waits. document_ids
+ *     required, except to remove.
+ *   - figure: one Figure of the record, on both kinds: payload { label, value,
+ *     unit, standing, day?, position?, quote } adds it, with figure_id
+ *     corrects it, { figure_id, value: null } removes it (figurePayload,
+ *     figures.mjs). The first of document_ids is the one the quote is in;
+ *     required, except to remove a Figure or only move its position.
+ *   - change: one Change of the record, on both kinds: payload { kind, date,
+ *     description, type?, seen?, field?, old_value?, new_value?,
+ *     initiative_id?, quote } adds it, with change_id corrects it,
+ *     { change_id, kind: null } removes it (changePayload, changes.mjs). The
+ *     quote is in the first of document_ids; required, except to remove.
+ *   - artifact: one Artifact of the record, on both kinds: payload { title,
+ *     description?, type, content: { columns, rows }, as_of, note } creates it;
+ *     { artifact_id, content, as_of, note } replaces its content, whole;
+ *     { artifact_id, content: null } removes it (artifactPayload,
+ *     artifacts.mjs). document_ids, all those the table is built from,
  *     required, except to remove.
  *   - status: payload { status } only, one the kind can have; document_ids
  *     required. The record stays.
@@ -418,6 +464,8 @@ async function checked(db, { operation, candidate_id, target_id, merge_source_id
  *   its Candidates published outside the Entity.
  *   document_ids: Documents that show the change; applied, they become
  *   sources of the record.
+ *   dated: the day the Document bears (YYYY-MM-DD), when it bears one: it
+ *   dates the Change that applying the Edit writes (applyEdits).
  *   confidence: 0 to 1, how sure the proposer is.
  * @returns the Edits as stored, pending, each with `warnings`: lines the
  *   proposer should read (an icon that looks like a sibling's), not stored.
@@ -456,6 +504,12 @@ export function pendingEdits(db, { sweepId, passId } = {}) {
     [sweepId ?? null, passId ?? null]
   )
 }
+
+/**
+ * The pending Edits of the approval table, in its order: pendingEdits without
+ * those of relevance, which the user decides on their ranked list.
+ */
+export const tableEdits = async (db, scope) => (await pendingEdits(db, scope)).filter((e) => !isRelevance(e))
 
 /**
  * Approve or reject pending Edits: the ones named, or all pending Edits of a
@@ -509,15 +563,16 @@ export async function withdrawEdits(db, { ids, by }) {
 
 /**
  * "Approve everything above this line": approve a Sweep's pending Edits in
- * the approval table's order (pendingEdits: least sure first, then as
- * proposed), up to and including the Edit named. The ones below stay pending.
+ * the approval table's order (tableEdits: least sure first, then as
+ * proposed), up to and including the Edit named. The ones below stay pending,
+ * and so do relevance Edits, which are not in the table (isRelevance).
  * @param {{ sweepId?: string, passId?: string, editId: string, by: string }} options
  *   the Sweep or the Pass whose table it is.
  * @returns the Edits approved, in the table's order.
  */
 export async function approveThrough(db, { sweepId, passId, editId, by }) {
   if ((!sweepId && !passId) || !editId) throw new Error('Name the Sweep or the Pass, and the Edit that is the line')
-  const table = await pendingEdits(db, { sweepId, passId })
+  const table = await tableEdits(db, { sweepId, passId })
   const line = table.findIndex((e) => e.id === editId)
   if (line < 0) throw new Error(`Edit ${editId} is not a pending Edit of ${sweepId ? `Sweep ${sweepId}` : `Pass ${passId}`}`)
   const ids = table.slice(0, line + 1).map((e) => e.id)
@@ -568,7 +623,7 @@ async function repoint(db, table, from, to) {
 }
 
 // Delete a record that was never right. What hangs off it by foreign key goes
-// with it or lets go (the database's rules); its tags and Changes go too.
+// with it or lets go (the database's rules); its tags, Changes and Artifacts go too.
 // Refused while people discuss it: their posts are not research's to delete.
 async function removeRecord(db, table, id) {
   const kind = KIND_OF[table]
@@ -576,6 +631,7 @@ async function removeRecord(db, table, id) {
   if (posts.n) throw new Error(`${posts.n} discussion post${posts.n === 1 ? '' : 's'} point at ${id}: a record people discuss is not removed`)
   await db.query(`DELETE FROM tax_taggables WHERE taggable_type = $1 AND taggable_id = $2`, [kind, id])
   await db.query(`DELETE FROM gov_changes WHERE target_type = $1 AND target_id = $2`, [kind, id])
+  await deleteArtifacts(db, table, id)
   await db.query(`DELETE FROM ${table} WHERE id = $1`, [id])
 }
 
@@ -593,6 +649,33 @@ async function followParent(db, provisionId, parentId) {
   ])
 }
 
+// The fields whose replacement is a Change of the record, and its kind.
+const CHANGES = {
+  gov_provisions: { status: 'status', ends_on: 'status' },
+  gov_initiatives: { status: 'status', target_on: 'postponed', planned_cost: 'cost' },
+}
+
+// History builds up by itself: write a Change for each of those fields the
+// Edit gives another value. Filling an empty field is Pint learning a fact,
+// not the world changing, and emptying one is a correction: neither is a
+// Change. `row`: the record before the Edit. Dated by the day the Document
+// bears, else by the last day one was fetched, and marked as seen that day.
+// A move the record's timeline already tells is not written twice.
+async function recordChanges(db, { table, row }, edit) {
+  for (const [field, kind] of Object.entries(CHANGES[table])) {
+    const before = isoDay(row[field])
+    const after = edit.payload[field]
+    if (before == null || after == null || String(before) === String(after)) continue
+    const fetched = await one(
+      db,
+      `SELECT max(coalesce(fetched_at, created_at) AT TIME ZONE 'UTC')::date::text AS day FROM sou_documents WHERE id = ANY($1::uuid[])`,
+      [edit.document_ids]
+    )
+    const move = { kind, field, old_value: String(before), new_value: String(after), date: isoDay(edit.dated) ?? fetched.day, seen: !edit.dated }
+    await recordMove(db, { table, row }, move, edit.document_ids)
+  }
+}
+
 // Write one approved Edit on an existing record, in the caller's transaction.
 // The record is looked up again: one gone since it was proposed is refused.
 async function writeOnRecord(db, edit) {
@@ -601,7 +684,12 @@ async function writeOnRecord(db, edit) {
   if (edit.operation === 'update' || edit.operation === 'status') {
     await checkAnnouncedRecord(db, { ...found, status: edit.payload.status })
     const derived = 'first_named_on' in edit.payload ? { administration_id: (await launchedBy(db, found.row, edit.payload.first_named_on))?.id ?? null } : {}
+    // A record given one of its other names as title no longer has it among them.
+    if ('title' in edit.payload || 'other_names' in edit.payload) {
+      derived.other_names = otherNames(edit.payload.other_names ?? found.row.other_names, edit.payload.title ?? found.row.title)
+    }
     await update(db, found.table, found.row.id, { ...edit.payload, ...derived, updated_at: new Date() })
+    await recordChanges(db, found, edit)
     if ('parent_id' in edit.payload) await followParent(db, found.row.id, edit.payload.parent_id)
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'target') {
@@ -610,9 +698,16 @@ async function writeOnRecord(db, edit) {
     else if (existing) await update(db, 'gov_initiative_provisions', existing.id, { effect: payload.effect })
     else await insert(db, 'gov_initiative_provisions', { initiative_id: found.row.id, ...payload })
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
+  } else if (edit.operation in ROWS) {
+    await ROWS[edit.operation].write(db, found, edit)
+    await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else if (edit.operation === 'merge') {
-    if (!(await findRecord(db, edit.merge_source_id))) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
+    const source = await findRecord(db, edit.merge_source_id)
+    if (!source) throw new Error(`Edit ${edit.id}: No record ${edit.merge_source_id} to merge`)
+    await dropRepeatedChanges(db, source, found)
+    await dropRepeatedArtifacts(db, source, found)
     await repoint(db, found.table, edit.merge_source_id, found.row.id)
+    await update(db, found.table, found.row.id, { other_names: otherNames([...found.row.other_names, ...source.row.other_names], found.row.title) })
     await db.query(`DELETE FROM ${found.table} WHERE id = $1`, [edit.merge_source_id])
     await linkSources(db, KIND_OF[found.table], found.row.id, edit.document_ids)
   } else {
@@ -628,7 +723,9 @@ async function writeOnRecord(db, edit) {
  * nothing. A create also links the new record to the Documents its
  * Candidate's Mentions are in; an update, status or merge, to the Documents
  * it names. An update that sets the parent also sets parent_key on the
- * record's Candidates. An Edit whose record no longer exists is refused.
+ * record's Candidates. One that replaces a filled status, target_on,
+ * planned_cost or a Provision's ends_on also writes the Change that records it
+ * (recordChanges). An Edit whose record no longer exists is refused.
  * @param {{ ids?: string[], sweepId?: string, passId?: string }} options
  * @returns the Edits applied, each with the `target_id` of the row written.
  */
@@ -648,7 +745,8 @@ export async function applyEdits(db, { ids, sweepId, passId }) {
         const candidate = await one(db, `SELECT * FROM inventory_candidates WHERE id = $1`, [edit.candidate_id])
         const { table, record } = await recordFromCandidate(db, candidate, { applying: true })
         await checkAnnounced(db, { kind: candidate.verdict, status: record.status, candidateIds: [candidate.id], entityId: candidate.entity_id, what: `"${candidate.title}"` })
-        const row = await insert(db, table, { ...record, ...(await createPayload(db, edit.payload)) })
+        const corrected = await createPayload(db, edit.payload)
+        const row = await insert(db, table, { ...record, ...corrected, other_names: otherNames(record.other_names, corrected.title ?? record.title) })
         await update(db, 'inventory_candidates', candidate.id, { [RECORD_OF[candidate.verdict].link]: row.id, updated_at: new Date() })
         await linkRecordDocuments(db, candidate.id, edit.sweep_id)
         ;[targetId, title] = [row.id, row.title]

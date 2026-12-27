@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolveTarget, connect } from '../db/target.mjs'
 import { startSweep, approveSweep, sweepReport, sweepCoverage } from './store.mjs'
+import { removeSweeps } from './test-fixtures.mjs'
 
 const ENTITY = 'comune-di-milano'
 const BY = `test:${randomUUID().slice(0, 8)}`
@@ -21,7 +22,7 @@ before(async () => {
 after(async () => {
   // finally: an open connection would keep the test process alive.
   try {
-    await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [BY])
+    await removeSweeps(db, BY)
   } finally {
     await db.end()
   }
@@ -92,6 +93,30 @@ test('a refused command leaves no line in the log', async () => {
   await assert.rejects(approveSweep(db, { sweepId: sweep.id, by: BY }))
   const { log } = await sweepReport(db, sweep.id)
   assert.deepEqual(log.map((line) => line.action), ['sweep.started', 'sweep.approved'])
+})
+
+test('approving a Sweep sets the day its Entity and root were last swept, with no Edit', async () => {
+  const lombardia = 'regione-lombardia'
+  const covered = async () =>
+    (
+      await db.query(
+        `SELECT c.swept_on = current_date AS swept_today, c.described_on FROM gov_coverage c
+         JOIN gov_entities e ON e.id = c.entity_id JOIN tax_categories k ON k.id = c.category_id WHERE e.slug = $1 AND k.key = 'labour'`,
+        [lombardia]
+      )
+    ).rows
+  const sweep = await startSweep(db, { entity: lombardia, category: 'labour', by: BY })
+  assert.deepEqual(await covered(), [])
+  await approveSweep(db, { sweepId: sweep.id, by: BY })
+  assert.deepEqual(await covered(), [{ swept_today: true, described_on: null }])
+
+  // Swept before: the same row, with the new day.
+  await db.query(`UPDATE gov_coverage SET swept_on = '2020-01-01' WHERE entity_id = $1 AND category_id = $2`, [sweep.entity.id, sweep.category.id])
+  const again = await startSweep(db, { entity: lombardia, category: 'labour', by: BY })
+  await approveSweep(db, { sweepId: again.id, by: BY })
+  assert.deepEqual(await covered(), [{ swept_today: true, described_on: null }])
+  const { rows } = await db.query(`SELECT id FROM research_edits WHERE sweep_id = ANY($1::uuid[])`, [[sweep.id, again.id]])
+  assert.deepEqual(rows, [])
 })
 
 test('the coverage of an Entity lists its 14 root Categories with their last Sweep', async () => {

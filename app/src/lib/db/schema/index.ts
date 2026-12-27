@@ -16,11 +16,13 @@ export {
   provisionTypes,
   provisions,
   provisionTypeAssocs,
-  provisionArtifacts,
+  recordArtifacts,
   initiatives,
   initiativeProvisions,
   recordDocuments,
+  figures,
   changes,
+  coverage,
 } from './government'
 
 // Not exported: inventory.ts (inventory_*), enrichment.ts (enrichment_*) and

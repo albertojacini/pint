@@ -1,7 +1,7 @@
 /**
  * Knowledge Domain Seeder
  * Seeds knowledge subsystem: publishers, documents, artifacts, and their relationships,
- * and the Documents Provisions and Initiatives were found in (gov_record_documents)
+ * the Documents Provisions and Initiatives were found in (gov_record_documents), and their Figures
  * Dependencies: provisions and initiatives
  */
 
@@ -9,6 +9,7 @@ import { loadData } from '../utils/data-loader.mjs'
 import { logger } from '../utils/logger.mjs'
 import { createHash } from 'node:crypto'
 import { generateUUID } from '../utils/uuid.mjs'
+import { checkArtifact } from '../../research/artifacts.mjs'
 import { hasData, insertQuery } from '../utils/db-helpers.mjs'
 
 /**
@@ -20,6 +21,7 @@ import { hasData, insertQuery } from '../utils/db-helpers.mjs'
 export async function seedKnowledge(client, _supabase, idMaps) {
   // Load data dynamically
   const { sourcePublishers, sourceDocuments, artifacts } = await loadData('knowledge-data.mjs')
+  const { figures } = await loadData('figures-data.mjs')
 
   // ===== SOURCE PUBLISHERS =====
   logger.startSection('source publishers')
@@ -140,137 +142,84 @@ export async function seedKnowledge(client, _supabase, idMaps) {
       logger.warning(`Skipped ${documentsSkipped} documents due to missing dependencies`)
     }
 
+    // The Changes they show
+    for (const [changeId, titles] of idMaps.changes) {
+      for (const title of titles) {
+        await insertQuery(client, {
+          table: 'gov_change_documents',
+          columns: ['id', 'change_id', 'document_id'],
+          values: [generateUUID(), changeId, idMaps.lookup('documents', title)],
+        })
+      }
+    }
+
     logger.endSection('source documents', documentsCount)
+  }
+
+  // ===== FIGURES =====
+  logger.startSection('figures')
+
+  if (await hasData(client, 'gov_figures')) {
+    logger.skipSection('Figures')
+  } else {
+    for (const figure of figures) {
+      await insertQuery(client, {
+        table: 'gov_figures',
+        columns: ['id', 'provision_id', 'initiative_id', 'label', 'value', 'unit', 'standing', 'day', 'position', 'document_id'],
+        values: [
+          generateUUID(),
+          figure.provision ? idMaps.lookup('provisions', figure.provision) : null,
+          figure.initiative ? idMaps.lookup('initiatives', figure.initiative) : null,
+          figure.label,
+          figure.value,
+          figure.unit,
+          figure.standing,
+          figure.day ?? null,
+          figure.position,
+          figure.document ? idMaps.lookup('documents', figure.document) : null,
+        ],
+      })
+    }
+
+    logger.endSection('figures', figures.length)
   }
 
   // ===== ARTIFACTS =====
   logger.startSection('artifacts')
 
-  let artifactsCount = 0
-
   if (await hasData(client, 'kno_artifacts')) {
     logger.skipSection('Artifacts')
   } else {
-    for (const artifact of artifacts) {
+    for (const { provision, initiative, documents, ...artifact } of artifacts) {
+      checkArtifact(artifact)
       const id = generateUUID()
-
       await insertQuery(client, {
         table: 'kno_artifacts',
-        columns: ['id', 'title', 'description', 'artifact_type', 'artifact_origin', 'content', 'state', 'state_notes'],
+        columns: ['id', ...Object.keys(artifact)],
+        values: [id, ...Object.values(artifact)],
+      })
+      // The record it belongs to, and the Documents it was built from
+      await insertQuery(client, {
+        table: 'gov_record_artifacts',
+        columns: ['id', 'provision_id', 'initiative_id', 'artifact_id'],
         values: [
+          generateUUID(),
+          provision ? idMaps.lookup('provisions', provision) : null,
+          initiative ? idMaps.lookup('initiatives', initiative) : null,
           id,
-          artifact.title,
-          artifact.description || null,
-          artifact.artifact_type,
-          artifact.artifact_origin || 'extracted',
-          artifact.content || null,
-          artifact.state || 'draft',
-          artifact.state_notes || null,
         ],
       })
-
-      artifactsCount++
-      idMaps.artifacts.set(artifact.title, id)
-    }
-
-    logger.endSection('artifacts', artifactsCount)
-  }
-
-  // ===== ARTIFACT SOURCES =====
-  logger.startSection('artifact sources')
-
-  let artifactSourcesCount = 0
-  let artifactSourcesSkipped = 0
-
-  for (const artifact of artifacts) {
-    const artifactId = idMaps.artifacts.get(artifact.title)
-
-    if (!artifactId) {
-      logger.warning(`Skipping artifact sources for "${artifact.title}" - artifact not found`)
-      artifactSourcesSkipped++
-      continue
-    }
-
-    // Link artifact to source documents
-    if (artifact.sourceDocuments && artifact.sourceDocuments.length > 0) {
-      for (const docTitle of artifact.sourceDocuments) {
-        const documentId = idMaps.documents.get(docTitle)
-
-        if (!documentId) {
-          logger.warning(
-            `Skipping artifact source link: artifact="${artifact.title}", document="${docTitle}" (document not found)`
-          )
-          artifactSourcesSkipped++
-          continue
-        }
-
-        const id = generateUUID()
-
+      for (const title of documents) {
         await insertQuery(client, {
           table: 'kno_artifact_sources',
           columns: ['id', 'artifact_id', 'document_id'],
-          values: [id, artifactId, documentId],
+          values: [generateUUID(), id, idMaps.lookup('documents', title)],
         })
-
-        artifactSourcesCount++
       }
     }
+
+    logger.endSection('artifacts', artifacts.length)
   }
-
-  if (artifactSourcesSkipped > 0) {
-    logger.warning(`Skipped ${artifactSourcesSkipped} artifact sources due to missing references`)
-  }
-
-  logger.endSection('artifact sources', artifactSourcesCount)
-
-  // ===== PROVISION ARTIFACTS =====
-  logger.startSection('provision artifacts')
-
-  let provisionArtifactsCount = 0
-  let provisionArtifactsSkipped = 0
-
-  for (const artifact of artifacts) {
-    const artifactId = idMaps.artifacts.get(artifact.title)
-
-    if (!artifactId) {
-      logger.warning(`Skipping provision artifacts for "${artifact.title}" - artifact not found`)
-      provisionArtifactsSkipped++
-      continue
-    }
-
-    // Link artifact to provisions
-    if (artifact.provisions && artifact.provisions.length > 0) {
-      for (const provisionTitle of artifact.provisions) {
-        const provisionId = idMaps.provisions.get(provisionTitle)
-
-        if (!provisionId) {
-          logger.warning(
-            `Skipping provision artifact link: artifact="${artifact.title}", provision="${provisionTitle}" (provision not found)`
-          )
-          provisionArtifactsSkipped++
-          continue
-        }
-
-        const id = generateUUID()
-
-        await insertQuery(client, {
-          table: 'gov_provision_artifacts',
-          columns: ['id', 'provision_id', 'artifact_id'],
-          values: [id, provisionId, artifactId],
-        })
-
-        provisionArtifactsCount++
-      }
-    }
-  }
-
-  if (provisionArtifactsSkipped > 0) {
-    logger.warning(
-      `Skipped ${provisionArtifactsSkipped} provision artifacts due to missing references`
-    )
-  }
-
-  logger.endSection('provision artifacts', provisionArtifactsCount)
 
   return idMaps
 }

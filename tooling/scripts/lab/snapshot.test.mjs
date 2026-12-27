@@ -43,6 +43,14 @@ test('the Category tree is whole: it has roots, and every parent is in it', () =
   }
 })
 
+test('coverage is by root Category', () => {
+  const roots = new Set(snapshot.categories.filter((c) => c.parent === null).map((c) => c.key))
+  for (const row of nonEmpty(snapshot.coverage, 'coverage')) {
+    assert.ok(roots.has(row.category), `${row.category} is no root`)
+    assert.ok(row.sweptOn || row.describedOn)
+  }
+})
+
 test("Provisions are the Entity's, each in a Category of the tree, under a parent Provision that is there", () => {
   const categories = new Set(snapshot.categories.map((c) => c.key))
   const provisions = new Set(nonEmpty(snapshot.provisions, 'Provisions').map((p) => p.slug))
@@ -71,6 +79,35 @@ test("Initiatives are the Entity's, launched by one of its Administrations; ever
     }
   }
   assert.ok(snapshot.initiatives.some((i) => i.targets.length > 0), 'no Initiative has a target: the check proves nothing')
+})
+
+test('other names come with their record', () => {
+  for (const kind of ['provisions', 'initiatives']) nonEmpty(snapshot[kind].flatMap((r) => r.otherNames), `other names of ${kind}`)
+})
+
+test('the check day comes with its record, where there is one', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const day of nonEmpty(snapshot[kind].map((r) => r.checkedOn).filter(Boolean), `check days of ${kind}`)) assert.match(day, /^\d{4}-\d{2}-\d{2}$/)
+  }
+})
+
+test('Figures come with their record, each a number with a unit and a standing', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const figure of nonEmpty(snapshot[kind].flatMap((r) => r.figures), `Figures of ${kind}`)) {
+      assert.equal(typeof figure.value, 'number')
+      assert.ok(figure.unit, `${figure.label}: no unit`)
+      assert.ok(['intended', 'observed'].includes(figure.standing), `${figure.label}: standing ${figure.standing}`)
+    }
+  }
+})
+
+test('Artifacts come with their record, every row with every column', () => {
+  for (const kind of ['provisions', 'initiatives']) {
+    for (const { title, asOf, content } of nonEmpty(snapshot[kind].flatMap((r) => r.artifacts), `Artifacts of ${kind}`)) {
+      assert.match(asOf, /^\d{4}-\d{2}-\d{2}$/)
+      for (const row of nonEmpty(content.rows, title)) assert.deepEqual(new Set(Object.keys(row)), new Set(content.columns.map((c) => c.key)))
+    }
+  }
 })
 
 test('Changes target a record in the snapshot and cite an Event in it; every Event is cited', () => {
