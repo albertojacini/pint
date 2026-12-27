@@ -340,6 +340,13 @@ test('while it is open, less than was promised is only how far it has come', () 
   assert.equal(scopeOf('in_progress', [stations('intended', 21, '2027-12-31'), stations('observed', 21, '2026-01-01')]), 'full')
 })
 
+test('delivered, a count from before the end says nothing of a cut', () => {
+  const scope = (day: string) =>
+    getDeliveryVerdict(initiative({ status: 'delivered', endedOn: '2024-10-12' }), [], [stations('intended', 21, '2024-12-31'), stations('observed', 8, day)], TODAY).scope
+  assert.equal(scope('2022-11-26'), 'unknown')
+  assert.equal(scope('2024-10-12'), 'reduced')
+})
+
 test('with nothing to pair, the scope is unknown', () => {
   assert.equal(scopeOf('delivered', []), 'unknown')
   assert.equal(scopeOf('delivered', [stations('observed', 21, '2024-10-12')]), 'unknown')

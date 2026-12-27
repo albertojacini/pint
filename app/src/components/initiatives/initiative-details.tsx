@@ -6,7 +6,8 @@ import type { Extent } from '@/lib/domain/initiative-delivery'
 import type { Figure } from '@/lib/domain/figures'
 
 // What the Initiative page says about an Initiative under its title, what it
-// promised in extent and delivered, and the Provisions it targets. Labels arrive already translated.
+// promised in extent and delivered, and the Provisions it targets. The facts and
+// the targets' labels arrive already translated.
 
 interface InitiativeFactsProps {
   // In order, each already worded: status first and only when known (nothing

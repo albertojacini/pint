@@ -103,8 +103,9 @@ async function refuseWaiting(db, row, { figure_id = null, label = null, standing
 
 /**
  * Write an approved figure Edit, checked again as the record is now. A Figure
- * added with no position takes its label's, or goes last; a position given is
- * its label's, so every Figure of the label takes it.
+ * added with no position, or given another label, takes its label's, or goes
+ * last; a position given is its label's, so every Figure of the label takes it,
+ * and a label already there moves down with those after it.
  */
 export async function writeFigure(db, record, { payload: proposed, document_ids: [documentId = null] }) {
   const { table, row } = record
@@ -113,17 +114,20 @@ export async function writeFigure(db, record, { payload: proposed, document_ids:
   const { figure_id: _, quote, position, ...columns } = payload
   const link = linkOf(table)
   const read = quote ? { document_id: documentId } : {}
-  let figure
-  if (existing) {
-    figure = await update(db, 'gov_figures', existing.id, { ...columns, ...read, updated_at: new Date() })
-  } else {
+  if (columns.label) {
     const { place } = await one(
       db,
       `SELECT coalesce((SELECT position FROM gov_figures WHERE ${link} = $1 AND label = $2 LIMIT 1),
                        (SELECT max(position) + 1 FROM gov_figures WHERE ${link} = $1), 0) AS place`,
       [row.id, columns.label]
     )
-    figure = await insert(db, 'gov_figures', { [link]: row.id, ...columns, ...read, position: place })
+    columns.position = place
   }
-  if (position !== undefined) await db.query(`UPDATE gov_figures SET position = $3 WHERE ${link} = $1 AND label = $2`, [row.id, figure.label, position])
+  const figure = existing
+    ? await update(db, 'gov_figures', existing.id, { ...columns, ...read, updated_at: new Date() })
+    : await insert(db, 'gov_figures', { [link]: row.id, ...columns, ...read })
+  if (position === undefined) return
+  const taken = await one(db, `SELECT 1 FROM gov_figures WHERE ${link} = $1 AND label <> $2 AND position = $3 LIMIT 1`, [row.id, figure.label, position])
+  if (taken) await db.query(`UPDATE gov_figures SET position = position + 1 WHERE ${link} = $1 AND label <> $2 AND position >= $3`, [row.id, figure.label, position])
+  await db.query(`UPDATE gov_figures SET position = $3 WHERE ${link} = $1 AND label = $2`, [row.id, figure.label, position])
 }

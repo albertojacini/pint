@@ -1,10 +1,11 @@
 // Delivery verdict: how an initiative is doing against its commitment.
 //
-// "Overdue", "late", "over budget" and "reduced" are never stored. They are a variance
-// between what the entity committed to (target date and planned cost as they
-// stand today, and as they first stood by its Changes; its intended Figures)
-// and what happened (actual end date, actual cost, observed Figures), so they are computed here, in one place, for
-// every page that shows an initiative.
+// "Overdue", "late", "over budget" and "reduced" are never stored. They are a
+// variance between what the entity committed to (target date and planned cost as
+// they stand today, and as they first stood by its Changes; its intended
+// Figures) and what happened (actual end date, actual cost, observed Figures),
+// so they are computed here, in one place, for every page that shows an
+// initiative.
 //
 // Dates are ISO 'YYYY-MM-DD' strings, which compare correctly as text.
 // This file imports only types, so it can run under `node --test` as is.
@@ -79,7 +80,7 @@ export function getDeliveryVerdict(
         ? getDeliveredTiming(initiative.endedOn, slip.firstDeadline)
         : getOpenTiming(initiative, today),
     budget: getBudget(initiative, firstValue(changes, 'cost')),
-    scope: getScope(initiative.status, getExtents(figures)),
+    scope: getScope(initiative, getExtents(figures)),
   }
 }
 
@@ -163,11 +164,12 @@ export function getExtents<F extends ExtentFigure>(figures: F[]): Extent<F>[] {
 }
 
 // One label cut is enough for a reduced scope.
-function getScope(status: InitiativeDeliveryInput['status'], extents: Extent[]): DeliveryScope {
+function getScope({ status, endedOn }: InitiativeDeliveryInput, extents: Extent[]): DeliveryScope {
   const scopes = extents.map(({ promised, revised, delivered }): DeliveryScope => {
     if (delivered && delivered.value >= promised.value) return 'full'
-    // While an initiative is open, less than promised is only how far it has come.
-    if (delivered && status === 'delivered') return 'reduced'
+    // Less than promised, counted before the end, is only how far it had come.
+    const counted = status === 'delivered' && delivered && !(endedOn && delivered.day && delivered.day < endedOn)
+    if (counted) return 'reduced'
     return revised && revised.value < promised.value ? 'reduced' : 'unknown'
   })
   return scopes.includes('reduced') ? 'reduced' : scopes.includes('full') ? 'full' : 'unknown'

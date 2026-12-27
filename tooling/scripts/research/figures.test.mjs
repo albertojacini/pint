@@ -92,13 +92,16 @@ test('the place of a label is chosen with no Document, for every Figure of it', 
   await apply(p, { ...FARE, day: '2025-01-01' }, [doc])
   const linee = (await figuresOf(p)).find((f) => f.label === 'Linee')
   const fare = (await figuresOf(p)).find((f) => f.day === '2025-01-01')
-  await apply(p, { figure_id: linee.id, position: 2 })
+  // The label that was first moves down.
   await apply(p, { figure_id: fare.id, position: 0 })
   assert.deepEqual((await figuresOf(p)).map((f) => [f.label, f.position]), [
     ['Biglietto ordinario', 0],
     ['Biglietto ordinario', 0],
-    ['Linee', 2],
+    ['Linee', 1],
   ])
+  // Given another label, a Figure takes that label's place.
+  await apply(p, { figure_id: linee.id, label: 'Biglietto ordinario', unit: '€', quote: '4 linee' }, [doc])
+  assert.deepEqual((await figuresOf(p)).map((f) => f.position), [0, 0, 0])
 })
 
 test('a Figure that is not a number, or not in its Document, is refused', async () => {
