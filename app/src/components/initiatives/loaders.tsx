@@ -1,5 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 import { getInitiativesSection } from '@/lib/actions/initiatives'
+import { getCoverage } from '@/lib/actions/coverage'
+import { coverageNote } from '@/lib/domain/category-section'
 import { CategorySection } from '@/components/custom-ui/category-section'
 import { ViewAllLink } from '@/components/custom-ui/view-all-link'
 import { InitiativesFigures } from './initiatives-figures'
@@ -20,11 +22,17 @@ export async function InitiativesSectionLoader({
 }: {
   entity: { id: string; slug: string }
 }) {
-  const [section, t] = await Promise.all([
+  const [section, coverage, t, te] = await Promise.all([
     getInitiativesSection(entity.id),
+    getCoverage(entity.id),
     getTranslations('initiatives'),
+    getTranslations('entities'),
   ])
   const today = new Date()
+  const note = (root: string) => {
+    const key = coverageNote(coverage.find((c) => c.key === root))
+    return key && te(key)
+  }
   const inOffice = section.terms.filter((term) => new Date(term.termStart) <= today).at(-1)
   const base = `${entityPath(entity)}/initiatives`
 
@@ -52,6 +60,7 @@ export async function InitiativesSectionLoader({
       }
       roots={section.roots.map((root) => ({
         ...root,
+        note: note(root.key),
         href: `${base}?category=${root.key}`,
         areas: root.areas.map((area) => ({ ...area, href: `${base}?category=${area.key}` })),
       }))}

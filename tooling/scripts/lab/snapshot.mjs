@@ -17,7 +17,7 @@ export const HELP = `pnpm lab:snapshot [options]
 
 Write one Entity's data to <out>/<entity slug>.json, shaped like the domain:
 the Entity, the whole Category tree, its Provisions and Initiatives with
-their Figures and Artifacts, Administrations, Changes and Events. Records point at each other by stable
+their Figures and Artifacts, its coverage by root Category, Administrations, Changes and Events. Records point at each other by stable
 keys (Category key, Provision and Initiative slug, Administration name, Event
 key), never by database id, and everything is sorted, so two runs on the same
 data write the same bytes. Only reads: never writes to the database.
@@ -83,6 +83,13 @@ async function readSnapshot(db, slug) {
          FROM tax_categories c JOIN tree ON c.parent_id = tree.id
        )
        SELECT key, parent, title, description FROM tree ORDER BY sort, keys`
+    ),
+    // One row per root Category swept or described; none for one never looked at.
+    coverage: await all(
+      db,
+      `SELECT c.key AS category, v.swept_on::text AS "sweptOn", v.described_on::text AS "describedOn"
+       FROM gov_coverage v JOIN tax_categories c ON c.id = v.category_id WHERE v.entity_id = $1 ORDER BY c.key`,
+      [id]
     ),
     provisionTypes: await all(db, `SELECT code, label, description FROM gov_provision_types ORDER BY code`),
     provisions: unique(

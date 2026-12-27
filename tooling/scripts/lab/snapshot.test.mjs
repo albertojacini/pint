@@ -43,6 +43,14 @@ test('the Category tree is whole: it has roots, and every parent is in it', () =
   }
 })
 
+test('coverage is by root Category', () => {
+  const roots = new Set(snapshot.categories.filter((c) => c.parent === null).map((c) => c.key))
+  for (const row of nonEmpty(snapshot.coverage, 'coverage')) {
+    assert.ok(roots.has(row.category), `${row.category} is no root`)
+    assert.ok(row.sweptOn || row.describedOn)
+  }
+})
+
 test("Provisions are the Entity's, each in a Category of the tree, under a parent Provision that is there", () => {
   const categories = new Set(snapshot.categories.map((c) => c.key))
   const provisions = new Set(nonEmpty(snapshot.provisions, 'Provisions').map((p) => p.slug))

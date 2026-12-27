@@ -6,7 +6,8 @@ import {
 import { ProvisionTree } from '@/components/provisions/provision-tree'
 import { CategorySection } from '@/components/custom-ui/category-section'
 import { ViewAllLink } from '@/components/custom-ui/view-all-link'
-import type { SectionItem } from '@/lib/domain/category-section'
+import { getCoverage } from '@/lib/actions/coverage'
+import { coverageNote, type SectionItem } from '@/lib/domain/category-section'
 import { distance, entityPath, provisionPath } from '@/lib/utils'
 
 // --- ProvisionsSectionLoader ---
@@ -16,12 +17,17 @@ export async function ProvisionsSectionLoader({
 }: {
   entity: { id: string; slug: string }
 }) {
-  const [section, t, tp] = await Promise.all([
+  const [section, coverage, t, tp] = await Promise.all([
     getProvisionsSection(entity.id),
+    getCoverage(entity.id),
     getTranslations('entities'),
     getTranslations('provisions'),
   ])
   const today = new Date()
+  const note = (root: string) => {
+    const key = coverageNote(coverage.find((c) => c.key === root))
+    return key && t(key)
+  }
   const base = `${entityPath(entity)}/provisions`
 
   const item = (i: SectionItem, value: (date: string) => string) => ({
@@ -57,6 +63,7 @@ export async function ProvisionsSectionLoader({
       action={<ViewAllLink href={base} />}
       roots={section.roots.map((root) => ({
         ...root,
+        note: note(root.key),
         href: `${base}?category=${root.key}`,
         areas: root.areas.map((area) => ({ ...area, href: `${base}?category=${area.key}` })),
       }))}

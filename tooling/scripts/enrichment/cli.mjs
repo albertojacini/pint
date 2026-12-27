@@ -73,7 +73,8 @@ Commands
   pass approve <pass id>
       Close the Pass. Refused while a Gap has no outcome, or an Edit of the
       Pass is pending, or approved and not applied. Sets today as the check
-      day of each record all of whose Gaps were settled, none left waiting.
+      day of each record all of whose Gaps were settled, none left waiting,
+      and as the day the Entity and root were last described.
 
   pass coverage --entity <id|slug|name> [--full]
       Each root Category with its last approved Pass and the open one.

@@ -1,5 +1,6 @@
 import type { ProvisionIconSpec } from '../../icons/spec'
 import {
+  primaryKey,
   pgTable,
   text,
   uuid,
@@ -604,5 +605,31 @@ export const changeDocuments = pgTable(
   (table) => [
     uniqueIndex('gov_change_documents_unique').on(table.changeId, table.documentId),
     index('idx_gov_change_documents_document_id').on(table.documentId),
+  ]
+)
+
+// What of an Entity Pint has looked at ("Coverage" in GLOSSARY.md): one row per
+// Entity and root Category, none for a root never looked at. It tells "nothing
+// here" from "nobody has looked yet". Written by the pipelines' stores when a
+// Sweep or a Pass is approved, not through Edits (evidence, not a claim:
+// docs/adr/0001).
+export const coverage = pgTable(
+  'gov_coverage',
+  {
+    entityId: uuid('entity_id')
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    // Always a root.
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    // The day its last Sweep was approved; null when only described.
+    sweptOn: date('swept_on'),
+    // The day its last Pass was approved; null when only listed.
+    describedOn: date('described_on'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entityId, table.categoryId] }),
+    check('gov_coverage_covered', sql`num_nonnulls(${table.sweptOn}, ${table.describedOn}) > 0`),
   ]
 )

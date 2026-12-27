@@ -65,7 +65,8 @@ Commands
       while a Checklist entry has no outcome, an Edit of the Sweep is
       pending, or approved and not applied, or a Candidate the Sweep judged a
       Provision or an Initiative has no record and waits for nothing (after
-      a refused create, re-record the Verdict the user gave).
+      a refused create, re-record the Verdict the user gave). Sets today as
+      the day the Entity and root were last swept, which its page shows.
 
   sweep report <sweep id> [--full]
       The story of a Sweep, from its rows and its log: its Checklist, each

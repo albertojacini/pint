@@ -24,6 +24,7 @@ import {
   documentText,
   sweepReport,
 } from './store.mjs'
+import { removeSweeps } from './test-fixtures.mjs'
 
 // Not the Entities and Categories of store.test.mjs, which runs at the same time.
 const ENTITY = 'zona-1'
@@ -39,7 +40,7 @@ before(async () => {
 
 after(async () => {
   try {
-    await db.query(`DELETE FROM inventory_sweeps WHERE started_by = $1`, [BY])
+    await removeSweeps(db, BY)
     await db.query(`DELETE FROM sou_documents WHERE url LIKE $1`, [`${site.url}/%`])
     // The test site's Publisher, once no other file's Documents are on it (repeat.test.mjs uses the site too).
     await db.query(`DELETE FROM sou_publishers p WHERE $1 = ANY(hosts) AND NOT EXISTS (SELECT 1 FROM sou_documents d WHERE d.publisher_id = p.id)`, ['127.0.0.1'])

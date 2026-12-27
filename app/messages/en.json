@@ -80,6 +80,8 @@
     "events": "Events",
     "performanceIndicators": "Performance Indicators",
     "pintCommunity": "Pint Community",
+    "notYetCovered": "not yet covered",
+    "listedOnly": "listed only",
     "mostRelevant": "Most relevant",
     "latest": "Latest",
     "noEventsFound": "No events found.",

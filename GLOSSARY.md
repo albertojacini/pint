@@ -144,6 +144,10 @@ _Avoid_: Run, job, session, Sweep (that is the Inventory's)
 The day Pint last looked at a Provision or an Initiative: when a Pass that settled every one of its Gaps, leaving none waiting, was approved. It says that Pint looked, not that anything changed, and is shown to citizens only while the record can still change.
 _Avoid_: Last updated, verified on
 
+**Coverage**:
+How far Pint has looked at an Entity, by root Category: the day last swept and the day last described. A root never swept is shown to citizens as not yet covered, so that an empty list is not read as the Entity having nothing there; one swept and never described as listed only.
+_Avoid_: Completeness, progress
+
 **Gap**:
 One field of one record that a Pass sets out to fill, because it is empty or out of date, or, for one that is never complete (the Figures, Changes and Artifacts of the most relevant records), because there is something new to read. A field is either read (a fact a Document states) or judged (a choice made by Pint's rules, like an icon or the relevance). The Pass accounts for every Gap: proposed, confirmed (the Documents, or the rules, give what the record already has), not found (a read field no Document consulted states), no fit (a judged field nothing in Pint's vocabulary fits), not applicable, or waiting for a Document or an answer from the user.
 _Avoid_: Missing field, hole, todo

@@ -132,7 +132,7 @@ export async function startSweep(db, { entity, category, by }) {
  * a refused create whose Verdict was not re-recorded: a later Sweep would
  * propose it again). An
  * approved Sweep takes no more work; asking for its Entity and root Category
- * again starts a new one.
+ * again starts a new one. Sets the day its Entity and root were last swept.
  * @param {{ sweepId: string, by: string }} options  by: who approved.
  * @returns the Sweep, no longer open.
  */
@@ -168,10 +168,23 @@ export async function approveSweep(db, { sweepId, by }) {
   return inTransaction(db, async () => {
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
     await db.query(`UPDATE inventory_sweeps SET approved_by = $2, approved_at = now() WHERE id = $1`, [sweepId, by])
+    await markCovered(db, sweep, 'swept_on')
     await log(db, sweepId, 'sweep.approved', `Approved by ${by}`)
     return sweepById(db, sweepId)
   })
 }
+
+/**
+ * Mark an Entity and a root Category as covered today. Evidence that Pint
+ * looked, not a claim, so no Edit (docs/adr/0001).
+ * @param {'swept_on'|'described_on'} day  by a Sweep, or by a Pass of Enrichment.
+ */
+export const markCovered = (db, { entity, category }, day) =>
+  db.query(
+    `INSERT INTO gov_coverage (entity_id, category_id, ${day}) VALUES ($1, $2, current_date)
+     ON CONFLICT (entity_id, category_id) DO UPDATE SET ${day} = current_date`,
+    [entity.id, category.id]
+  )
 
 // ============================================================================
 // Checklist

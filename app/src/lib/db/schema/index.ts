@@ -22,6 +22,7 @@ export {
   recordDocuments,
   figures,
   changes,
+  coverage,
 } from './government'
 
 // Not exported: inventory.ts (inventory_*), enrichment.ts (enrichment_*) and

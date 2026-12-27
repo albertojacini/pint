@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { one, all, update, insert, inTransaction, inATransaction, isoDay, same } from '../db/sql.mjs'
-import { findEntity, findCategory, linkSources, KIND_OF } from '../inventory/store.mjs'
+import { findEntity, findCategory, linkSources, markCovered, KIND_OF } from '../inventory/store.mjs'
 import {
   checkQuote,
   describeDocument,
@@ -248,7 +248,8 @@ export async function startPass(db, { entity, category, by }) {
  * Close a Pass: the user has decided on what it proposed. Refused while a Gap
  * has no outcome, or an Edit of the Pass is pending, or approved and not
  * applied. An approved Pass takes no more work. Sets the check day of each
- * record all of whose Gaps in it were settled, none left waiting.
+ * record all of whose Gaps in it were settled, none left waiting, and the day
+ * its Entity and root were last described.
  * @param {{ passId: string, by: string }} options  by: who approved.
  * @returns the Pass, no longer open.
  */
@@ -291,6 +292,7 @@ export async function approvePass(db, { passId, by }) {
     }
     // The database's clock, as created_at's: a later Sweep or Pass is compared with it.
     await db.query(`UPDATE enrichment_passes SET approved_by = $2, approved_at = now() WHERE id = $1`, [passId, by])
+    await markCovered(db, pass, 'described_on')
     await logToPass(db, passId, 'pass.approved', `Approved by ${by}`)
     return passById(db, passId)
   })
