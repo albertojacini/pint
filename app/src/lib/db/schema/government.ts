@@ -558,10 +558,13 @@ export const changes = pgTable(
     // step: a step of an effort (an approval, funding granted, a tender
     // awarded); postponed: its deadline moved; cost: its committed cost moved;
     // status: its status moved, or the day a Provision ends; parameter: a term
-    // of a Provision (a fare, the hours, the area covered); other: the rest.
+    // of a Provision (a fare, the hours, the area covered), or what an
+    // Initiative promised in extent, lowered; other: the rest.
     kind: text('kind', { enum: CHANGE_KINDS }).notNull(),
     // What moved, when a value did: the column it is on the record (target_on,
-    // planned_cost, status, ends_on) or, for a parameter, its name; with the
+    // planned_cost, status, ends_on) or, for a parameter, its name (of a
+    // promise lowered, the label of its intended Figure, with plain numbers as
+    // values: the verdict's scope reads it); with the
     // value before and after, as text (a day as YYYY-MM-DD, a cost in whole
     // units of the record's currency).
     field: text('field'),

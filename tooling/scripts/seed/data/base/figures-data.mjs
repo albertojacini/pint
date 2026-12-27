@@ -30,9 +30,9 @@ export const figures = [
   { ...ATM, label: 'Comuni serviti', value: 96, unit: 'comuni', standing: 'observed', day: '2023-12-31', position: 1 },
   { ...METRO, label: 'Linee', value: 5, unit: 'linee', standing: 'observed', day: '2026-12-10', position: 0 },
   { ...M1, label: 'Nuove stazioni', value: 3, unit: 'stazioni', standing: 'intended', day: '2029-12-31', position: 0 },
-  // A later promise below the first one: the scope is reduced before delivery.
+  // Lowered since to 12, by a Change (changes-data.mjs): the scope is reduced
+  // before delivery.
   { ...QUARTIERI, label: 'Piazze riqualificate', value: 15, unit: 'piazze', standing: 'intended', day: '2028-12-31', position: 0 },
-  { ...QUARTIERI, label: 'Piazze riqualificate', value: 12, unit: 'piazze', standing: 'intended', day: '2029-06-30', position: 0 },
   // Delivered in full.
   { initiative: 'MIND Milano Innovation District - Fase 1', label: 'Superficie', value: 1_000_000, unit: 'm²', standing: 'intended', day: '2025-12-31', position: 0 },
   { initiative: 'MIND Milano Innovation District - Fase 1', label: 'Superficie', value: 1_000_000, unit: 'm²', standing: 'observed', day: '2025-12-31', position: 0 },

@@ -28,7 +28,10 @@ export type InitiativeDeliveryInput = {
 export type DeliveryChange = {
   kind: ChangeKind
   date: string
-  // The deadline (postponed) or the planned cost (cost) it replaced, and the one it set.
+  // What moved: of a promise lowered (parameter), the label of its Figure
+  field: string | null
+  // The deadline (postponed), the planned cost (cost) or the number promised
+  // (parameter) it replaced, and the one it set.
   oldValue: string | null
   newValue: string | null
 }
@@ -80,7 +83,7 @@ export function getDeliveryVerdict(
         ? getDeliveredTiming(initiative.endedOn, slip.firstDeadline)
         : getOpenTiming(initiative, today),
     budget: getBudget(initiative, firstValue(changes, 'cost')),
-    scope: getScope(initiative, getExtents(figures)),
+    scope: getScope(initiative, getExtents(figures, changes)),
   }
 }
 
@@ -140,24 +143,32 @@ export type Extent<F extends ExtentFigure = ExtentFigure> = {
   label: string
   // The first promise
   promised: F
-  // The last one, when there are several
-  revised: F | null
+  // What is promised since, when it moved: the number, and the Figure that
+  // says it, null when a Change lowered it
+  revised: { value: number; figure: F | null } | null
   // The latest observed; null while there is none
   delivered: F | null
 }
 
 // The extents an initiative's intended Figures promise, one per label, in the
 // order the labels come. Promises are ordered by the day they are due; one
-// with no day comes first, as a first promise often states none.
-export function getExtents<F extends ExtentFigure>(figures: F[]): Extent<F>[] {
+// with no day comes first, as a first promise often states none. A promise
+// lowered is a parameter Change named as the label; the last one counts, before
+// any later Figure.
+export function getExtents<F extends ExtentFigure>(figures: F[], changes: DeliveryChange[]): Extent<F>[] {
   const byDay = [...figures].sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''))
   return [...new Set(figures.map((f) => f.label))].flatMap((label) => {
     const intended = byDay.filter((f) => f.label === label && f.standing === 'intended')
     if (intended.length === 0) return []
+    const cut = changes
+      .filter((c) => c.kind === 'parameter' && c.field === label && Number(c.newValue ?? NaN) < Number(c.oldValue ?? NaN))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .at(-1)
+    const later = intended.length > 1 ? intended.at(-1)! : null
     return {
       label,
       promised: intended[0],
-      revised: intended.length > 1 ? intended.at(-1)! : null,
+      revised: cut ? { value: Number(cut.newValue), figure: null } : later && { value: later.value, figure: later },
       delivered: byDay.filter((f) => f.label === label && f.standing === 'observed').at(-1) ?? null,
     }
   })

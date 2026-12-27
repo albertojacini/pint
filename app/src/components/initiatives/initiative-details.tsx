@@ -61,7 +61,8 @@ export function InitiativeTargets({ targets, className }: InitiativeTargetsProps
 }
 
 // What an Initiative promised in extent next to what it delivered: one line
-// per label, a later promise between the two when there is one.
+// per label, a later promise between the two when there is one. One told by a
+// Change has no note: the timeline says when it moved.
 export function InitiativeExtents({ extents, className }: { extents: Extent<Figure>[]; className?: string }) {
   const t = useTranslations('initiatives')
   return (
@@ -71,20 +72,20 @@ export function InitiativeExtents({ extents, className }: { extents: Extent<Figu
           <div className="text-xs text-muted-foreground">{label}</div>
           <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
             {[
-              { title: t('extentPromised'), figure: promised },
-              { title: t('extentRevised'), figure: revised },
-              { title: t('extentDelivered'), figure: delivered },
+              { title: t('extentPromised'), value: promised.value, figure: promised },
+              { title: t('extentRevised'), value: revised?.value, figure: revised?.figure },
+              { title: t('extentDelivered'), value: delivered?.value, figure: delivered },
             ].map(
-              ({ title, figure }) =>
-                figure && (
+              ({ title, value, figure }) =>
+                value !== undefined && (
                   <div key={title} className="min-w-0">
                     <div className="text-sm">
                       <span className="font-semibold">
-                        <FigureAmount figure={figure} />
+                        <FigureAmount figure={{ value, unit: promised.unit }} />
                       </span>{' '}
                       {title}
                     </div>
-                    <FigureNote figure={figure} />
+                    {figure && <FigureNote figure={figure} />}
                   </div>
                 )
             )}

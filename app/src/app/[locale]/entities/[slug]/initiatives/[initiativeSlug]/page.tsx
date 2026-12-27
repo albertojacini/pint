@@ -21,7 +21,6 @@ import { getRecordTimeline } from '@/lib/actions/timeline'
 import { getArtifacts } from '@/lib/actions/artifacts'
 import { getRecordSources } from '@/lib/actions/sources'
 import { keyFigures } from '@/lib/domain/figures'
-import { getExtents } from '@/lib/domain/initiative-delivery'
 import { getStorageUrl } from '@/lib/storage'
 import { parseUrlSlug, entityPath, idStartsWith, provisionPath } from '@/lib/utils'
 
@@ -56,7 +55,6 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
   const timeline = await getRecordTimeline({ initiativeId: initiative.id })
   const artifacts = await getArtifacts({ initiativeId: initiative.id })
   const figures = keyFigures(initiative.figures)
-  const extents = getExtents(initiative.figures)
   const mediaUrl = getStorageUrl('avatars', initiative.avatarUrl)
   const formatDate = (date: string) => format.dateTime(new Date(date), { dateStyle: 'medium', timeZone: 'UTC' })
 
@@ -111,9 +109,9 @@ export default async function InitiativeDetailPage({ params }: PageProps) {
         </SectionL1>
       )}
 
-      {extents.length > 0 && (
+      {initiative.extents.length > 0 && (
         <SectionL1 title={ti('extent')}>
-          <InitiativeExtents extents={extents} />
+          <InitiativeExtents extents={initiative.extents} />
         </SectionL1>
       )}
 

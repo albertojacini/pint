@@ -31,7 +31,21 @@ export const changes = [
     description: "Approvato il progetto esecutivo del prolungamento M1",
     documents: ["Metropolitane: la rete e i prolungamenti"]
   },
-  // Its deadline moved twice and its cost once: old and new value, as applying
+  // A promise lowered: the field is the label of its intended Figure
+  // (figures-data.mjs), the values plain numbers
+  {
+    targetType: "initiative",
+    targetName: "Piano Quartieri 2026-2028",
+    kind: "parameter",
+    field: "Piazze riqualificate",
+    oldValue: "15",
+    newValue: "12",
+    type: "actual",
+    date: "2026-11-10",
+    description: "Ridotte le piazze da riqualificare",
+    documents: ["Piano Quartieri: le piazze"]
+  },
+  // The M1's deadline moved twice and its cost once: old and new value, as applying
   // an Edit records them, with no description
   {
     targetType: "initiative",

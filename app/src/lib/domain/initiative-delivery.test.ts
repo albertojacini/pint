@@ -138,14 +138,15 @@ test('a zero cost is a real figure, not a missing one', () => {
 
 const postponed = (date: string, oldValue: string | null, newValue: string | null = null): DeliveryChange => ({
   kind: 'postponed',
+  field: 'target_on',
   date,
   oldValue,
   newValue,
 })
-const cost = (date: string, oldValue: string): DeliveryChange => ({ kind: 'cost', date, oldValue, newValue: null })
+const cost = (date: string, oldValue: string): DeliveryChange => ({ kind: 'cost', field: 'planned_cost', date, oldValue, newValue: null })
 
 test('with no postponement the first known deadline is the target date, never moved', () => {
-  const step: DeliveryChange = { kind: 'step', date: '2024-01-01', oldValue: null, newValue: null }
+  const step: DeliveryChange = { kind: 'step', field: null, date: '2024-01-01', oldValue: null, newValue: null }
   const verdict = getDeliveryVerdict(initiative({ targetOn: '2029-12-31' }), [step], [], TODAY)
   assert.deepEqual([verdict.firstDeadline, verdict.moves], ['2029-12-31', 0])
 })
@@ -368,8 +369,28 @@ test('the extents pair the first promise of a label with the last one and the la
   const [first, last] = [stations('intended', 21, '2024-12-31'), stations('intended', 19, '2026-06-30')]
   const [early, late] = [stations('observed', 8, '2023-01-01'), stations('observed', 19, '2026-06-30')]
   const km = stations('intended', 15, null, 'Chilometri')
-  assert.deepEqual(getExtents([late, last, km, first, early, stations('observed', 500, '2024-01-01', 'Alberi')]), [
-    { label: 'Stazioni', promised: first, revised: last, delivered: late },
+  assert.deepEqual(getExtents([late, last, km, first, early, stations('observed', 500, '2024-01-01', 'Alberi')], []), [
+    { label: 'Stazioni', promised: first, revised: { value: 19, figure: last }, delivered: late },
     { label: 'Chilometri', promised: km, revised: null, delivered: null },
+  ])
+})
+
+test('a promise lowered while it is open, told by a Change, is a reduced scope', () => {
+  const homes = stations('intended', 3000, '2030-12-31', 'Case')
+  const cut = (field: string, oldValue: string, newValue: string): DeliveryChange => ({ kind: 'parameter', field, date: '2026-03-01', oldValue, newValue })
+  const scope = (change: DeliveryChange) =>
+    getDeliveryVerdict(initiative({ targetOn: '2030-12-31' }), [change], [homes], TODAY).scope
+  assert.equal(scope(cut('Case', '3000', '2000')), 'reduced')
+  // Raised, of something not promised, or not told in numbers: no cut.
+  assert.equal(scope(cut('Case', '3000', '3500')), 'unknown')
+  assert.equal(scope(cut('Biglietto', '3000', '2000')), 'unknown')
+  assert.equal(scope(cut('Case', 'tremila', 'duemila')), 'unknown')
+})
+
+test('the extents show the last number a promise was lowered to', () => {
+  const homes = stations('intended', 3000, '2030-12-31', 'Case')
+  const cut = (date: string, oldValue: string, newValue: string): DeliveryChange => ({ kind: 'parameter', field: 'Case', date, oldValue, newValue })
+  assert.deepEqual(getExtents([homes], [cut('2026-03-01', '3000', '2000'), cut('2025-01-01', '3000', '2500')]), [
+    { label: 'Case', promised: homes, revised: { value: 2000, figure: null }, delivered: null },
   ])
 })

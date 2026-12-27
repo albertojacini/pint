@@ -28,6 +28,7 @@ import {
   getDeliveryFigures,
   getDeliveryVerdict,
   getDeliverySlip,
+  getExtents,
   getAdministrationInOffice,
   type DeliveryChange,
   type DeliveryFigures,
@@ -35,6 +36,7 @@ import {
   type DeliveryStage,
   type DeliveryStanding,
   type DeliveryVerdict,
+  type Extent,
 } from '@/lib/domain/initiative-delivery'
 
 // An initiative with everything a page needs to show and judge it.
@@ -74,6 +76,8 @@ export type InitiativeSummary = {
   }>
   // Every Figure of it, in display order
   figures: Figure[]
+  // What it promised in extent, next to what came of it
+  extents: Extent<Figure>[]
   verdict: DeliveryVerdict
 }
 
@@ -397,6 +401,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
           entity: { id: t.entityId, slug: t.entitySlug },
         })),
       figures: figures.get(row.id) ?? [],
+      extents: getExtents(figures.get(row.id) ?? [], deliveryChanges.get(row.id) ?? []),
       verdict: getDeliveryVerdict(row, deliveryChanges.get(row.id) ?? [], figures.get(row.id) ?? [], today),
     }
   })
@@ -408,6 +413,7 @@ async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryC
     .select({
       targetId: changes.targetId,
       kind: changes.kind,
+      field: changes.field,
       date: changes.date,
       oldValue: changes.oldValue,
       newValue: changes.newValue,
@@ -417,7 +423,7 @@ async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryC
       and(
         eq(changes.targetType, 'initiative'),
         inArray(changes.targetId, ids),
-        inArray(changes.kind, ['postponed', 'cost'])
+        inArray(changes.kind, ['postponed', 'cost', 'parameter'])
       )
     )
     .orderBy(asc(changes.date), asc(changes.createdAt))
