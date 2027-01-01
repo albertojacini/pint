@@ -18,7 +18,7 @@ export default meta
 type Story = StoryObj<typeof InitiativesTimeline>
 type Item = InitiativesTimelineProps['items'][number]
 
-const TODAY = '2026-12-25'
+const TODAY = '2027-01-01'
 
 type Category = { key: string; parent: string | null; title: string }
 const categories = snapshot.categories as Category[]
@@ -31,13 +31,20 @@ const rootOf = (key: string) => {
 
 const terms: InitiativesTimelineProps['terms'] = snapshot.administrations.map((a) => ({
   key: a.termStart,
+  // The snapshot has the name only inside the description.
+  leader: a.description.match(/(?:led by|term of) (.+)$/)![1],
   start: a.termStart,
   end: a.termEnd,
 }))
 
-/** What the snapshot holds today: the few Initiatives with a start date, none judged for relevance. */
+const steps = new Map<string, string[]>()
+for (const c of snapshot.changes) {
+  if (c.target.type === 'initiative' && !c.seen) steps.set(c.target.key, [...(steps.get(c.target.key) ?? []), c.date].sort())
+}
+
+/** What the snapshot holds: every Initiative with a day. */
 const real: Item[] = snapshot.initiatives
-  .filter((i) => i.startedOn)
+  .filter((i) => i.startedOn ?? i.firstNamedOn ?? i.endedOn ?? i.targetOn)
   .map((i) => ({
     key: i.slug,
     title: i.title,
@@ -49,11 +56,13 @@ const real: Item[] = snapshot.initiatives
       { ...i, status: i.status as Parameters<typeof getDeliveryStanding>[0]['status'] },
       TODAY
     ),
+    begun: i.status !== 'planned' && i.status !== 'announced',
     firstNamedOn: i.firstNamedOn,
-    startedOn: i.startedOn!,
+    startedOn: i.startedOn,
     targetOn: i.targetOn,
     endedOn: i.endedOn,
     slip: { firstDeadline: i.targetOn, moves: 0 },
+    steps: steps.get(i.slug) ?? [],
   }))
 
 /** Invented: an Entity described in full, `count` Initiatives over `areas` root Categories. Same every build. */
@@ -83,6 +92,8 @@ function invented(count: number, areas: number): Item[] {
       root: { key: root.key, title: root.title },
       relevance: 1 + Math.floor(random() ** 2 * 4),
       standing: getDeliveryStanding({ status, targetOn, endedOn, plannedCost: null, actualCost: null }, TODAY),
+      begun: true,
+      steps: [],
       firstNamedOn: random() < 0.5 ? iso(start - random() * 3) : null,
       startedOn: iso(start),
       targetOn,
@@ -92,25 +103,28 @@ function invented(count: number, areas: number): Item[] {
   }).sort((a, b) => b.relevance! - a.relevance!)
 }
 
-/** The snapshot as it is: few dots, all the same size. */
+/** Milano as it is: hundreds of dots in every policy area. */
 export const Snapshot: Story = { args: { today: TODAY, terms, items: real } }
 
-/** What the timeline is designed for: the query's limit, across many policy areas. */
-export const Full: Story = { args: { today: TODAY, terms, items: invented(60, 12) } }
+/** A smaller Entity: 60 projects across many policy areas. */
+export const Small: Story = { args: { today: TODAY, terms, items: invented(60, 12) } }
 
 /** Few policy areas: two lanes. */
 export const TwoAreas: Story = { args: { today: TODAY, terms, items: invented(30, 2) } }
 
-/** No Administration on record: the line starts at the first project. */
+/** No Administration on record: no fields of color. */
 export const NoTerms: Story = { args: { today: TODAY, terms: [], items: invented(20, 5) } }
 
-/** Odd ones: started before the first Administration, no Category, no end date or deadline. */
+/** Odd ones: started before the line (only its end shows), no Category, due beyond the line, only an end, late before starting, no status. */
 export const Odd: Story = {
   args: {
     today: TODAY,
     terms,
     items: [
       { ...invented(1, 1)[0], key: 'early', title: 'Started before the record', startedOn: '1998-03-01', firstNamedOn: null, targetOn: '2004-01-01', endedOn: '2009-06-01', standing: 'delivered' },
+      { ...invented(1, 1)[0], key: 'only-end', title: 'Only an end', startedOn: null, firstNamedOn: null, targetOn: null, endedOn: '2014-06-01', standing: 'delivered' },
+      { ...invented(1, 1)[0], key: 'late', title: 'Late before starting', relevance: 4, begun: false, startedOn: null, firstNamedOn: '2018-06-01', targetOn: '2024-01-01', endedOn: null, standing: 'overdue' },
+      { ...invented(1, 1)[0], key: 'unknown', title: 'Status not known', relevance: 3, startedOn: null, firstNamedOn: '2020-06-01', targetOn: null, endedOn: null, standing: 'unknown' },
       { ...invented(1, 1)[0], key: 'bare', title: 'Only a start date', root: null, relevance: null, startedOn: '2019-05-01', firstNamedOn: null, targetOn: null, endedOn: null, standing: 'under_way' },
       { ...invented(1, 1)[0], key: 'far', title: 'Promised beyond the line', startedOn: '2024-02-01', targetOn: '2040-01-01', endedOn: null, standing: 'under_way' },
     ],

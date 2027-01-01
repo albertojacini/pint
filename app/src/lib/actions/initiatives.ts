@@ -8,8 +8,10 @@ import {
   administrations,
   entities,
   changes,
+  members,
+  people,
 } from '@/lib/db/schema'
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { matchesSearch } from '@/lib/db/name-search'
 import { idStartsWith } from '@/lib/utils'
 import type { InitiativeEffect, InitiativeStatus } from '@/lib/domain/government'
@@ -109,9 +111,9 @@ export type InitiativesSection = {
   /** One list per stage of delivery, each with its first few Initiatives. */
   stages: Record<DeliveryStage, Array<SectionItem & { dropped: boolean; targetOn: string | null; slip: DeliverySlip }>>
   figures: DeliveryFigures
-  /** The entity's Administrations, oldest first. */
-  terms: Array<{ id: string; termStart: string; termEnd: string | null }>
-  /** The most relevant Initiatives that have a start date: the timeline's dots. */
+  /** The entity's Administrations, oldest first, with the name of who led each. */
+  terms: Array<{ id: string; leader: string | null; termStart: string; termEnd: string | null }>
+  /** Every Initiative with a day to be placed on, most relevant first: the timeline's dots. */
   timeline: Array<{
     id: string
     slug: string
@@ -120,39 +122,46 @@ export type InitiativesSection = {
     root: { key: string; title: string } | null
     relevance: number | null
     standing: DeliveryStanding
+    /** False while it is announced or planned. */
+    begun: boolean
     firstNamedOn: string | null
-    startedOn: string
+    startedOn: string | null
     targetOn: string | null
     endedOn: string | null
     slip: DeliverySlip
+    /** The days of its Changes, oldest first, without those dated only by when Pint saw them. */
+    steps: string[]
   }>
 }
 
-// How many Initiatives the overview's timeline draws at most. The query stops
-// there, so the page's weight does not grow with the entity.
-const TIMELINE_LIMIT = 60
-
 // The overview's Initiatives section: the entity's Initiatives counted by root
-// Category and sub-area, and short lists by stage of delivery. An Initiative
-// with neither a stage nor a date is only counted.
-// Every Initiative of the entity is read once, with the few columns the counts
-// and lists need; the columns the timeline shows (tagline, first-named day)
-// are read only for the Initiatives it draws.
+// Category and sub-area, short lists by stage of delivery, and the timeline.
+// Every Initiative of the entity is read once, for all of them: the page runs
+// more queries at once than there are connections, so none is added here.
 export async function getInitiativesSection(
   entityId: string,
   limit = 6
 ): Promise<InitiativesSection> {
-  const [tree, terms, drawn, rows] = await Promise.all([
+  const [tree, ledTerms, rows] = await Promise.all([
     getCategoryTree(),
     db
       .select({
         id: administrations.id,
         termStart: administrations.termStart,
         termEnd: administrations.termEnd,
+        leader: people.fullName,
       })
       .from(administrations)
+      .leftJoin(
+        members,
+        and(
+          eq(members.administrationId, administrations.id),
+          inArray(members.roleType, ['mayor', 'president', 'governor'])
+        )
+      )
+      .leftJoin(people, eq(people.id, members.personId))
       .where(eq(administrations.entityId, entityId))
-      .orderBy(asc(administrations.termStart)),
+      .orderBy(asc(administrations.termStart), asc(members.appointedAt)),
     db
       .select({
         id: initiatives.id,
@@ -170,25 +179,11 @@ export async function getInitiativesSection(
         actualCost: initiatives.actualCost,
       })
       .from(initiatives)
-      .where(and(eq(initiatives.entityId, entityId), isNotNull(initiatives.startedOn)))
-      .orderBy(sql`${initiatives.relevance} desc nulls last`, asc(initiatives.title))
-      .limit(TIMELINE_LIMIT),
-    db
-      .select({
-        id: initiatives.id,
-        slug: initiatives.slug,
-        title: initiatives.title,
-        categoryId: initiatives.categoryId,
-        status: initiatives.status,
-        startedOn: initiatives.startedOn,
-        targetOn: initiatives.targetOn,
-        endedOn: initiatives.endedOn,
-        plannedCost: initiatives.plannedCost,
-        actualCost: initiatives.actualCost,
-      })
-      .from(initiatives)
-      .where(eq(initiatives.entityId, entityId)),
+      .where(eq(initiatives.entityId, entityId))
+      .orderBy(sql`${initiatives.relevance} desc nulls last`, asc(initiatives.title)),
   ])
+  // One row per leader: of an Administration that changed it, the last one counts.
+  const terms = [...new Map(ledTerms.map((a) => [a.id, a])).values()]
   const today = toIsoDate(new Date())
   const deliveryChanges = await loadDeliveryChanges(rows.map((row) => row.id))
   const slipOf = (row: { id: string; targetOn: string | null }) =>
@@ -228,10 +223,13 @@ export async function getInitiativesSection(
     figures: getDeliveryFigures(rows, inOffice ? toIsoDate(inOffice.termStart) : null, today),
     terms: terms.map((a) => ({
       id: a.id,
+      leader: a.leader,
       termStart: toIsoDate(a.termStart),
       termEnd: a.termEnd ? toIsoDate(a.termEnd) : null,
     })),
-    timeline: drawn.map((row) => {
+    timeline: rows
+      .filter((row) => row.startedOn ?? row.firstNamedOn ?? row.endedOn ?? row.targetOn)
+      .map((row) => {
       const rootKey = rootKeyOf(tree, row.categoryId)
       const root = tree.find((c) => c.key === rootKey && c.parentId === null)
       return {
@@ -242,11 +240,13 @@ export async function getInitiativesSection(
         root: root ? { key: root.key, title: root.title } : null,
         relevance: row.relevance,
         standing: getDeliveryStanding(row, today),
+        begun: row.status !== 'announced' && row.status !== 'planned',
         firstNamedOn: row.firstNamedOn,
-        startedOn: row.startedOn!,
+        startedOn: row.startedOn,
         targetOn: row.targetOn,
         endedOn: row.endedOn,
         slip: slipOf(row),
+        steps: (deliveryChanges.get(row.id) ?? []).filter((c) => !c.seen).map((c) => c.date),
       }
     }),
     stages: {
@@ -408,7 +408,7 @@ async function loadInitiatives(where: SQL): Promise<InitiativeSummary[]> {
 }
 
 // What the delivery verdict reads of some initiatives' Changes, by initiative.
-async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryChange[]>> {
+async function loadDeliveryChanges(ids: string[]): Promise<Map<string, Array<DeliveryChange & { seen: boolean }>>> {
   const rows = await db
     .select({
       targetId: changes.targetId,
@@ -417,17 +417,12 @@ async function loadDeliveryChanges(ids: string[]): Promise<Map<string, DeliveryC
       date: changes.date,
       oldValue: changes.oldValue,
       newValue: changes.newValue,
+      seen: changes.seen,
     })
     .from(changes)
-    .where(
-      and(
-        eq(changes.targetType, 'initiative'),
-        inArray(changes.targetId, ids),
-        inArray(changes.kind, ['postponed', 'cost', 'parameter'])
-      )
-    )
+    .where(and(eq(changes.targetType, 'initiative'), inArray(changes.targetId, ids)))
     .orderBy(asc(changes.date), asc(changes.createdAt))
-  const byInitiative = new Map<string, DeliveryChange[]>()
+  const byInitiative = new Map<string, Array<DeliveryChange & { seen: boolean }>>()
   for (const { targetId, ...change } of rows) {
     byInitiative.set(targetId, [...(byInitiative.get(targetId) ?? []), change])
   }
