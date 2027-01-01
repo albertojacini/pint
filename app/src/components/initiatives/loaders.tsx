@@ -22,11 +22,12 @@ export async function InitiativesSectionLoader({
 }: {
   entity: { id: string; slug: string }
 }) {
-  const [section, coverage, t, te] = await Promise.all([
+  const [section, coverage, t, te, tr] = await Promise.all([
     getInitiativesSection(entity.id),
     getCoverage(entity.id),
     getTranslations('initiatives'),
     getTranslations('entities'),
+    getTranslations('rootCategories'),
   ])
   const today = new Date()
   const note = (root: string) => {
@@ -48,10 +49,13 @@ export async function InitiativesSectionLoader({
             since={inOffice ? Number(inOffice.termStart.slice(0, 4)) : null}
           />
           <InitiativesTimeline
+            // Another Entity is another timeline: nothing laid out for one stays for the next.
+            key={entity.id}
             today={today.toISOString().slice(0, 10)}
-            terms={section.terms.map((term) => ({ key: term.id, start: term.termStart, end: term.termEnd }))}
-            items={section.timeline.map(({ id, slug, ...item }) => ({
+            terms={section.terms.map((term) => ({ key: term.id, leader: term.leader, start: term.termStart, end: term.termEnd }))}
+            items={section.timeline.map(({ id, slug, root, ...item }) => ({
               ...item,
+              root: root && { key: root.key, title: tr(root.key as Parameters<typeof tr>[0]) },
               key: id,
               href: initiativePath(entity, { id, slug }),
             }))}

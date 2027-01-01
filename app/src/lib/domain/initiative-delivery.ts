@@ -202,16 +202,19 @@ export function getDeliveryStage(
 }
 
 // How an initiative stands today, in one word: what the overview's timeline
-// draws its dot as. One with no status is taken as under way: it is on the
-// timeline only because it has a start date.
-export type DeliveryStanding = 'delivered' | 'dropped' | 'overdue' | 'under_way'
+// draws its dot as. planned: not begun (announced too), and not past its
+// deadline; unknown: no Document read states its status.
+export type DeliveryStanding = 'delivered' | 'dropped' | 'overdue' | 'under_way' | 'planned' | 'unknown'
 
 export function getDeliveryStanding(
   initiative: InitiativeDeliveryInput,
   today: string
 ): DeliveryStanding {
-  if (initiative.status === 'delivered' || initiative.status === 'dropped') return initiative.status
-  return getOpenTiming(initiative, today) === 'overdue' ? 'overdue' : 'under_way'
+  const { status } = initiative
+  if (status === null) return 'unknown'
+  if (status === 'delivered' || status === 'dropped') return status
+  if (getOpenTiming(initiative, today) === 'overdue') return 'overdue'
+  return status === 'in_progress' ? 'under_way' : 'planned'
 }
 
 // The overview's headline numbers for an entity's initiatives: counts, each

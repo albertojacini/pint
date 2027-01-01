@@ -277,13 +277,20 @@ test('standing: an open initiative past its deadline is overdue', () => {
   assert.equal(getDeliveryStanding(initiative({ targetOn: '2025-01-01' }), TODAY), 'overdue')
 })
 
-test('standing: delivered late is still delivered, and no status is under way', () => {
+test('standing: delivered late is still delivered, and no status is unknown', () => {
   assert.equal(
     getDeliveryStanding(initiative({ status: 'delivered', targetOn: '2020-01-01', endedOn: '2024-01-01' }), TODAY),
     'delivered'
   )
-  assert.equal(getDeliveryStanding(initiative({ status: null, targetOn: '2020-01-01' }), TODAY), 'under_way')
+  assert.equal(getDeliveryStanding(initiative({ status: null, targetOn: '2020-01-01' }), TODAY), 'unknown')
   assert.equal(getDeliveryStanding(initiative({ status: 'dropped' }), TODAY), 'dropped')
+})
+
+test('standing: one not begun is planned, not under way, until its deadline passes', () => {
+  assert.equal(getDeliveryStanding(initiative({ status: 'in_progress', targetOn: null }), TODAY), 'under_way')
+  assert.equal(getDeliveryStanding(initiative({ status: 'planned', targetOn: null }), TODAY), 'planned')
+  assert.equal(getDeliveryStanding(initiative({ status: 'announced', targetOn: '2099-01-01' }), TODAY), 'planned')
+  assert.equal(getDeliveryStanding(initiative({ status: 'planned', targetOn: '2020-01-01' }), TODAY), 'overdue')
 })
 
 test('figures count open, those with a deadline, overdue and delivered in the term', () => {
